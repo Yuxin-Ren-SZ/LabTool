@@ -786,7 +786,7 @@ Help prose moves into `lt-details`.
   - a single "Export ▾" menu (CSV, PNG, Print sheet)
   - Import
 - **Canvas:**
-  - plate grid using the shared selection binder (roving tabindex, arrows, shift-extend, Ctrl+A, touch)
+  - plate grid using the shared selection binder (single tab stop with `aria-activedescendant`, arrows, shift-extend, Ctrl+A, touch)
   - ResizeObserver fit
   - zoom for 384/1536
   - corner markers as clear chips ("A1 corner")

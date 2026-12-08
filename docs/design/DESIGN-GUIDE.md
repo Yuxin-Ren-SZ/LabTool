@@ -502,6 +502,44 @@ labtoolsBindPlateSelection(container, {
   // on the container. Tools re-render only on selection onChange.
 ```
 
+**Recommended plate markup and focus pattern** (binder default). The plate
+container is the single tab stop. The binder maintains `aria-activedescendant`,
+`aria-selected`, `data-focus`, `tabindex="-1"` on focusable wells, an
+`aria-label` fallback (or `wellLabel(id)`), `data-modality`
+(`keyboard|pointer`) and `data-drag` (`replace|add|subtract`) — even across
+re-renders.
+
+```html
+<div class="xx-plate" role="grid" aria-multiselectable="true" aria-label="96-well plate">
+  <div role="row" class="xx-plate-row"><span role="presentation"></span>
+    <div role="columnheader" data-col-header="0"><button type="button" tabindex="-1">1</button></div>…</div>
+  <div role="row" class="xx-plate-row">
+    <div role="rowheader" data-row-header="0"><button type="button" tabindex="-1">A</button></div>
+    <div role="gridcell" data-well="A1">A1</div>…</div>
+</div>
+<!-- .xx-plate-row { display: contents; } for CSS-grid layouts -->
+<!-- SVG: <svg role="grid"> → <g role="row"> → <text role="columnheader|rowheader" data-*-header>
+     and <circle role="gridcell" data-well="A1"> -->
+```
+
+- Style focus with `.xx-plate[data-modality="keyboard"]:focus [data-focus]`
+  and selection with `[aria-selected="true"]`.
+- Render *inside* the container — never replace the container element.
+- One selection + binder per plate; multi-plate views use the event's
+  `source`/`additive` context to clear other plates on a plain click.
+- Light visual updates in `onChange`, heavy re-renders (charts, tables) in
+  `onGestureEnd`; for 384/1536 update well attributes in place.
+- Touch default `touchDrag: 'longpress'` (swipe scrolls, tap selects, hold
+  then drag selects); `binder.setOptions({ touchTapMode: 'toggle' })` for a
+  touch "multi-select" switch.
+- Modifiers: ctrl/cmd-click toggles, ctrl/cmd-drag adds, alt-drag subtracts.
+  Keyboard: arrows, shift+arrows, ctrl/cmd+arrows move cursor only, Space
+  toggles, Shift+Space row, Ctrl/Cmd+Space column, Home/End, Ctrl+Home/End,
+  PageUp/Down, Ctrl/Cmd+A, Escape.
+- Document-level shortcuts must check `event.defaultPrevented`; use
+  `onActivate` rather than per-well click listeners.
+- Full option list: header of `assets/js/labtools-plate.js`.
+
 ### 6.6 `labtools-chart.js`
 ```js
 LABTOOLS_PALETTE                              // 10 categorical colors (= --viz-1…10)
