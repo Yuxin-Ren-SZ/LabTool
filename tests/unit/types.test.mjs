@@ -146,19 +146,30 @@ test('generic accepts anything', () => {
 
 // ── Tool declarations ↔ registry consistency ────────────────────────────────
 
+// Read a tool's own source: index.html plus every non-vendor .js in its folder.
+// Tool code may live inline in index.html or in tool.js / *-core.js (v2 layout),
+// so the literal labtoolsRegisterToolTypes(...) declaration can be in either.
+function readToolSources(dir) {
+  const base = join(ROOT, 'tools', dir);
+  let out = '';
+  try { out += readFileSync(join(base, 'index.html'), 'utf8'); } catch (_) { return null; }
+  for (const f of readdirSync(base)) {
+    if (!f.endsWith('.js') || f.endsWith('.min.js') || /-min\.js$/.test(f)) continue;
+    out += '\n' + readFileSync(join(base, f), 'utf8');
+  }
+  return out;
+}
+
 test('every tool type declaration exists in DATA_TYPES', () => {
   // Scan each tool page for labtoolsRegisterToolTypes('name', [...], [...])
   const toolDirs = readdirSync(join(ROOT, 'tools'))
     .filter((d) => !d.startsWith('.') && !d.includes('design'))
-    .filter((d) => {
-      try { readFileSync(join(ROOT, 'tools', d, 'index.html'), 'utf8'); return true; }
-      catch (_) { return false; }
-    });
+    .filter((d) => readToolSources(d) !== null);
 
   const declared = []; // { tool, produces, consumes }
   const stripQuotes = (s) => s.trim().replace(/^['"]|['"]$/g, '').trim();
   for (const dir of toolDirs) {
-    const html = readFileSync(join(ROOT, 'tools', dir, 'index.html'), 'utf8');
+    const html = readToolSources(dir);
     const re = /labtoolsRegisterToolTypes\(\s*'([^']+)'\s*,\s*\[([^\]]*)\]\s*,\s*\[([^\]]*)\]\s*\)/g;
     let m;
     while ((m = re.exec(html)) !== null) {
@@ -184,9 +195,8 @@ test('registry producers/consumers lists match tool declarations (round-trip)', 
     .filter((d) => !d.startsWith('.') && !d.includes('design'));
   const declaredByTool = {};
   for (const dir of toolDirs) {
-    let html;
-    try { html = readFileSync(join(ROOT, 'tools', dir, 'index.html'), 'utf8'); }
-    catch (_) { continue; }
+    const html = readToolSources(dir);
+    if (html === null) continue;
     const re = /labtoolsRegisterToolTypes\(\s*'([^']+)'\s*,\s*\[([^\]]*)\]\s*,\s*\[([^\]]*)\]\s*\)/g;
     let m;
     while ((m = re.exec(html)) !== null) {

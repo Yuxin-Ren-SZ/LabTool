@@ -416,9 +416,12 @@ Existing API is unchanged (`window.workbench.*`, `showPicker`, `showToast`,
 `wbTypes`, `labtoolsRegisterTestHooks`). New:
 
 ```js
+// Declare types ONCE with a literal call (unit tests scan tool files for it):
+labtoolsRegisterToolTypes('cell-count', ['sample-list'], []);
+
 labtoolsWireWorkbench({
   tool,                                // registry id
-  produces = [], consumes = [],        // also registers via labtoolsRegisterToolTypes
+  produces, consumes,                  // OPTIONAL — default to the tool's labtoolsRegisterToolTypes declaration
   saveButton, loadButton,              // element or selector; omit when unsupported
   serialize,                           // () → payload | null   (null → "Nothing to save yet")
   saveType,                            // string, or (payload) → type when produces.length > 1
@@ -525,7 +528,10 @@ Never autosave binary file contents (PDFs) or data over ~1 MB; persist the
 derived/edited state instead.
 
 ### 7.2 Workbench
-Always via `labtoolsWireWorkbench`. Keep the existing button ids
+Declare types with one literal `labtoolsRegisterToolTypes('<id>', [...], [...])`
+call (in `tool.js` or `index.html` — unit tests scan both, so keep the arrays
+literal), then wire with `labtoolsWireWorkbench({ tool: '<id>', … })`, omitting
+`produces`/`consumes`. Keep the existing button ids
 `#wb-save-btn` / `#wb-load-btn`. Test hooks stay registered separately with
 `labtoolsRegisterTestHooks(tool, { serialize, apply, state, … })`, using the
 same functions as the wiring.
