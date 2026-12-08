@@ -1,0 +1,852 @@
+# LabTools v2 — Design Delivery Record
+
+Branch: `refactor/ui-redesign` · Started 2026-12-07
+
+This document records **why** the v2 refactor and redesign look the way they
+do. It covers the method, the users and assumptions, every significant
+decision with its alternatives, the per-tool design briefs that the
+implementers built against, and the review log. The build contract itself
+(components, APIs, patterns) is in [DESIGN-GUIDE.md](DESIGN-GUIDE.md).
+
+---
+
+## 1. Scope
+
+**In scope:** all 10 tools, the hub, the shared CSS/JS, the Workbench drawer,
+tests, and docs.
+
+- Code refactor: one implementation per helper, shared modules, tool code split
+  out of HTML, and bugs fixed.
+- Interface redesign: a consistent page anatomy, each tool restructured around
+  its real bench workflow, and bench ergonomics.
+
+**Out of scope:** new tools, new instrument parsers, dark mode, accounts/sync,
+and statistical method changes in qPCR (see D-16). Re-enabling Drug Dosage for
+end users is also out of scope (see D-15).
+
+## 2. Method
+
+1. **Audit.** Six read-only audits covered every tool and the shared shell.
+   Each audit reported the real workflow, bench pain points, duplicated code,
+   bugs, and the contract surface that tests and other tools depend on.
+   Baseline: 47 unit and 24 e2e tests green. Screenshots of every page were
+   taken before the change.
+2. **Design.** The lead wrote the design system ([DESIGN-GUIDE.md](DESIGN-GUIDE.md))
+   and the per-tool briefs (§6) before any implementation started. The goal was
+   that all tools reuse the same shared modules and patterns.
+3. **Foundation first.** The shared CSS/JS, registry, hub and drawer were built
+   and reviewed before the tool work began.
+4. **Per-tool implementation.** One implementer per tool group worked in its own
+   folders, against its brief.
+5. **Dual review.** After each implementer finished, two independent reviewers
+   ran. A **code** reviewer checked correctness, contracts, shared-code reuse and
+   tests. A **UI** reviewer checked screenshots at 1280 px and 390 px against the
+   guide and brief. Findings went back to the implementer for fixes. The lead
+   then verified the tests and committed.
+6. **Integration.** The lead removed legacy CSS, updated docs and CI, ran the
+   full suites, and completed the review log (§9).
+
+## 3. Users, contexts and assumptions
+
+### 3.1 Personas
+
+| Persona | Where / device | Tools | What matters |
+|---|---|---|---|
+| **Bench scientist**: counting, seeding, staining, dosing, setting up RT | At the hood or bench. Gloves. Lab PC, tablet, or phone propped up | Cell Count, Seeding, Stain Timer, RT Calc, Drug Dosage | Fast entry. A big readable answer. Never losing state. A printable sheet to pipette from |
+| **Desk analyst**: after an instrument run | Laptop or desktop | qPCR Analysis, BCA Assay | Import, then QC, then results. Exclude bad wells. Figures and exports for Prism/Excel and lab meetings |
+| **Prep planner**: before an experiment | Desktop, printing | Microplate Planner, Label Generator, Thermal→Laser | Fast layout. Reuse partial label sheets. Legible printouts. Hand-off to the analysis tools |
+
+### 3.2 Assumptions
+
+| ID | Assumption | Consequence |
+|---|---|---|
+| A-01 | Main browsers are current Chrome, Edge, Safari and Firefox. Tablets at the bench are common; phones are secondary. | We can use `<dialog>`, `inert`, Pointer Events, ResizeObserver and `:focus-visible` without polyfills. |
+| A-02 | One user, data stays in their browser, no accounts. | `localStorage` and IndexedDB are acceptable persistence. Users are told where data lives. |
+| A-03 | Pages must keep working from `file://` and on GitHub Pages. | Plain scripts with globals, no ES modules, no build step. Features degrade gracefully when the File System Access API or Notifications are missing. |
+| A-04 | Instrument formats stay the same: Agilent AriaMx/Mx, SoftMax Pro text, NanoDrop TSV. | Parsers are moved, not rewritten. Snapshots lock their output. |
+| A-05 | Only scientific defaults that already exist are shipped: LunaScript kits, Pierce/Basic BCA standards, hemocytometer modes. | No invented protocols. Stain Timer ships no staining templates. |
+| A-06 | Vessel presets in the seeding planner use typical manufacturer growth areas and working volumes. They are labelled "typical — edit to match your vessel". | This is the one new set of defaults (D-14). Values are listed in the tool README. |
+| A-07 | Accessibility target is WCAG 2.1 AA for shared components: keyboard, focus, contrast and labels. Complex canvases get keyboard selection and labels on a best-effort basis. | Shared components carry ARIA and focus handling, so tools inherit it. |
+| A-08 | No telemetry. The "recent tools" list lives in `localStorage` only. | — |
+
+## 4. Design principles
+
+The principles are P1–P8 in [DESIGN-GUIDE.md §1](DESIGN-GUIDE.md#1-principles-apply-to-every-screen):
+
+- Answer first
+- Never lose work
+- One anatomy
+- Bench ergonomics
+- Show the work, quietly
+- Guardrails
+- One implementation
+- Contracts are sacred
+
+Every decision below traces back to one of them.
+
+## 5. Decisions
+
+Each decision is listed as **Decision**, **Why**, **Alternatives considered**
+and **Consequences**.
+
+### D-01 Evolve the visual identity; do not rebrand
+- **Decision.** Keep the neutral, Notion-like palette, typography and radii.
+  Add a spacing scale, control heights, a focus ring, a data palette, layers
+  and print rules.
+- **Why.** Users already recognise the look. The problems were inconsistency
+  and missing primitives, not the aesthetic.
+- **Alternatives considered.** A new visual language, which was rejected as churn
+  with no user benefit. Dark mode now, which was deferred: about 30 hard-coded
+  colors in tools had to be removed first, and that work makes dark mode cheap later.
+- **Consequences.** Tokens are complete enough to add dark mode as a follow-up.
+
+### D-02 One page anatomy for every tool
+- **Decision.**
+  - Every page uses a sticky app bar (brand, tool name, tool menu, Workbench
+    button), then a page header (title, one-line purpose, actions), then one of
+    four layout variants: narrow, split, wide or workspace.
+  - Workbench Load/Save and Reset always sit in the page header actions, in that
+    order.
+- **Why.** The audit found five different shells:
+  - centered 600 px cards
+  - wide cards
+  - a full-screen app
+  - a disabled page
+  - Workbench buttons in four different places
+
+  Users had to re-learn each tool.
+- **Alternatives considered.** A per-tool free layout with shared atoms only,
+  which was rejected because it repeats today's drift.
+- **Consequences.** Tools differ only inside the layout region.
+
+### D-03 Plain-script shared modules, vendor folder
+- **Decision.**
+  - New shared code lives in `assets/js/labtools-*.js` as globals.
+  - Third-party libraries move to `assets/vendor/`, one copy each. `pdf-lib`
+    was duplicated byte-for-byte in two tools.
+- **Why.** Zero-dependency and `file://` support are hard rules (CLAUDE.md, A-03).
+- **Alternatives considered.** ES modules, which break on `file://` in Chrome.
+  A bundler, which the rules forbid.
+- **Consequences.** We rely on a naming discipline (`labtools*`, `LABTOOLS_*`)
+  instead of module scoping.
+
+### D-04 Tool code layout: `index.html` + `tool.js` (+ `*-core.js`)
+- **Decision.**
+  - Tool JavaScript moves out of the HTML into `tool.js`.
+  - Pure logic (parsers, math) goes into an optional `<id>-core.js` that loads in
+    Node for unit tests.
+  - No inline event handlers. Explicit `window.*` shims are kept only for
+    existing test contracts.
+- **Why.** HTML files of up to 2,983 lines mixed 800 lines of CSS with
+  2,000 lines of script. CI could not `node --check` inline scripts, and core
+  logic could not be unit-tested.
+- **Alternatives considered.** Keeping inline scripts, which was rejected for
+  testability.
+- **Consequences.** CI syntax-checks every `tool.js` and core file.
+
+### D-05 Autosave everywhere it is safe
+- **Decision.**
+  - Each tool autosaves its working state through `labtoolsAutosave` and shows
+    a restore notice with "Start fresh".
+  - Exceptions:
+    - Raw instrument data that is large or binary is not stored. This covers
+      Thermal→Laser source PDFs and qPCR raw runs.
+    - qPCR keeps its unsaved-labels warning instead.
+- **Why.**
+  - "Lost everything on reload" appeared in 7 of 10 audits.
+  - The original fear of stale state is handled by the visible restore notice.
+- **Alternatives considered.**
+  - Workbench-only saving, which is too much ceremony for a bench calculation.
+  - Silent restore, which risks confusing users with stale values.
+- **Consequences.**
+  - New `localStorage` keys under the `labtools:<tool>:…:v1` convention.
+  - Existing keys are kept, or migrated where renamed.
+
+### D-06 Live results; no Calculate buttons for cheap math
+- **Decision.** Results recompute on input. The only explicit actions are those
+  that cost something (PDF generation) or commit something (Save entry, Run).
+- **Why.** Seeding had live Step 1 and a manual "Calculate" in Step 2. The mixed
+  model left stale answers on screen.
+- **Consequences.** Validation must be live and gentle: no error is shown for an
+  empty field until the user has interacted with it.
+
+### D-07 Standard Workbench wiring
+- **Decision.**
+  - One helper, `labtoolsWireWorkbench`, implements Save and Load for every tool.
+  - Save names the item in a dialog and confirms before overwriting a duplicate
+    name.
+  - Load is filtered to compatible types and confirms before replacing.
+- **Why.**
+  - The same `const label = prompt(); label = label.trim()` crash exists in
+    cell-count, seeding-calc and stain-timer, so Save is broken in all three.
+  - Each tool wrote its own flow.
+- **Consequences.** Fixing the flow once fixes it everywhere. Test hooks stay
+  separate and unchanged.
+
+### D-08 Workbench drawer on the right, opened from the app bar
+- **Decision.**
+  - A labelled "Workbench (n)" button in the app bar opens the drawer on the
+    right.
+  - At ≥1280 px the drawer docks and reserves space. Below that it overlays,
+    without a scrim.
+  - The drawer no longer re-parents `<body>`.
+  - Keyboard and screen-reader support is complete: Escape, focus return,
+    `inert` when closed, a picker with focus trap.
+  - Delete supports undo.
+- **Why.** The old 38×80 px emoji tab on the left edge was undiscoverable. It
+  overlapped tool inputs and broke page-width math in the planner by shifting
+  the body. It was also not keyboard-accessible.
+- **Alternatives considered.**
+  - A left drawer with the button on the right, rejected because the two would
+    be disconnected.
+  - A modal drawer, rejected because PR #22 deliberately made it non-blocking.
+- **Consequences.** Tools must size canvases from their container (ResizeObserver).
+
+### D-09 Registry-driven hub
+- **Decision.**
+  - `labtools-registry.js` is the single list of tools: name, icon, category,
+    summary, keywords, status, and produces/consumes.
+  - The hub renders:
+    - search with aliases, a `/` shortcut and Enter to open
+    - "Recent" (tools visited)
+    - workflow chains (Count → Seed, RNA → RT → qPCR, Plan plate → analyse)
+    - compact category sections
+    - a collapsed roadmap
+  - The app bar tool menu uses the same registry.
+  - A status badge appears only when a tool is not live.
+- **Why.**
+  - The hub, README and CLAUDE.md had drifted: CLAUDE.md lists 7 of 10 tools.
+  - "Coming soon" cards took about 40% of the hub.
+  - Every card said "Live", which tells the user nothing.
+  - Drug Dosage was marked Live although it is disabled.
+- **Consequences.** A unit test keeps the registry consistent with the folders
+  and with `labtools-types.js`.
+
+### D-10 Shared plate model and interaction; per-tool rendering
+- **Decision.**
+  - `labtools-plate.js` provides plate formats, well-ID utilities and a
+    selection model.
+  - It also provides one pointer and keyboard selection binder, with touch,
+    rectangle, row/column headers, arrows and Ctrl+A.
+  - The planner, BCA and qPCR keep their own renderers (DOM grid, OD heatmap,
+    SVG with Cq colours).
+- **Why.**
+  - Three tools reimplemented selection, and each version had different gaps:
+    BCA was mouse-only, the planner had no keyboard support, and qPCR rebuilt
+    the whole SVG on every move.
+  - The renderers draw genuinely different content. Forcing one renderer was
+    the riskiest possible change for the least benefit.
+- **Alternatives considered.** A full shared `LabPlate` renderer, deferred. It
+  becomes viable once all three use the shared model.
+- **Consequences.** All three tools now support touch-drag and keyboard selection.
+
+### D-11 Minimal shared chart helpers
+- **Decision.**
+  - `labtools-chart.js` provides nice ticks, linear and log scales, a palette,
+    and SVG→string/SVG/PNG export that resolves CSS variables.
+  - Chart drawing stays in each tool.
+- **Why.**
+  - `niceTicks` and the export code were duplicated.
+  - qPCR's export used a hand-copied token map that had already drifted from
+    the CSS.
+- **Consequences.** BCA and qPCR figures gain SVG export, which Prism and
+  Illustrator users need.
+
+### D-12 Label tools stay two pages but share everything sheet-related
+- **Decision.**
+  - Label Generator (designs labels from CSV) and Thermal→Laser (re-flows
+    existing PDFs) stay separate tools.
+  - The hub shows them side by side under "Plates & labels" with cross-links.
+  - They share one preset catalog, sheet geometry, placement plan, preview,
+    "used cells" memory and alignment test page, all through
+    `labtools-labelsheet.js` and `labtools-label-presets.js`.
+  - Label Generator gains Workbench input: `sample-list` and `plate-layout`
+    become label rows.
+  - Thermal→Laser drops its `plate-layout` consumer. It only appended text to
+    preset notes and had no effect on output.
+- **Why.**
+  - The inputs, outputs and frequency of use differ, so merging would bloat one
+    page.
+  - The duplication was real: three copies of the preset table, two placement
+    state machines with different semantics, and Label Generator importing
+    Thermal→Laser's files and reading its `localStorage`, which breaks the
+    tool-independence rule.
+- **Consequences.**
+  - `labtools-types.js` consumer lists change. The registry and unit test are
+    updated to match.
+  - User presets migrate from `labtools:thermal-to-laser:user-presets:v1` to
+    `labtools:label-presets:user:v1`. The old key is still read.
+
+### D-13 Shared hemocytometer component; two tools with a hand-off
+- **Decision.**
+  - `labtools-hemocytometer.js` renders the counting UI and computes results
+    for both Cell Count and Seeding.
+  - Cell Count stays the quick tool. Its "Plan seeding →" action opens Seeding
+    prefilled through URL parameters.
+- **Why.**
+  - About 250 lines were hand-copied under a "⟳ SYNC" comment and had already
+    drifted.
+  - Many counts are for passaging only, so a forced two-step flow would slow
+    the common case.
+- **Alternatives considered.** Merging into one tool, rejected because it slows
+  the most frequent task.
+- **Consequences.** IDs and globals that the tests rely on (`#live1`, `#dead1`,
+  `#df`, `selectMode`, `calculate`) are preserved in Cell Count.
+
+### D-14 Seeding planner built around vessels and wells
+- **Decision.**
+  - Step 2 becomes a seeding plan.
+  - The user picks a vessel preset (typical area and volume, editable), the
+    number of wells or vessels, and the target as cells per well, cells/mL or
+    cells/cm². Overage defaults to 10%.
+  - The tool outputs a "pipette this" callout: cell suspension volume plus
+    medium volume, and the volume to dispense per well.
+  - The classic C₁V₁ solver remains as a "Custom dilution" tab, and it is live.
+- **Why.**
+  - The old Step 2 made users compute total volume by hand, then solve for an
+    empty field.
+  - Plate math is the actual bench task.
+- **Consequences.**
+  - The `seeding-plan` payload keeps every existing field (`c1`, `c2`, `v1`,
+    `v2` strings, `stockConc`, `unit`, `step1TotalVolML`).
+  - It adds optional plan fields, which the schema allows.
+
+### D-15 Drug Dosage stays disabled for users; refactored and guard-railed
+- **Decision.**
+  - The page keeps showing a clear "Paused for safety review" state to end
+    users. The hub card says Paused.
+  - The code is refactored onto the v2 shell and shared helpers.
+  - Two integrity bugs are fixed: draft-vs-saved logging and CSV injection.
+  - Guardrails are added:
+    - actual amounts above max are blocked
+    - large deviation from the planned amount warns
+    - min/exact/max ordering is enforced
+  - Maintainers can review the UI only on `localhost` or `file://`, with
+    `?review=1`. The preview carries a persistent "Not for dosing" banner.
+- **Why.**
+  - The tool was intentionally disabled pending a maximum-dose safety cap
+    (TODO.md).
+  - Re-enabling an animal-dosing calculator is a safety decision for the owner,
+    not a refactor side effect.
+  - Before this change the full UI was only hidden by CSS, while the hub and
+    README called it Live.
+- **Alternatives considered.**
+  - Re-enable with guardrails, rejected because it is not ours to decide.
+  - Leave the code untouched, rejected because it would rot and stay
+    inconsistent with the shell.
+- **Consequences.**
+  - Re-enabling is a follow-up for the owner (§10).
+  - Volume-from-stock is deferred so the safety-review scope stays small.
+
+### D-16 qPCR statistics are frozen
+- **Decision.**
+  - No change to Cq, ΔCq/ΔΔCq, t-test, Holm, inter-plate or standard-curve
+    computations. Two exceptions:
+    - **Opt-in well exclusion.** It changes results only when the user excludes
+      wells.
+    - **A fractional-efficiency guard.** An exported efficiency of 0.95 was
+      read as 0.95%, which made fold changes wildly wrong.
+  - Known method issues are documented, not changed:
+    - the "paired" toggle runs an unpaired test
+    - a sample split across plates uses one plate for ΔCq
+    - the efficiency-corrected mean fold is computed differently from the
+      per-replicate fold
+- **Why.** Users have analyses and Prism templates built on these numbers.
+  Method changes need the owner's scientific review and golden-value tests.
+- **Consequences.**
+  - Golden-value unit tests lock the current outputs before code is moved into
+    `qpcr-core.js`.
+  - The "paired" toggle is relabelled to say what it actually does.
+
+### D-17 Contract freeze
+- **Decision.** The following are preserved byte-for-byte or extended
+  additively only:
+  - Workbench payload schemas
+  - test hook names and shapes
+  - element IDs and globals used by tests
+  - export column orders and file names
+  - parser outputs (snapshots)
+  - `localStorage` keys
+- **Exceptions.** Each one is listed in the tool brief, with a migration where
+  one is needed.
+- **Why.** Other tools, saved user data and spreadsheets depend on these.
+
+### D-18 CSV formula-injection guard for text only
+- **Decision.** The shared CSV writer prefixes `'` to *non-numeric* strings that
+  start with `= + - @`, a tab or a CR. Numbers and numeric strings such as
+  `-1.23` are untouched.
+- **Why.** Sample and drug names are user input and open in Excel. A naive guard
+  would corrupt negative ΔCq values.
+
+### D-19 Process: lead-designed, dual-reviewed
+- **Decision.**
+  - The lead designs, and implementers work one tool group each.
+  - Two independent reviewers run per group: code and UI.
+  - Fixes loop back to the original implementer, who keeps the context.
+  - Implementers never edit shared files they don't own and never commit. The
+    lead commits per group after verification.
+- **Why.** The user asked for it, and it keeps parallel work conflict-free.
+
+### D-20 Legacy CSS removed after migration
+- **Decision.** Tool-specific classes that had leaked into the shared sheet
+  (`.mode-*`, `.count-*`, `.result-box`, `.step-*`) and legacy aliases
+  (`.card`, `.btn-reset`, `.lt-nav`) are removed once no page references them.
+  Hemocytometer styles move into the component's CSS section.
+- **Why.** The shared sheet must describe the system, not one tool's history.
+
+## 6. Per-tool design briefs
+
+Each brief has four parts: the problems it addresses (from the audits), the
+target design, the contract to preserve, and acceptance criteria. Implementers
+own only the files listed under **Owns**.
+
+### 6.0 Foundation (shell, hub, shared modules)
+**Owns:**
+- `assets/css/labtools.css`
+- `assets/js/labtools-common.js`, `-ui.js`, `-registry.js`, `-workbench.js`, `-plate.js`, `-chart.js`
+- `index.html`
+- `tests/unit/` (new files plus helpers)
+
+**Builds:**
+- everything in DESIGN-GUIDE §3–§6.6, keeping legacy classes until the end
+- the hub redesign (D-09)
+- the drawer rework (D-08)
+
+**Contract to preserve:**
+- the `workbench.*` API, `showPicker`, `showToast`, `wbTypes`, `labtoolsRegisterTestHooks`
+- the IndexedDB name and version
+- the export/import envelope
+- tools that have not migrated must keep working, falling back to the floating toggle when there is no app-bar slot
+
+**Acceptance criteria:**
+- unit tests for every new pure function (CSV round-trip including multi-line quotes and the injection guard, number parsing, decode, plate geometry and selection, ticks, registry consistency)
+- the e2e suite stays green
+- the hub works at 360 px with search, recent tools, workflows and the roadmap
+
+### 6.1 Cell Count (`tools/cell-count`) + shared hemocytometer
+**Owns:**
+- `tools/cell-count/**`, `tools/seeding-calc/**`
+- `assets/js/labtools-hemocytometer.js`
+- `docs/counting-modes.html`
+- new per-tool tests
+
+**Problems:**
+- Save is broken (const crash).
+- `serialize` falls back to the raw count labelled cells/mL.
+- Nothing persists.
+- Results are small and printed as a full integer.
+- There are no sanity warnings and no multi-sample log.
+- Code is duplicated with seeding.
+
+**Design (split layout):**
+- *Inputs:*
+  - sample name (optional)
+  - counting mode as `lt-tile-group` (4 tiles; 2×2 on phones)
+  - live counts 1–2 with Enter-advance and steppers
+  - dead counts 1–2
+  - "Count all cells (no Trypan Blue)" toggle
+  - dilution factor (keep the current default of 20, per A-05, but stop silently resetting a user's value) and resuspension volume
+- *Result (sticky aside, plus a phone dock):*
+  - hero: live-cell concentration in scientific notation, with a compact M/mL form
+  - stats: viability (good ≥ 90, warn 70–90, bad < 70), total live cells, average count
+  - formula in `lt-details`
+  - sanity warnings: average count per square outside a plausible range (too few cells → high error; too many → dilute), two counts that disagree by more than 20%, DF < 1
+- *Actions:*
+  - Copy result
+  - Export CSV (same `cell-count-results.csv` format)
+  - Save to Workbench
+  - **Add to log**: a session table, one row per sample, CSV export one row per sample
+  - **Plan seeding →**: opens seeding-calc with `?density=&vol=&name=`
+- *Autosave:* inputs and log.
+
+**Shared component (`labtools-hemocytometer.js`):**
+- `labtoolsHemoCalc(input) → result`, pure
+- `labtoolsMountHemocytometer(el, { idPrefix, onChange, state })` returning `{ getState, setState, getResult, reset }`
+- formatting helpers for cell concentrations
+
+**Contract:**
+- `sample-list` producer; hooks `serialize`/`state` shapes
+- `window.selectMode(i)`, `window.calculate()`
+- IDs `live1 live2 dead1 dead2 df vol res-density`
+- `cell-count-results.csv` columns
+
+**Also:** migrate `docs/counting-modes.html` to the shared CSS and to the calc `MODES`/`makeDiagram`, so formulas cannot drift.
+
+### 6.2 Cell Seeding (`tools/seeding-calc`)
+Same implementer as 6.1.
+
+**Problems:**
+- the hand-synced copy of the count UI
+- a manual Calculate step and a solve-for-the-empty-field model
+- no plate math
+- a ×10⁶ unit bug on Workbench load (cells/mL read as M/mL)
+- comma parsing in `serialize`
+- no persistence
+
+**Design (steps: 1 Stock → 2 Plan; split layout inside each step):**
+- **Step 1, Stock.**
+  - Either the shared hemocytometer component or "I know the concentration" (value with unit pills cells/K/M per mL), plus the available suspension volume.
+  - URL params prefill "known concentration".
+- **Step 2, Plan.**
+  - Two tabs: **Seed wells** (default) and **Custom dilution** (C₁V₁, live).
+  - Seed wells inputs:
+    - vessel preset tiles (96/48/24/12/6-well, 35/60/100 mm dish, T25/T75/T175, Custom), each with typical growth area and working volume, all editable
+    - number of wells or vessels
+    - target as cells/well, cells/mL or cells/cm²
+    - volume per well
+    - overage % (default 10)
+  - Seed wells output callout: "Mix **X** of cell suspension + **Y** of medium (total **Z**), then dispense **V** per well", plus cells needed versus cells available.
+  - Danger states: the stock is more dilute than the target, or more cells are needed than are available.
+- *Autosave:* both steps.
+
+**Contract:**
+- `seeding-plan` payload fields unchanged; plan fields are additive
+- hooks `serialize`/`apply(conc-data|sample-list)`/`state() → { density:number, bypassOn:boolean }`
+- `#wb-save-btn`, `#wb-load-btn`
+- `seeding-calc-results.csv`
+
+**Bug fixes:**
+- Apply sets the unit pill correctly. A value in cells/mL lands as cells/mL.
+- Serialize uses `labtoolsParseNumber`.
+
+### 6.3 Stain Timer (`tools/stain-timer`) + shared rows
+**Owns:**
+- `tools/stain-timer/**`, `tools/drug-dosage/**`
+- `assets/js/labtools-rows.js`
+- new tests
+
+**Problems:**
+- The Workbench save crashes.
+- Nothing persists, including a running timer.
+- The countdown is throttled in background tabs, with no catch-up, notification or wake lock.
+- The 2.8 rem countdown is unreadable across a room.
+- Row controls are tiny, and drag reorder doesn't work on touch.
+- The Slot column is hidden on phones.
+- Paused time counts as step time.
+- CSV import is position-based.
+
+**Design (steps: 1 Protocol → 2 Run):**
+- **Protocol.**
+  - Saved protocol library (named, in `localStorage`), plus Import/Export CSV.
+  - Editable rows via `labtools-rows.js`: solution, duration as min:sec steppers, slot.
+  - Reorder with up/down or a drag handle that works on touch.
+  - Settings: alarm on/off, repeat alarm until acknowledged, notifications (permission button), keep screen awake.
+  - Validation: duplicate or empty slots, zero durations.
+  - No shipped staining templates (A-05). Keep the short demo protocol as "Test run".
+- **Run.**
+  - Countdown at `--fs-display`, with current solution and slot, progress, and next step.
+  - One giant primary button that cycles Start → Next step.
+  - Pause, skip and reset behind confirm or undo.
+  - Last 10 s change colour.
+  - On completion: a repeating alarm until acknowledged, plus vibration and a Notification when the tab is hidden.
+  - Wall-clock end times, with catch-up on `visibilitychange`.
+  - Wake Lock while running.
+  - "Focus mode" goes fullscreen.
+  - Leaving Run while a timer is running asks first.
+- **Persistence.** The protocol and the in-progress run (step index, end time, recorded times) restore after reload. If a step finished while the page was away, it says so with the time.
+- **Results.** Notebook-ready table, Copy (TSV), and Export CSV.
+
+**Contract:**
+- the `protocol` type and schema
+- hooks `serialize`/`apply`/`state() → { stepCount, solutions }`
+- CSV formats:
+  - `stain-protocol.csv`: `Step,Solution,Duration Min,Duration Sec,Slot`
+  - `stain-results.csv`: as before, with `Paused (min)` appended
+- Actual duration now excludes pauses. This is documented as a change.
+- Import by header name, tolerating a BOM.
+
+**Shared rows (`labtools-rows.js`):**
+- `labtoolsEditableRows(tbody, { columns, rows, rowId, onChange, onReorder, minRows, blankRow })` returning `{ getRows, setRows, add, remove, move, focusCell }`
+- delegated events
+- no focus loss on re-render
+
+### 6.4 Drug Dosage (`tools/drug-dosage`)
+Same implementer as 6.3. The tool stays disabled (D-15).
+
+**Problems:**
+- The disable is CSS-only, while the hub and README call the tool Live.
+- A log entry snapshots draft edits under the saved protocol's key (audit integrity).
+- CSV injection.
+- The page re-renders on every keystroke.
+- Duplicated helpers, and inline CSS that shadows shared classes.
+
+**Design:**
+- Default page: an `lt-empty`-style "Paused for safety review" panel that explains why and links back. `tool.js` must not run.
+- With `?review=1` on localhost or `file://` only, the full v2 UI appears under a persistent danger banner, "Review preview — not for dosing".
+- **Step 1, Protocol.** Library select, protocol meta, and the drug table via `labtools-rows.js`.
+- **Step 2, Dose.**
+  - Weight first, with large per-drug results.
+  - Actual-amount entry with guardrails: block entries above max, warn when the deviation from exact is more than 10%.
+  - "Next animal" keeps the unit and operator.
+  - The log supports per-entry delete and a multi-line notebook copy.
+
+**Contract:**
+- `localStorage` keys (3)
+- the `protocol-config.js` format
+- log CSV columns
+- export file names
+- `node --check tools/drug-dosage/tool.js` in CI
+
+### 6.5 Label Generator + Thermal→Laser (`tools/label-generator`, `tools/thermal-to-laser`)
+**Owns:**
+- both tool folders
+- `assets/js/labtools-labelsheet.js`, `assets/js/labtools-label-presets.js`
+- `assets/vendor/pdf-lib.min.js`, `assets/vendor/bwip-js.min.js`
+- the consumer arrays for these two tools in `labtools-types.js` (only those lines)
+- new tests
+
+**Problems:**
+- the cross-tool import
+- three preset copies
+- two placement state machines
+- no remembered used cells
+- the developer-facing preset export up front
+- DataMatrix is mandatory
+- no Workbench in Label Generator
+- a useless Workbench in Thermal→Laser
+- no check that pdf-lib loaded
+
+**Shared design:**
+- A **sheet picker**: preset tiles or list with search by vendor/SKU/size. "Custom sheet…" opens the geometry editor in `lt-details`.
+- A **placement panel**:
+  - tap cells to mark them already used; labels flow into free cells in order
+  - "Start at cell N" shortcut
+  - a summary such as "12 labels → sheet 1 cells 5–16"
+  - "Remember used cells after printing", per preset, in `localStorage`
+  - "Clear used cells"
+- An **alignment test page**: a PDF of cell outlines for the chosen preset. This supersedes `pdf_label_test.html` (remove it once the feature covers it).
+- An "Advanced" disclosure holds preset JSON export/import and a config snippet.
+
+**Label Generator (workspace layout):**
+- Keep the handoff layout: data and format rail, canvas with sample strip, content and placement rail, bottom action bar. Rebuild it on `lt-` components.
+- Barcode is optional (none, DataMatrix, QR, Code 128 via bwip-js).
+- Copies per row.
+- Named templates (a list in `localStorage`; migrate `labtools.labelGenerator.template.v1`).
+- Workbench Load of `sample-list` / `plate-layout` into rows.
+
+**Thermal→Laser (wide layout, steps):** Source PDFs → Sheet → Placement → Export, with an inline PDF preview before download.
+
+**Contract:**
+- preset geometry semantics (inches, top-left origin, flip to PDF space)
+- output file names
+- thermal output is one page per label
+- user preset migration (D-12)
+- `labtools.labelGenerator.template.v1` migration
+
+### 6.6 RT Calculator (`tools/rt-calc`)
+**Owns:** `tools/rt-calc/**` and new tests.
+
+**Problems:**
+- nothing persists
+- no master-mix or overage output to pipette from
+- samples can't be deleted or edited
+- the table re-renders and drops focus
+- `alert()` on errors
+- null concentration crashes rendering
+- `|| 4` turns a 0 into 4
+- `conc-data` is applied by index only
+- the download uses a `data:` URI
+- the copy fallback is broken
+
+**Design (wide layout, three cards in order):**
+1. **Kit & reaction.** Preset select plus a reaction summary line. The editable reagent fields go in `lt-details` "Edit reaction".
+2. **Samples.**
+   - Dropzone for the NanoDrop export, or a paste disclosure.
+   - Inline "Add sample" row.
+   - Editable table: name, concentration, A260/280, A260/230 flags, scale (Auto/1×/1.5×/2×), RNA µL, water µL, ng used, status.
+   - Row include/skip and delete.
+   - Bulk scale.
+3. **Master mix & pipetting.**
+   - Master-mix card: per reaction, × (n + overage), overage as a % or "+1 reaction".
+   - Per-sample pipetting list.
+   - Print bench sheet, Copy (TSV), Download CSV.
+- *Autosave:* kit, samples and settings.
+
+**Contract:**
+- `sample-list` producer; `conc-data`/`sample-list` consumer
+- hooks `serialize`/`apply`/`state() → { sampleCount, names }`
+- `#fileInput`, `#btnParse` (enabled after a file loads)
+- parser output (snapshot `nanodrop-rt.json`)
+- CSV export header
+- `apply(conc-data)` matches by name, then falls back to index for samples that didn't match (the existing test relies on the index fill)
+
+### 6.7 BCA Assay (`tools/bca-assay`)
+**Owns:** `tools/bca-assay/**` and new tests.
+
+**Problems:**
+- three modes plus a duplicated results pane
+- replicate wells beyond 3 are averaged away, so CV and outlier QC are lost
+- mouse-only plate
+- `applyFromWorkbench(plate-layout)` throws because the render functions don't exist
+- the quadratic fit flags a value above the apex as "Low"
+- the loading calculator ignores the display unit
+- standards are excluded by concentration string
+- the Pierce preset differs from the Pierce template
+- about 750 lines of inline CSS
+
+**Design (wide layout, steps: 1 Data → 2 Layout → 3 Results):**
+- **Data.** Segmented control: Import file | Paste grid | Manual entry.
+  - Import uses a dropzone.
+  - Manual mode skips Layout.
+- **Layout.**
+  - The plate grid uses the shared selection binder: touch, row/column headers, keyboard.
+  - Template stepper for standards; assign wells to standards or samples (name, DF).
+  - Replicate wells are kept individually, any n.
+- **Results.** A single render:
+  - QC strip: R², residual outliers, CV flags
+  - chart (equation and R² on the plot), with linear/quadratic choice
+  - results table with the unit toggle
+  - loading calculator that honours the unit, with a printable loading sheet
+  - figure export SVG/PNG, CSV export, copy table (TSV)
+- *Autosave:* the existing keys continue.
+
+**Contract:**
+- `conc-data` producer, `plate-layout` consumer
+- hooks `serialize`/`apply`/`state`/`seedManual` shapes, with snapshots `bca-raw.json` and `bca-manual.json` unchanged
+- `window.switchMode`, `window.parsePlate`, `#plate-textarea`
+- `localStorage` keys `bca-plate-state` and `bca-manual-state` (with a 7-day expiry)
+- CSV format
+
+**Pierce standards:** follow the Pierce kit manual's 9-point series. Document any change to the presets.
+
+### 6.8 qPCR Analysis (`tools/qpcr-analysis`)
+**Owns:** `tools/qpcr-analysis/**` and new tests.
+
+**Problems:**
+- a 6–9 screen single scroll in tool order, not task order
+- QC appears after the results it should gate
+- outliers can be flagged but not excluded
+- the Results view is buried
+- no per-replicate export, TSV copy or SVG
+- bugs:
+  - `serialize` gene key mismatch
+  - apply does not re-derive records
+  - apply marks every well as user-named
+  - plate-layout `group` category ids are used as names
+  - the standard-curve cache misses threshold changes
+  - fractional efficiency is misread
+  - no CSV-injection guard
+
+**Design (wide layout, sticky run header with name, QC status pill, Workbench and Clear):**
+1. **Import.** Dropzone, recognised files, run summary. Auto-advances on success.
+2. **Annotate.** Plate map using the shared selection binder, plus a bulk-assign bar for Sample/Group/Gene in one action. Also:
+   - well-type override (Unknown/NTC/NRT/Standard)
+   - the results table with inline sample editing
+   - a feedback chip showing the group/replicate parsed from each name
+3. **QC.**
+   - A "Run OK?" verdict card first.
+   - The replicate summary, with outlier rows offering **Exclude**.
+   - Amplification curves with threshold.
+   - Standard curve.
+   - Excluded wells shown struck through everywhere.
+4. **Results.**
+   - Reference genes, control group and calibrator.
+   - Fold-change chart and ΔΔCq table.
+   - Per-replicate table.
+   - Exports: Copy for Prism (TSV), CSVs, SVG/PNG.
+5. **Report.** MIQE checklist and methods paragraph.
+
+Help prose moves into `lt-details`.
+
+**Contract:**
+- `qpcr-results` schema
+- hooks `serialize`/`apply`/`state() → { expName, plates, wellCount, namedWells }`, with snapshots unchanged
+- `#fileInput`
+- export columns and file names
+- the `PSEP` uid scheme
+- `beforeunload` when labels are dirty
+
+**Rules:**
+- Statistics are frozen (D-16).
+- Golden tests lock `ddCompute` outputs before the code moves into `qpcr-core.js`.
+
+### 6.9 Microplate Layout Planner (`tools/microplate-layout-planner`)
+**Owns:** `tools/microplate-layout-planner/**` and new tests.
+
+**Problems:**
+- nothing persists, and there is no undo
+- replicates and series are slow
+- no keyboard selection, every well is a tab stop, touch drag is broken
+- the plate overflows when the drawer is open
+- print is colour-only for 384/1536 and uses cryptic abbreviations
+- eight legacy header buttons
+- bugs:
+  - `apply` doesn't sync the dropdown or corners
+  - field rename loses focus
+  - `contrastText` handles 3-digit hex wrong
+  - CSV import breaks on multi-line quotes
+  - import resets the corners
+
+**Design (workspace layout):**
+- **Toolbar:**
+  - plate tabs: add, duplicate, rename inline, delete with confirm
+  - plate type
+  - undo/redo
+  - zoom/fit
+  - a single "Export ▾" menu (CSV, PNG, Print sheet)
+  - Import
+- **Canvas:**
+  - plate grid using the shared selection binder (roving tabindex, arrows, shift-extend, Ctrl+A, touch)
+  - ResizeObserver fit
+  - zoom for 384/1536
+  - corner markers as clear chips ("A1 corner")
+- **Right rail (inspector):**
+  - **Paint:** active field and value, paint mode
+  - **Fill tools:** replicate ×2/×3/×4 across or down, series fill (prefix + start + step, across or down, e.g. S1…S12, or a 2-fold dilution series)
+  - **Fields & values** editor
+  - **Legend** with counts
+  - selection summary
+- **Print bench sheet:** one plate per page, full value names, and a well table.
+- *Autosave:* plates, fields, active plate. Plus an undo history of about 50 steps (not persisted).
+
+**Contract:**
+- `plate-layout` producer and consumer
+- `apply → serialize` identity for both fixtures
+- default field ids `group`, `sample`, `gene` and category ids `c1…`
+- CSV header and round-trip
+- file names
+
+**Note:** qPCR resolves group category ids to names through `categoriesByField` on its side. The planner's serialize stays unchanged, so the round-trip identity holds.
+
+## 7. Bugs found by the audit
+Status is updated at integration; see §9.
+
+| Tool | Bug | Fix owner |
+|---|---|---|
+| cell-count, seeding-calc, stain-timer | Workbench Save crashes (`const label` reassigned) | D-07 / each tool |
+| cell-count | `serialize` falls back to the raw count labelled cells/mL | 6.1 |
+| seeding-calc | Workbench apply reads cells/mL as M/mL (×10⁶) | 6.2 |
+| seeding-calc | Comma-formatted bypass value parsed as 1 | 6.2 |
+| stain-timer | Paused time counted as step time | 6.3 |
+| drug-dosage | Log entry snapshots draft under saved protocol key | 6.4 |
+| drug-dosage, qpcr, stain-timer | CSV formula injection | D-18 |
+| bca-assay | `applyFromWorkbench(plate-layout)` ReferenceError | 6.7 |
+| bca-assay | Quadratic above-apex labelled "Low" | 6.7 |
+| bca-assay | Loading calculator ignores display unit | 6.7 |
+| bca-assay | More than 3 replicate wells averaged into one OD | 6.7 |
+| rt-calc | Null concentration crashes table; `|| 4` turns 0 into 4; copy fallback broken | 6.6 |
+| qpcr | `serialize` gene always empty (key mismatch) | 6.8 |
+| qpcr | `apply` doesn't re-derive records; marks all wells user-named | 6.8 |
+| qpcr | plate-layout group ids (`c1`) used as group names | 6.8 |
+| qpcr | Std-curve cache misses threshold changes | 6.8 |
+| qpcr | Fractional efficiency read as percent | 6.8 |
+| planner | `apply` leaves plate-type/corner UI stale | 6.9 |
+| planner | Field rename loses focus; 3-digit hex contrast; multi-line CSV import | 6.9 |
+| label-generator | Cross-tool import of thermal-to-laser files/storage | 6.5 |
+| workbench | Picker keydown listener leaks; drawer not keyboard accessible | 6.0 |
+
+## 8. Contract inventory
+The per-tool briefs above list each tool's contract. Across all tools:
+
+- `labtools-types.js` schemas.
+- `tests/e2e/*` rely on these IDs and globals: `#fileInput`, `#btnParse`, `#plate-textarea`, `#live1`, `#dead1`, `#df`, `window.selectMode`, `window.calculate`, `window.switchMode`, `window.parsePlate`.
+- `tests/snapshots/*.json`.
+- IndexedDB `labtools-workbench` v1.
+
+## 9. Review log
+*(filled in as each group completes; one entry per tool group: implementer
+summary, code-review findings and resolution, UI-review findings and
+resolution, final test status)*
+
+## 10. Deferred and follow-ups
+*(filled in at integration)*
