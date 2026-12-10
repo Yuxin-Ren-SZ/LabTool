@@ -1,0 +1,172 @@
+/**
+ * e2e for the registry-driven hub (index.html): search ("/" focus, aliases,
+ * Enter opens the top match, Escape clears, empty state), recent tools,
+ * responsive workflows placement, cards and layout at 360 px.
+ * Navigation to tool pages is intercepted, so tool pages under active
+ * development never load here.
+ */
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer';
+import { startServer } from './server.mjs';
+
+let server = null;
+let browser = null;
+
+before(async () => {
+  server = await startServer();
+  browser = await puppeteer.launch({
+    headless: true,
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+  });
+});
+
+after(async () => {
+  if (browser) await browser.close();
+  if (server) await server.close();
+});
+
+async function withHub(fn, { width = 1280, height = 900, recent = null } = {}) {
+  const page = await browser.newPage();
+  await page.setViewport({ width, height });
+  const errors = [];
+  const navigations = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/Failed to load resource/i.test(m.text())) errors.push('console.error: ' + m.text());
+  });
+  await page.setRequestInterception(true);
+  page.on('request', (req) => {
+    if (req.isNavigationRequest() && req.url().includes('/tools/')) {
+      navigations.push(req.url().replace(server.baseURL, ''));
+      req.abort();
+    } else {
+      req.continue();
+    }
+  });
+  try {
+    await page.goto(server.baseURL + '/index.html', { waitUntil: 'load' });
+    await page.evaluate((r) => {
+      localStorage.clear();
+      if (r) localStorage.setItem('labtools:recent-tools:v1', JSON.stringify(r));
+    }, recent);
+    await page.reload({ waitUntil: 'load' });
+    await fn(page, navigations);
+    assert.deepEqual(errors, [], 'no page errors');
+  } finally {
+    await page.close();
+  }
+}
+
+const until = (page, fn, arg) => page.waitForFunction(fn, { timeout: 5000, polling: 25 }, arg);
+const typeQuery = (page, q) => page.evaluate((v) => {
+  const s = document.getElementById('toolSearch');
+  s.value = v;
+  s.dispatchEvent(new Event('input'));
+}, q);
+
+test('hub: renders every registry tool with correct hrefs and status badges', async () => {
+  await withHub(async (page) => {
+    const cards = await page.evaluate(() => [...document.querySelectorAll('.hub-card')].map((a) => ({
+      id: a.dataset.id, href: a.getAttribute('href'), badge: a.querySelector('.lt-badge')?.textContent || null,
+    })));
+    const ids = await page.evaluate(() => window.LABTOOLS_REGISTRY.map((t) => t.id));
+    assert.deepEqual(cards.map((c) => c.id).sort(), ids.sort());
+    for (const c of cards) assert.equal(c.href, `tools/${c.id}/index.html`);
+    assert.deepEqual(cards.filter((c) => c.badge).map((c) => [c.id, c.badge]), [['drug-dosage', 'Paused']]);
+    assert.equal(await page.evaluate(() => document.body.dataset.tool), 'hub');
+    assert.equal(await page.evaluate(() => localStorage.getItem('labtools:recent-tools:v1')), null, 'hub not recorded');
+    assert.ok(await page.evaluate(() => /Made by Yuxin with Claude and GitHub Copilot/.test(document.querySelector('.lt-footer').textContent)));
+  });
+});
+
+test('hub: "/" focuses search, alias matches, Enter opens the top match', async () => {
+  await withHub(async (page, navigations) => {
+    await page.evaluate(() => document.activeElement.blur());
+    await page.keyboard.press('/');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'toolSearch');
+    assert.equal(await page.evaluate(() => document.getElementById('toolSearch').value), '', '"/" not typed');
+    await page.keyboard.type('ddct');
+    assert.equal(await page.evaluate(() => document.querySelector('.hub-card.is-top')?.dataset.id), 'qpcr-analysis');
+    assert.match(await page.evaluate(() => document.getElementById('hubSearchStatus').textContent), /Press Enter to open qPCR Analysis/);
+    for (const [q, id] of [['nanodrop', 'rt-calc'], ['pierce', 'bca-assay'], ['96-well', 'microplate-layout-planner'], ['c1v1', 'seeding-calc']]) {
+      await typeQuery(page, q);
+      assert.equal(await page.evaluate(() => document.querySelector('.hub-card.is-top')?.dataset.id), id, q);
+    }
+    await page.focus('#toolSearch');
+    await page.keyboard.press('Enter');
+    await until(page, () => true);
+    assert.deepEqual(navigations, ['/tools/seeding-calc/index.html']);
+  });
+});
+
+test('hub: searching hides recent/workflows/roadmap; Escape clears; empty state is safe', async () => {
+  await withHub(async (page) => {
+    await typeQuery(page, 'plate');
+    assert.deepEqual(await page.evaluate(() => ['hubFlows', 'hubRoadmapSection'].map((id) => document.getElementById(id).hidden)), [true, true]);
+    assert.match(await page.evaluate(() => document.getElementById('hubToolsTitle').textContent), /matching tool/);
+    await page.focus('#toolSearch');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('toolSearch').value,
+      document.getElementById('hubFlows').hidden, document.querySelectorAll('.hub-card:not([hidden])').length]), ['', false, 10]);
+
+    await typeQuery(page, '<img src=x onerror=alert(1)>');
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('hubEmpty').hidden,
+      document.querySelectorAll('#hubEmpty img').length, document.getElementById('hubEmptyQuery').textContent]),
+    [false, 0, '<img src=x onerror=alert(1)>']);
+    await page.click('#hubEmptyClear');
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('hubEmpty').hidden,
+      document.activeElement.id]), [true, 'toolSearch']);
+  });
+});
+
+test('hub: recent tools from localStorage (unknown ids dropped); Clear hides the row', async () => {
+  await withHub(async (page) => {
+    const chips = await page.evaluate(() => [...document.querySelectorAll('#hubRecentList .hub-chip')]
+      .map((a) => [a.textContent.trim(), a.getAttribute('href')]));
+    assert.deepEqual(chips, [['📈qPCR Analysis', 'tools/qpcr-analysis/index.html'], ['🧮Cell Count', 'tools/cell-count/index.html']]);
+    assert.equal(await page.evaluate(() => document.getElementById('hubRecent').hidden), false);
+    await page.click('#hubRecentClear');
+    assert.equal(await page.evaluate(() => document.getElementById('hubRecent').hidden), true);
+    assert.equal(await page.evaluate(() => localStorage.getItem('labtools:recent-tools:v1')), null);
+  }, { recent: ['qpcr-analysis', 'not-a-tool', 'cell-count'] });
+  await withHub(async (page) => {
+    assert.equal(await page.evaluate(() => document.getElementById('hubRecent').hidden), true, 'hidden when empty');
+  });
+});
+
+test('hub: workflows are an open grid above All tools ≥ 600px, a collapsed disclosure after it below', async () => {
+  await withHub(async (page) => {
+    const wide = await page.evaluate(() => {
+      const flows = document.getElementById('hubFlows');
+      return { before: flows.nextElementSibling.id, open: document.getElementById('hubFlowsDetails').open,
+        display: getComputedStyle(document.getElementById('hubFlowList')).display,
+        count: document.querySelectorAll('.hub-flow').length,
+        names: [...document.querySelectorAll('.hub-flow-name')].map((n) => n.textContent) };
+    });
+    assert.deepEqual({ ...wide, names: undefined }, { before: 'hubResults', open: true, display: 'grid', count: 5, names: undefined });
+    assert.ok(wide.names.includes('Plan plate → BCA'));
+    assert.ok(!wide.names.includes('Protein quant'));
+  });
+  await withHub(async (page) => {
+    const narrow = await page.evaluate(() => ({
+      prev: document.getElementById('hubFlows').previousElementSibling.id,
+      open: document.getElementById('hubFlowsDetails').open,
+      summary: document.querySelector('.hub-flows-summary').textContent.replace(/\s+/g, ' ').trim(),
+      scrollW: document.documentElement.scrollWidth,
+    }));
+    assert.deepEqual(narrow, { prev: 'hubResults', open: false, summary: 'Workflows 5', scrollW: 360 });
+    await page.click('.hub-flows-summary');
+    assert.equal(await page.evaluate(() => document.getElementById('hubFlowsDetails').open), true);
+  }, { width: 360, height: 800 });
+});
+
+test('hub: app-bar Workbench button opens the drawer', async () => {
+  await withHub(async (page) => {
+    assert.equal(await page.evaluate(() => !!document.querySelector('.lt-appbar-menu')), false, 'no tools menu on the hub');
+    await page.click('[data-wb-toggle]');
+    await until(page, () => document.getElementById('wb-drawer').classList.contains('open'));
+    await page.keyboard.press('Escape');
+    await until(page, () => document.activeElement.hasAttribute('data-wb-toggle'));
+  });
+});

@@ -848,6 +848,28 @@ One entry per group. Each entry gives the implementer summary, the code-review
 findings and their resolution, the UI-review findings and their resolution, and
 the final test status.
 
+### F1 — Shell foundation, hub and Workbench drawer
+- **Implementer.**
+  - `assets/css/labtools.css`: added v2 tokens (`--sp-*`, `--control-h*`, `--focus*`, `--viz-1…10`, `--z-*`, `--w-*`), page anatomy (`.lt-appbar`, `.lt-page-header`, `.lt-main--narrow|split|wide|workspace`), and components (`.lt-steps`, `.lt-tabs`, `.lt-segmented`, `.lt-pill-group`, `.lt-tile-group`, `.lt-dropzone`, `.lt-number`, `.lt-result-hero`, `.lt-stat-grid`, `.lt-callout`, `.lt-result-dock`, `.lt-dialog`, `.lt-toast`, `.lt-restore`, `.lt-status`, `.lt-actionbar`, print rules). Legacy classes kept in section 21/21a until migration completes.
+  - `assets/js/labtools-common.js`, `labtools-ui.js`, `labtools-registry.js`, `labtools-workbench.js`, `index.html`, and `tests/e2e/pages/kitchen-sink.html`.
+- **Code review.**
+  - C1: prompt and confirm dialogs ignore backdrop clicks; picker ignores backdrop clicks within 400 ms or when `detail > 1`.
+  - C2: `labtoolsEnterAdvances` ignores inputs inside `<dialog>` / `form[method="dialog"]`.
+  - C3: `labtoolsParseCsv` auto-delimiter scores up to ~10 non-blank lines (tested against `tests/fixtures/bca-raw.txt`).
+  - C4: Workbench duplicate check requires same name **and** same type; cancelling replace returns to the name prompt.
+  - C5: added `tests/e2e/shell.test.mjs` and `tests/e2e/hub.test.mjs`.
+  - Code nits: print `break-inside: avoid` scoped to `.lt-card`, `labtoolsParseNumber("1,5.5")` returns `NaN`, CSV guard exempts lone `-`/`+`, Workbench `onChange` notifies same-tab listeners consistently.
+- **UI review.**
+  - U1: preserved Label Generator legacy `.lt-btn` `svg { flex-shrink: 0 }` and `white-space: normal` in compat rules.
+  - U2: darkened `--text-muted` to ≥ 4.5:1 on `--bg` and `--surface`; added strike-through + muted text for `tr.is-excluded`.
+  - U3: coarse-pointer touch targets raised via `@media (pointer: coarse)`.
+  - U4: inline `"Deleted · Undo"` row and `Ctrl/Cmd+Z` undo in the Workbench drawer.
+  - U5: `.lt-segmented { align-self: flex-start }`.
+  - U6: `.lt-table-wrap--scroll` for sticky table headers.
+  - U7: Hub workflows render as an open grid above All tools ≥ 600 px and a collapsed `<details>` after All tools < 600 px; replaced "Protein quant" with "Plan plate → BCA".
+  - UI nits: app-bar separator hidden < 600 px, result-dock margins, table-input alignment, skip-link shadow on focus only, Workbench button label at ≥ 480 px, Export/Clear disabled when empty, `↵` hint hidden on coarse pointers, picker type badge hidden for single accepted type. All fixed.
+- **Final.** 56 unit tests (`common`, `ui-registry`, `workbench-model`) and 25 e2e tests (`shell`, `hub`) pass.
+
 ### F2 — Plate selection + chart helpers
 - **Implementer.**
   - `labtools-plate.js`: formats, well IDs, the selection model and the DOM binder.

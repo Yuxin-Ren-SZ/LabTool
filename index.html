@@ -2,415 +2,503 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>LabTools</title>
-  <link rel="stylesheet" href="assets/css/labtools.css"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LabTools · Bench calculators and analysis</title>
+  <meta name="description" content="Free, open-source calculators and analysis tools for the cell-biology bench. Runs entirely in your browser." />
+  <link rel="stylesheet" href="assets/css/labtools.css" />
+  <script src="assets/js/labtools-common.js"></script>
+  <script src="assets/js/labtools-registry.js"></script>
+  <script src="assets/js/labtools-ui.js"></script>
   <script src="assets/js/labtools-types.js"></script>
   <script src="assets/js/labtools-workbench.js"></script>
   <style>
-    body {
-      display: flex;
-      flex-direction: column;
-    }
+    /* Hub-only styles (prefix: hub-) */
+    .hub-main { max-width: 1080px; padding-top: var(--sp-10); }
 
-    /* ── Hero ── */
-    .hero {
-      padding: 72px 24px 52px;
-      text-align: center;
-    }
-    .hero-icon {
-      font-size: 2.6rem;
-      line-height: 1;
-      margin-bottom: 18px;
-    }
-    .hero-title {
-      font-size: 2.1rem;
-      font-weight: 800;
-      letter-spacing: -0.025em;
-      color: var(--text);
-      margin-bottom: 12px;
-    }
-    .hero-sub {
-      font-size: 0.98rem;
-      color: var(--text-muted);
-      max-width: 400px;
-      margin: 0 auto;
-      line-height: 1.65;
-    }
-
-    /* ── Tools section ── */
-    .tools-section {
-      flex: 1;
-      max-width: 900px;
-      width: 100%;
-      margin: 0 auto;
-      padding: 0 24px 72px;
-    }
-
-    .tools-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-      gap: 16px;
-    }
-
-    /* ── Tool card ── */
-    .tool-card {
-      background: var(--surface);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-card);
-      padding: 24px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      transition: box-shadow 0.18s, transform 0.18s;
-      cursor: pointer;
-    }
-    .tool-card:hover {
-      box-shadow: var(--shadow-hover);
-      transform: translateY(-2px);
-    }
-
-    .tool-card-icon   { font-size: 1.8rem; line-height: 1; margin-bottom: 4px; }
-    .tool-card-name   { font-size: 1rem;   font-weight: 700; color: var(--text); }
-    .tool-card-desc   { font-size: 0.84rem; color: var(--text-muted); line-height: 1.55; flex: 1; }
-
-    .tool-card-footer {
+    .hub-header { margin-bottom: var(--sp-2); }
+    .hub-title {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      margin-top: 10px;
+      gap: var(--sp-3);
+      font-size: var(--fs-3xl);
+      font-weight: 800;
+      letter-spacing: -0.025em;
     }
-    .tool-card-launch {
-      font-size: 0.82rem;
-      font-weight: 700;
-      color: var(--blue-dark);
+    .hub-title-icon { font-size: 0.85em; }
+    .hub-tagline {
+      max-width: 60ch;
+      margin-top: var(--sp-2);
+      font-size: var(--fs-md);
+      color: var(--text-secondary);
     }
-    .tool-card:hover .tool-card-launch { text-decoration: underline; }
 
-    .tool-card--coming-soon {
-      opacity: 0.55;
-      cursor: default;
+    .hub-search { position: relative; max-width: 620px; margin-top: var(--sp-6); }
+    .hub-search-icon {
+      position: absolute;
+      top: 50%;
+      left: 14px;
+      width: 18px;
+      height: 18px;
+      color: var(--text-muted);
+      transform: translateY(-50%);
       pointer-events: none;
     }
+    .hub-search .hub-search-input {
+      min-height: var(--control-h-lg);
+      padding-left: 42px;
+      padding-right: 44px;
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-xs);
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .hub-search .hub-search-input:focus { box-shadow: var(--focus-ring); }
+    .hub-search-kbd {
+      position: absolute;
+      top: 50%;
+      right: 14px;
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+    .hub-search-input:focus ~ .hub-search-kbd,
+    .hub-search-input:not(:placeholder-shown) ~ .hub-search-kbd { display: none; }
+    @media (pointer: coarse) { .hub-search-kbd { display: none; } }
 
-    /* ── Search ── */
-    .tool-search {
-      margin-bottom: 28px;
+    .hub-section { margin-top: var(--sp-8); }
+    .hub-section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--sp-1) var(--sp-3);
+      margin-bottom: var(--sp-3);
     }
-    .tool-search .lt-input {
-      width: 100%;
-    }
-    .tool-search-empty {
-      text-align: center;
+    .hub-section-title {
+      font-size: var(--fs-xs);
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
       color: var(--text-muted);
-      font-size: 0.9rem;
-      padding: 32px 0;
+    }
+    .hub-section-desc { font-size: var(--fs-sm); color: var(--text-secondary); }
+    .hub-section-head .lt-btn { margin: calc(-1 * var(--sp-2)) 0 calc(-1 * var(--sp-2)) auto; }
+
+    /* Recent + workflow chips */
+    .hub-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+    .hub-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 0 var(--sp-3);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      box-shadow: var(--shadow-xs);
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+    .hub-chip:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+
+    /* ≥ 600px: a grid of workflow cards above All tools (summary hidden). */
+    .hub-flows-summary { display: none; }
+    .hub-flows {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: var(--sp-3);
+      list-style: none;
+    }
+    .hub-flow {
+      min-width: 0;
+      padding: var(--sp-3) var(--sp-4) var(--sp-4);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      background: var(--surface-subtle);
+    }
+    .hub-flow-name {
+      margin-bottom: var(--sp-2);
+      font-size: var(--fs-sm);
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+    .hub-flow-steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+    .hub-flow-arrow { color: var(--text-dim); }
+
+    /* Category sections + tool cards */
+    .hub-cats {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: var(--sp-6) var(--sp-5);
+      align-items: start;
+    }
+    .hub-cat-head { margin-bottom: var(--sp-2); }
+    .hub-cat-title { font-size: var(--fs-base); font-weight: 700; color: var(--text); }
+    .hub-cat-desc { font-size: var(--fs-sm); color: var(--text-secondary); }
+    .hub-cat-list { display: flex; flex-direction: column; gap: var(--sp-2); }
+
+    .hub-card {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--sp-3);
+      padding: var(--sp-3) var(--sp-4);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-xs);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .hub-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-card); }
+    .hub-card-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      flex-shrink: 0;
+      border-radius: var(--radius-md);
+      background: var(--tag-bg);
+      font-size: 1.3rem;
+      line-height: 1;
+    }
+    .hub-card-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+    .hub-card-name {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--sp-2);
+      font-size: var(--fs-md);
+      font-weight: 700;
+      color: var(--text);
+    }
+    .hub-card-summary { font-size: var(--fs-sm); line-height: 1.45; color: var(--text-secondary); }
+    .hub-card-note { font-size: var(--fs-xs); font-weight: 600; color: var(--yellow-dark); }
+    .hub-card.is-paused .hub-card-icon { filter: grayscale(1); opacity: 0.7; }
+    .hub-card-enter { display: none; align-self: center; }
+    .hub-card.is-top { border-color: var(--blue-border); box-shadow: 0 0 0 3px var(--blue-bg); }
+    .hub-card.is-top .hub-card-enter { display: inline-flex; }
+    @media (pointer: coarse) {
+      .hub-card.is-top .hub-card-enter { display: none; }
+      .hub-chip { min-height: var(--control-h-sm); }
     }
 
-    /* ── Groups ── */
-    .tool-group { margin-bottom: 40px; }
-    .tool-group:last-of-type { margin-bottom: 0; }
+    /* Roadmap */
+    .hub-roadmap-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: var(--sp-3) var(--sp-6);
+      padding: var(--sp-2) 0 var(--sp-1);
+      list-style: none;
+    }
+    .hub-roadmap-item { display: flex; gap: var(--sp-3); }
+    .hub-roadmap-icon { font-size: 1.1rem; line-height: 1.4; flex-shrink: 0; }
+    .hub-roadmap-name,
+    .hub-roadmap-summary { display: block; }
+    .hub-roadmap-name { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+    .hub-roadmap-summary { font-size: var(--fs-xs); line-height: 1.45; color: var(--text-secondary); }
 
-    /* hidden attr must win over the card/group display rules */
-    .tool-card[hidden],
-    .tool-group[hidden] { display: none; }
+    @media (max-width: 599.98px) {
+      .hub-main { padding-top: var(--sp-6); }
+      .hub-title { font-size: var(--fs-2xl); }
+      .hub-tagline { font-size: var(--fs-base); }
+      .hub-search { margin-top: var(--sp-4); }
+      .hub-section { margin-top: var(--sp-6); }
+      /* < 600px: workflows collapse into a <details> placed after All tools. */
+      .hub-flows-summary { display: flex; }
+      .hub-flows-head { display: none; }
+      .hub-flows { display: flex; flex-direction: column; gap: var(--sp-2); }
+      .hub-flow { padding: var(--sp-3); background: var(--surface-subtle); }
+      .hub-cats { grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
+    }
   </style>
 </head>
-<body>
+<body data-tool="hub">
 
-  <main>
-    <!-- Hero -->
-    <section class="hero">
-      <div class="hero-icon">🔬</div>
-      <h1 class="hero-title">LabTools</h1>
-      <p class="hero-sub">Interactive utilities for the cell biology bench. Open source, no install required.</p>
-      <p class="hero-sub"> Made by Yuxin with Claude and GitHub Copilot</p>
+  <header class="lt-appbar">
+    <a class="lt-appbar-brand" href="index.html" aria-current="page"><span aria-hidden="true">🔬</span>LabTools</a>
+    <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+  </header>
+
+  <main class="lt-main hub-main" id="main">
+    <header class="hub-header">
+      <h1 class="hub-title"><span class="hub-title-icon" aria-hidden="true">🔬</span>LabTools</h1>
+      <p class="hub-tagline">Calculators and analysis tools for the cell-biology bench. Free, open source, and everything runs in your browser.</p>
+
+      <div class="hub-search" role="search">
+        <svg class="lt-icon hub-search-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>
+        <label class="lt-sr-only" for="toolSearch">Search tools</label>
+        <input id="toolSearch" class="lt-input hub-search-input" type="search"
+               placeholder="Search tools, e.g. BCA or ddCq"
+               autocomplete="off" spellcheck="false" enterkeyhint="go"
+               aria-describedby="hubSearchHint" aria-controls="hubResults" />
+        <span class="lt-kbd hub-search-kbd" aria-hidden="true">/</span>
+      </div>
+      <p class="lt-sr-only" id="hubSearchHint">Press Enter to open the top match and Escape to clear.</p>
+      <p class="lt-sr-only" id="hubSearchStatus" role="status" aria-live="polite"></p>
+    </header>
+
+    <section class="hub-section" id="hubRecent" aria-labelledby="hubRecentTitle" hidden>
+      <div class="hub-section-head">
+        <h2 class="hub-section-title" id="hubRecentTitle">Recent</h2>
+        <button class="lt-btn lt-btn-ghost lt-btn-sm" type="button" id="hubRecentClear">Clear</button>
+      </div>
+      <div class="hub-chips" id="hubRecentList"></div>
     </section>
 
-    <!-- Tools grid -->
-    <section class="tools-section">
-      <div class="tool-search">
-        <input id="toolSearch" class="lt-input" type="search"
-               placeholder="🔍  Search tools by name or keyword…" autocomplete="off"
-               aria-label="Search tools" />
-      </div>
-
-      <p id="toolSearchEmpty" class="tool-search-empty" hidden>No tools match “<span></span>”.</p>
-
-      <div class="tool-group" data-group>
-        <div class="lt-section-label">Cell Culture</div>
-        <div class="tools-grid">
-
-          <a class="tool-card" href="tools/cell-count/index.html">
-            <div class="tool-card-icon">🧮</div>
-            <div class="tool-card-name">Cell Count Calculator</div>
-            <div class="tool-card-desc">
-              Hemocytometer counting with Trypan Blue viability analysis.
-              Supports single or duplicate chamber counts across 4 counting modes.
-            </div>
-            <div class="tool-card-footer">
-              <span class="lt-badge lt-badge-green">Live</span>
-              <span class="tool-card-launch">Open →</span>
-            </div>
-          </a>
-
-          <a class="tool-card" href="tools/seeding-calc/index.html">
-            <div class="tool-card-icon">⚗️</div>
-            <div class="tool-card-name">Cell Seeding Calculator</div>
-            <div class="tool-card-desc">
-              Count your cells, then calculate the dilution needed to reach
-              a target seeding density. Guided two-step workflow with C₁V₁ = C₂V₂ solver.
-            </div>
-            <div class="tool-card-footer">
-              <span class="lt-badge lt-badge-green">Live</span>
-              <span class="tool-card-launch">Open →</span>
-            </div>
-          </a>
-
-          <a class="tool-card" href="tools/stain-timer/index.html">
-            <div class="tool-card-icon">⏱</div>
-            <div class="tool-card-name">Stain Timer</div>
-            <div class="tool-card-desc">
-              Configurable step-by-step staining protocol timer with alarm.
-              Design your protocol, then run it with countdown and audio cues.
-            </div>
-            <div class="tool-card-footer">
-              <span class="lt-badge lt-badge-green">Live</span>
-              <span class="tool-card-launch">Open →</span>
-            </div>
-          </a>
-
+    <section class="hub-section" id="hubFlows" aria-labelledby="hubFlowsTitle">
+      <details class="hub-flows-details" id="hubFlowsDetails" open>
+        <summary class="hub-flows-summary">Workflows <span class="lt-count" id="hubFlowsCount"></span></summary>
+        <div class="hub-section-head hub-flows-head">
+          <h2 class="hub-section-title" id="hubFlowsTitle">Workflows</h2>
+          <p class="hub-section-desc">Tools that hand data to each other through the Workbench.</p>
         </div>
+        <ol class="hub-flows" id="hubFlowList"></ol>
+      </details>
+    </section>
+
+    <section class="hub-section" id="hubResults" aria-labelledby="hubToolsTitle">
+      <div class="hub-section-head">
+        <h2 class="hub-section-title" id="hubToolsTitle">All tools</h2>
       </div>
-
-      <div class="tool-group" data-group>
-        <div class="lt-section-label">Molecular / qPCR</div>
-        <div class="tools-grid">
-
-          <a class="tool-card" href="tools/rt-calc/index.html">
-            <div class="tool-card-icon">🧬</div>
-            <div class="tool-card-name">RT Calculator</div>
-            <div class="tool-card-desc">
-              Reverse transcription setup from Nanodrop CSV. NEB LunaScript RT — auto-scales
-              reaction volume (1×/1.5×/2×) when RNA exceeds available space. Batch reagent totals.
-            </div>
-            <div class="tool-card-footer">
-              <span class="lt-badge lt-badge-green">Live</span>
-              <span class="tool-card-launch">Open →</span>
-            </div>
-          </a>
-
-          <a class="tool-card" href="tools/qpcr-analysis/index.html">
-            <div class="tool-card-icon">📈</div>
-            <div class="tool-card-name">qPCR Analysis</div>
-            <div class="tool-card-desc">
-              Analyze Agilent AriaMx / Stratagene Mx exports — plate heatmap, sortable Cq
-              results, amplification-curve overlays, replicate summaries, and ΔΔCq fold change.
-            </div>
-            <div class="tool-card-footer">
-              <span class="lt-badge lt-badge-green">Live</span>
-              <span class="tool-card-launch">Open →</span>
-            </div>
-          </a>
-
-          <a class="tool-card" href="tools/microplate-layout-planner/index.html">
-            <div class="tool-card-icon">🧫</div>
-            <div class="tool-card-name">Microplate Layout Planner</div>
-            <div class="tool-card-desc">
-              Lay out one or more 6- to 1536-well plates, tag wells with a colored group plus
-              custom fields (Sample ID, Gene, …), and import or export CSV or print-ready layouts.
-            </div>
-            <div class="tool-card-footer">
-              <span class="lt-badge lt-badge-green">Live</span>
-              <span class="tool-card-launch">Open →</span>
-            </div>
-          </a>
-
-        </div>
+      <div class="hub-cats" id="hubCats"></div>
+      <div class="lt-empty" id="hubEmpty" hidden>
+        <div class="lt-empty-icon" aria-hidden="true">🔎</div>
+        <p class="lt-empty-title">No tools match “<span id="hubEmptyQuery"></span>”</p>
+        <p class="lt-empty-text">Try a technique, instrument or unit, such as “viability”, “NanoDrop” or “mg/kg”.</p>
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" type="button" id="hubEmptyClear">Clear search</button>
       </div>
+      <noscript>
+        <p class="lt-alert lt-alert-warn">LabTools needs JavaScript to list its tools. Every tool lives in the <code>tools/</code> folder.</p>
+      </noscript>
+    </section>
 
-      <div class="tool-group" data-group>
-        <div class="lt-section-label">Assays &amp; Protein</div>
-        <div class="tools-grid">
-
-          <a class="tool-card" href="tools/bca-assay/index.html">
-            <div class="tool-card-icon">🧪</div>
-            <div class="tool-card-name">BCA Assay Calculator</div>
-            <div class="tool-card-desc">
-              Fit a linear standard curve from BSA standards, then interpolate protein
-              concentration for unknown samples. Supports replicates, CSV import, and SVG chart export.
-            </div>
-            <div class="tool-card-footer">
-              <span class="lt-badge lt-badge-green">Live</span>
-              <span class="tool-card-launch">Open →</span>
-            </div>
-          </a>
-
-        </div>
-      </div>
-
-      <div class="tool-group" data-group>
-        <div class="lt-section-label">Lab Ops</div>
-        <div class="tools-grid">
-
-          <a class="tool-card" href="tools/drug-dosage/index.html">
-            <div class="tool-card-icon">💊</div>
-            <div class="tool-card-name">Drug Dosage Calculator</div>
-            <div class="tool-card-desc">
-              Save named multi-drug protocols and calculate minimum, exact, and maximum per-animal dose amounts from body weight, with browser-local protocol reuse.
-            </div>
-            <div class="tool-card-footer">
-              <span class="lt-badge lt-badge-green">Live</span>
-              <span class="tool-card-launch">Open →</span>
-            </div>
-          </a>
-
-          <a class="tool-card" href="tools/thermal-to-laser/index.html">
-            <div class="tool-card-icon">🏷️</div>
-            <div class="tool-card-name">Thermal To Laser Label Converter</div>
-            <div class="tool-card-desc">
-              Convert a one-label-per-page thermal printer PDF into a mailing-label-sheet PDF for laser printing, with preset detection, sheet preview, and cell-by-cell placement control.
-            </div>
-            <div class="tool-card-footer">
-              <span class="lt-badge lt-badge-green">Live</span>
-              <span class="tool-card-launch">Open →</span>
-            </div>
-          </a>
-
-          <a class="tool-card" href="tools/label-generator/index.html">
-            <div class="tool-card-icon">🏷️</div>
-            <div class="tool-card-name">Label Generator</div>
-            <div class="tool-card-desc">Generate PDF labels with DataMatrix barcodes from CSV data. Supports thermal-printer labels and laser-sheet grids.</div>
-            <div class="tool-card-footer">
-              <span class="lt-badge lt-badge-green">Live</span>
-              <span class="tool-card-launch">Open →</span>
-            </div>
-          </a>
-
-        </div>
-      </div>
-
-      <div class="tool-group" data-group style="margin-top: 48px;">
-        <div class="lt-section-label">Coming Soon</div>
-        <div class="tools-grid">
-
-          <div class="tool-card tool-card--coming-soon">
-            <div class="tool-card-icon">🧪</div>
-            <div class="tool-card-name">Dilution &amp; Serial Dilution Planner</div>
-            <div class="tool-card-desc">C₁V₁ = C₂V₂ solver with stepwise series mode for stock solutions and serial dilutions.</div>
-            <div class="tool-card-footer"><span class="lt-badge lt-badge-default">Coming soon</span></div>
-          </div>
-
-          <div class="tool-card tool-card--coming-soon">
-            <div class="tool-card-icon">⚖️</div>
-            <div class="tool-card-name">Buffer Recipe Calculator</div>
-            <div class="tool-card-desc">Component masses for a target molarity and final volume, with presets for Tris, PBS, RIPA, TAE, and TBS-T.</div>
-            <div class="tool-card-footer"><span class="lt-badge lt-badge-default">Coming soon</span></div>
-          </div>
-
-          <div class="tool-card tool-card--coming-soon">
-            <div class="tool-card-icon">📈</div>
-            <div class="tool-card-name">Doubling-Time &amp; Split Scheduler</div>
-            <div class="tool-card-desc">Compute population doubling time from two counts, then predict the next split day from current confluence.</div>
-            <div class="tool-card-footer"><span class="lt-badge lt-badge-default">Coming soon</span></div>
-          </div>
-
-          <div class="tool-card tool-card--coming-soon">
-            <div class="tool-card-icon">🧊</div>
-            <div class="tool-card-name">Cryo / Passage Inventory</div>
-            <div class="tool-card-desc">Browser-local vial registry with cell line, passage number, freeze date, and storage location.</div>
-            <div class="tool-card-footer"><span class="lt-badge lt-badge-default">Coming soon</span></div>
-          </div>
-
-          <div class="tool-card tool-card--coming-soon">
-            <div class="tool-card-icon">🔬</div>
-            <div class="tool-card-name">PCR Master-Mix Calculator</div>
-            <div class="tool-card-desc">Per-reaction recipe scaled to n samples plus dead volume, for PCR and qPCR setups.</div>
-            <div class="tool-card-footer"><span class="lt-badge lt-badge-default">Coming soon</span></div>
-          </div>
-
-          <!-- <div class="tool-card tool-card--coming-soon">
-            <div class="tool-card-icon">🧬</div>
-            <div class="tool-card-name">DNA / RNA Concentration Converter</div>
-            <div class="tool-card-desc">Convert ng/µL ↔ nM ↔ copies/µL with molecular weight derived from sequence length or entered manually.</div>
-            <div class="tool-card-footer"><span class="lt-badge lt-badge-default">Coming soon</span></div>
-          </div> -->
-
-          <!-- <div class="tool-card tool-card--coming-soon">
-            <div class="tool-card-icon">💉</div>
-            <div class="tool-card-name">Antibody &amp; Loading Calculator</div>
-            <div class="tool-card-desc">Plan antibody dilutions and lysate volumes for western blot and immunoassay in one view.</div>
-            <div class="tool-card-footer"><span class="lt-badge lt-badge-default">Coming soon</span></div>
-          </div> -->
-
-          <div class="tool-card tool-card--coming-soon">
-            <div class="tool-card-icon">📉</div>
-            <div class="tool-card-name">Body-Weight Tracker</div>
-            <div class="tool-card-desc">Per-animal weight log with growth curve sparkline for longitudinal monitoring.</div>
-            <div class="tool-card-footer"><span class="lt-badge lt-badge-default">Coming soon</span></div>
-          </div>
-
-          <div class="tool-card tool-card--coming-soon">
-            <div class="tool-card-icon">🐭</div>
-            <div class="tool-card-name">Breeding / Weaning Timeline</div>
-            <div class="tool-card-desc">Enter mating date and get predicted DOB, weaning date, and genotyping window automatically.</div>
-            <div class="tool-card-footer"><span class="lt-badge lt-badge-default">Coming soon</span></div>
-          </div>
-
-        </div>
-      </div>
+    <section class="hub-section" id="hubRoadmapSection">
+      <details class="lt-details" id="hubRoadmap">
+        <summary>On the roadmap <span class="lt-count" id="hubRoadmapCount"></span></summary>
+        <ul class="hub-roadmap-list" id="hubRoadmapList"></ul>
+      </details>
     </section>
   </main>
 
   <footer class="lt-footer">
-    LabTools &middot; Open source lab utilities
+    LabTools · runs entirely in your browser · Made by Yuxin with Claude and GitHub Copilot
   </footer>
 
   <script>
     (function () {
+      'use strict';
+
+      var registry = window.LABTOOLS_REGISTRY || [];
+      var categories = window.LABTOOLS_CATEGORIES || [];
+      var workflows = window.LABTOOLS_WORKFLOWS || [];
+      var roadmap = window.LABTOOLS_ROADMAP || [];
+      var esc = window.labtoolsEscapeHtml;
+      var href = function (id) { return window.labtoolsToolHref(id) || '#'; };
+      var getTool = window.labtoolsGetTool;
+
       var search = document.getElementById('toolSearch');
-      var empty = document.getElementById('toolSearchEmpty');
-      var groups = Array.prototype.slice.call(document.querySelectorAll('[data-group]'));
-      var cards = Array.prototype.slice.call(document.querySelectorAll('.tool-card'));
+      var status = document.getElementById('hubSearchStatus');
+      var catsEl = document.getElementById('hubCats');
+      var emptyEl = document.getElementById('hubEmpty');
+      var recentSection = document.getElementById('hubRecent');
+      var flowsSection = document.getElementById('hubFlows');
+      var roadmapSection = document.getElementById('hubRoadmapSection');
+      var toolsTitle = document.getElementById('hubToolsTitle');
 
-      // Precompute each card's searchable text once.
-      cards.forEach(function (card) {
-        var name = card.querySelector('.tool-card-name');
-        var desc = card.querySelector('.tool-card-desc');
-        card._searchText = ((name ? name.textContent : '') + ' ' +
-                            (desc ? desc.textContent : '')).toLowerCase();
-      });
-
-      function filter() {
-        var q = search.value.trim().toLowerCase();
-
-        if (!q) {
-          cards.forEach(function (c) { c.hidden = false; });
-          groups.forEach(function (g) { g.hidden = false; });
-          empty.hidden = true;
-          return;
-        }
-
-        var anyMatch = false;
-        cards.forEach(function (c) {
-          var hit = c._searchText.indexOf(q) !== -1;
-          c.hidden = !hit;
-          if (hit) anyMatch = true;
+      // Fold case, accents and a few lab symbols so "ΔΔCq" matches "ddcq".
+      function fold(s) {
+        var t = String(s || '').toLowerCase();
+        if (t.normalize) t = t.normalize('NFD').replace(/[̀-ͯ]/g, '');
+        return t.replace(/[δΔ]/g, 'd').replace(/[µμ]/g, 'u').replace(/[₀-₉]/g, function (c) {
+          return String(c.charCodeAt(0) - 0x2080);
         });
-
-        // Hide a group when all of its cards are hidden.
-        groups.forEach(function (g) {
-          var visible = g.querySelector('.tool-card:not([hidden])');
-          g.hidden = !visible;
-        });
-
-        empty.querySelector('span').textContent = search.value.trim();
-        empty.hidden = anyMatch;
       }
 
-      search.addEventListener('input', filter);
+      function chip(tool) {
+        return '<a class="hub-chip" href="' + esc(href(tool.id)) + '">' +
+          '<span aria-hidden="true">' + esc(tool.icon) + '</span>' + esc(tool.shortName || tool.name) + '</a>';
+      }
+
+      // ── Recent ───────────────────────────────────────────────────────────
+      function renderRecent() {
+        var ids = typeof window.labtoolsRecentTools === 'function' ? window.labtoolsRecentTools() : [];
+        var tools = ids.map(getTool).filter(Boolean);
+        document.getElementById('hubRecentList').innerHTML = tools.map(chip).join('');
+        recentSection.hidden = !tools.length || !!search.value.trim();
+        recentSection.dataset.has = tools.length ? '1' : '';
+      }
+      document.getElementById('hubRecentClear').addEventListener('click', function () {
+        window.labtoolsStore.remove(window.LABTOOLS_RECENT_KEY || 'labtools:recent-tools:v1');
+        renderRecent();
+        search.focus();
+      });
+
+      // ── Workflows ────────────────────────────────────────────────────────
+      document.getElementById('hubFlowList').innerHTML = workflows.map(function (wf) {
+        var steps = wf.steps.map(getTool).filter(Boolean);
+        return '<li class="hub-flow" title="' + esc(wf.note || '') + '">' +
+          '<div class="hub-flow-name">' + esc(wf.name) + '</div>' +
+          '<div class="hub-flow-steps">' + steps.map(chip)
+            .join('<span class="hub-flow-arrow" aria-hidden="true">→</span>') + '</div></li>';
+      }).join('');
+
+      // ≥ 600px: workflows grid above All tools. < 600px: a collapsed
+      // "Workflows (n)" disclosure after All tools, so tools stay above the fold.
+      var flowsDetails = document.getElementById('hubFlowsDetails');
+      var resultsSection = document.getElementById('hubResults');
+      document.getElementById('hubFlowsCount').textContent = String(workflows.length);
+      var narrowMq = window.matchMedia ? window.matchMedia('(max-width: 599.98px)') : null;
+      function placeFlows() {
+        var narrow = !!(narrowMq && narrowMq.matches);
+        if (narrow) {
+          if (resultsSection.nextElementSibling !== flowsSection) resultsSection.after(flowsSection);
+          flowsDetails.classList.add('lt-details');
+          flowsDetails.open = false;
+        } else {
+          if (resultsSection.previousElementSibling !== flowsSection) resultsSection.before(flowsSection);
+          flowsDetails.classList.remove('lt-details');
+          flowsDetails.open = true;
+        }
+      }
+      placeFlows();
+      if (narrowMq) {
+        if (narrowMq.addEventListener) narrowMq.addEventListener('change', placeFlows);
+        else if (narrowMq.addListener) narrowMq.addListener(placeFlows);
+      }
+
+      // ── Categories + cards ───────────────────────────────────────────────
+      var cards = [];
+      catsEl.innerHTML = categories.map(function (cat) {
+        var tools = registry.filter(function (t) { return t.category === cat.id; });
+        if (!tools.length) return '';
+        return '<section class="hub-cat" data-cat="' + esc(cat.id) + '" aria-labelledby="hub-cat-' + esc(cat.id) + '">' +
+          '<div class="hub-cat-head"><h3 class="hub-cat-title" id="hub-cat-' + esc(cat.id) + '">' + esc(cat.name) + '</h3>' +
+          '<p class="hub-cat-desc">' + esc(cat.description) + '</p></div>' +
+          '<div class="hub-cat-list">' + tools.map(function (t) {
+            var live = !t.status || t.status === 'live';
+            var badge = live ? '' : ' <span class="lt-badge ' +
+              (t.status === 'paused' ? 'lt-badge-yellow">Paused' : 'lt-badge-blue">Beta') + '</span>';
+            return '<a class="hub-card' + (t.status === 'paused' ? ' is-paused' : '') + '" href="' + esc(href(t.id)) +
+              '" data-id="' + esc(t.id) + '">' +
+              '<span class="hub-card-icon" aria-hidden="true">' + esc(t.icon) + '</span>' +
+              '<span class="hub-card-body">' +
+              '<span class="hub-card-name">' + esc(t.name) + badge + '</span>' +
+              '<span class="hub-card-summary">' + esc(t.summary) + '</span>' +
+              (!live && t.statusNote ? '<span class="hub-card-note">' + esc(t.statusNote) + '</span>' : '') +
+              '</span>' +
+              '<span class="lt-kbd hub-card-enter" aria-hidden="true">↵</span></a>';
+          }).join('') + '</div></section>';
+      }).join('');
+
+      Array.prototype.forEach.call(catsEl.querySelectorAll('.hub-card'), function (el, order) {
+        var t = getTool(el.getAttribute('data-id'));
+        var cat = categories.filter(function (c) { return c.id === t.category; })[0];
+        cards.push({
+          el: el,
+          order: order,
+          name: fold(t.name),
+          keywords: (t.keywords || []).map(fold),
+          rest: fold([t.id, cat ? cat.name : ''].join(' ')),
+          summary: fold(t.summary),
+        });
+      });
+
+      // ── Search ───────────────────────────────────────────────────────────
+      function scoreCard(c, tokens) {
+        var total = 0;
+        for (var i = 0; i < tokens.length; i++) {
+          var q = tokens[i];
+          var s = 0;
+          if (c.name.indexOf(q) === 0 || c.name.indexOf(' ' + q) !== -1) s = 100;
+          else if (c.name.indexOf(q) !== -1) s = 60;
+          else if (c.keywords.indexOf(q) !== -1) s = 50;
+          else if (c.keywords.some(function (k) { return k.indexOf(q) !== -1; })) s = 30;
+          else if (c.rest.indexOf(q) !== -1) s = 15;
+          else if (c.summary.indexOf(q) !== -1) s = 10;
+          if (!s) return 0;
+          total += s;
+        }
+        return total;
+      }
+
+      var topCard = null;
+
+      function applySearch() {
+        var raw = search.value.trim();
+        var tokens = fold(raw).split(/\s+/).filter(Boolean);
+        var searching = tokens.length > 0;
+        topCard = null;
+        var best = 0;
+        var matches = 0;
+
+        cards.forEach(function (c) {
+          var score = searching ? scoreCard(c, tokens) : 1;
+          c.el.hidden = searching && !score;
+          c.el.classList.remove('is-top');
+          if (searching && score) {
+            matches++;
+            if (score > best) { best = score; topCard = c; }
+          }
+        });
+        if (topCard) topCard.el.classList.add('is-top');
+
+        Array.prototype.forEach.call(catsEl.querySelectorAll('.hub-cat'), function (sec) {
+          sec.hidden = !sec.querySelector('.hub-card:not([hidden])');
+        });
+
+        emptyEl.hidden = !searching || matches > 0;
+        document.getElementById('hubEmptyQuery').textContent = raw;
+        recentSection.hidden = searching || !recentSection.dataset.has;
+        flowsSection.hidden = searching;
+        roadmapSection.hidden = searching;
+        toolsTitle.textContent = searching
+          ? (matches ? matches + ' matching tool' + (matches === 1 ? '' : 's') : 'No matches')
+          : 'All tools';
+        status.textContent = searching
+          ? (matches ? matches + ' tool' + (matches === 1 ? '' : 's') + ' match. Press Enter to open ' +
+              getTool(topCard.el.getAttribute('data-id')).name + '.' : 'No tools match.')
+          : '';
+      }
+
+      search.addEventListener('input', applySearch);
+      search.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          if (topCard) { e.preventDefault(); window.location.href = topCard.el.getAttribute('href'); }
+        } else if (e.key === 'Escape') {
+          if (search.value) { e.preventDefault(); search.value = ''; applySearch(); }
+          else search.blur();
+        }
+      });
+      document.getElementById('hubEmptyClear').addEventListener('click', function () {
+        search.value = '';
+        applySearch();
+        search.focus();
+      });
+
+      // "/" focuses search unless the user is typing somewhere else.
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+        var t = e.target;
+        if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+        if (document.querySelector('dialog[open]')) return;
+        e.preventDefault();
+        search.focus();
+        search.select();
+      });
+
+      // ── Roadmap ──────────────────────────────────────────────────────────
+      document.getElementById('hubRoadmapCount').textContent = String(roadmap.length);
+      document.getElementById('hubRoadmapList').innerHTML = roadmap.map(function (r) {
+        return '<li class="hub-roadmap-item"><span class="hub-roadmap-icon" aria-hidden="true">' + esc(r.icon) +
+          '</span><span><span class="hub-roadmap-name">' + esc(r.name) + '</span>' +
+          '<span class="hub-roadmap-summary">' + esc(r.summary) + '</span></span></li>';
+      }).join('');
+
+      renderRecent();
+      if (search.value) applySearch();   // browsers may restore the field on back-navigation
+      window.addEventListener('pageshow', function () { renderRecent(); applySearch(); });
     })();
   </script>
-
 </body>
 </html>
