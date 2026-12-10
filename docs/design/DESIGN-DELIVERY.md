@@ -844,9 +844,43 @@ The per-tool briefs above list each tool's contract. Across all tools:
 - IndexedDB `labtools-workbench` v1.
 
 ## 9. Review log
-*(filled in as each group completes; one entry per tool group: implementer
-summary, code-review findings and resolution, UI-review findings and
-resolution, final test status)*
+One entry per group. Each entry gives the implementer summary, the code-review
+findings and their resolution, the UI-review findings and their resolution, and
+the final test status.
+
+### F2 — Plate selection + chart helpers
+- **Implementer.**
+  - `labtools-plate.js`: formats, well IDs, the selection model and the DOM binder.
+  - `labtools-chart.js`: ticks, scales, palette and SVG/PNG export.
+  - 32 unit and 11 e2e tests on a fixture page.
+- **Code review.** No blockers; 5 should-fix:
+  - presentation attributes overrode class rules on export
+  - an SVG in a hidden host exported blank
+  - PNG area was unbounded beyond the iOS canvas limit
+  - re-entrant `onChange` dispatched stale events
+  - no gesture context or drag-end hook for multi-plate qPCR
+
+  Also 9 nits, including Alt+arrow being swallowed and the first header click
+  jumping focus to A1. All were fixed.
+- **Interaction/a11y review.** 2 blockers:
+  - **Touch.** Swiping on a plate blocked scrolling and pinch-zoom, and a 6 px
+    slip selected two wells. **Resolution:** long-press-to-drag is now the
+    default on touch, with drag thresholds, cancel-restore and a toggle-tap mode
+    that tools can turn on.
+  - **ARIA.** The recommended ARIA tree was invalid (no rows or header roles),
+    and SVG wells had no names. **Resolution:** the binder now maintains
+    `aria-selected`, adds a label fallback and documents a valid grid markup.
+
+  Should-fix items:
+  - Ctrl-drag subtracted instead of adding. **Decision:** spreadsheet semantics
+    (ctrl-click toggles, ctrl-drag adds, alt-drag subtracts).
+  - No off-plate snap or auto-scroll.
+  - Keyboard gaps (Shift/Ctrl+Space, PageUp/Down, cursor-only Ctrl+arrows).
+  - Guard rails.
+
+  Polish: a live-region announcement, rAF batching, `data-modality` and
+  header-range drag. All were fixed.
+- **Final.** 38 unit and 20 e2e tests pass. Committed `aecbc2d`.
 
 ## 10. Deferred and follow-ups
 *(filled in at integration)*

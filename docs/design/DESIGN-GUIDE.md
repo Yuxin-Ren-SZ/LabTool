@@ -285,7 +285,9 @@ can carry `.is-done` (check mark replaces the number) and `aria-disabled`.
 
 ### 5.6 Tables
 - `.lt-table-wrap` (horizontal scroll, rounded border) → `table.lt-table`.
-- Modifiers: `.lt-table--compact`, `.lt-table--sticky` (sticky header).
+- Modifiers: `.lt-table--compact`, `.lt-table--sticky` (sticky header — only
+  works inside `.lt-table-wrap--scroll`, which bounds the height and scrolls
+  both axes; a plain `.lt-table-wrap` scrolls horizontally only).
 - Cells: `.num` (right-aligned, tabular numbers), `.lt-table-input` (inline
   edit input), row states `tr.is-selected`, `tr.is-excluded` (struck/muted),
   `tr.is-warn`, `tr.is-bad`.
