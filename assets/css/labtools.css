@@ -1349,6 +1349,7 @@ code, kbd, samp { font-family: var(--font-mono); }
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .lt-table-wrap {
+  position: relative;
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;

@@ -904,5 +904,22 @@ the final test status.
   header-range drag. All were fixed.
 - **Final.** 38 unit and 20 e2e tests pass. Committed `aecbc2d`.
 
+### T4 — RT Calculator
+- **Implementer.**
+  - Split pure logic into `tools/rt-calc/rt-core.js` (parser, calculation, master mix with % or +N reaction overage, batch totals, CSV export rows preserving v1 columns and appending `Mix (µL)`, `Reactions`, `Included`).
+  - Rebuilt `tools/rt-calc/index.html` and `tools/rt-calc/tool.js` onto the v2 wide 3-card anatomy (Kit & reaction with collapsible `Edit reaction`, Samples with `lt-dropzone` + inline editing without focus loss + include/skip/delete with Undo + bulk scale, Master mix & pipetting + printable bench sheet). Autosave (`labtools:rt-calc:session:v1`), `labtoolsWireWorkbench`, and unit/e2e tests (`tests/unit/rt-core.test.mjs`, `tests/e2e/rt-calc.test.mjs`).
+- **Code review.** No blockers; 4 should-fix, 2 nits:
+  - Double toast when copying with invalid settings → disabled Copy/Download when empty or invalid and Print when unmixable.
+  - Header Reset left `.lt-restore` visible → stored and dismissed the restore notice handle in `resetAll()`.
+  - Undoing a row with invalid concentration rendered a blank red box → stored `concRaw` and restored it cleanly.
+  - Clearing `#manConc` to empty left its error stuck → cleared on empty input too.
+  - Nits: switched `.rt-empty` to shared `.lt-empty`; applied `rtUnitFactor(s.unit)` in `applyFromWorkbench('sample-list')`. All fixed.
+- **UI review.** 1 blocker, 2 should-fix, 3 nits:
+  - **Blocker:** horizontal overflow at 390 px (`scrollWidth=989`) because `.lt-sr-only` inside `#sampleTable` escaped static-positioned `.lt-table-wrap`. **Resolution:** added `position: relative` to `.lt-table-wrap` (shared) and `.rt-table-wrap`.
+  - Loaded dropzone cramped at 390 px → wrapped title + sub in `.rt-dz-copy` column and removed static `aria-label` overriding loaded filename.
+  - Card 3 export/print CTAs stayed enabled when empty → disabled until valid samples exist.
+  - Nits: `.rt-overage` `align-items: flex-start`, `.lt-empty` reuse, larger `.rt-check-hit` touch targets. All fixed; verified `scrollWidth <= innerWidth` at 390 px.
+- **Final.** 17 unit tests (`rt-core`) and 14 e2e tests (`rt-calc` 10 + contract 4) pass; `nanodrop-rt.json` snapshot unchanged.
+
 ## 10. Deferred and follow-ups
 *(filled in at integration)*

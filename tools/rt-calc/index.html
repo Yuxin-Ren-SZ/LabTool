@@ -2,1097 +2,393 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>RT Calculator · LabTools</title>
-  <link rel="stylesheet" href="../../assets/css/labtools.css"/>
+  <link rel="stylesheet" href="../../assets/css/labtools.css" />
   <script src="../../assets/js/labtools-common.js"></script>
+  <script src="../../assets/js/labtools-registry.js"></script>
+  <script src="../../assets/js/labtools-ui.js"></script>
   <script src="../../assets/js/labtools-types.js"></script>
   <script src="../../assets/js/labtools-workbench.js"></script>
   <style>
-    .card { max-width: 1100px; }
+    /* RT Calculator — tool-only rules (prefix: rt-) */
+    .rt-cards { display: flex; flex-direction: column; gap: var(--sp-5); }
+    .rt-step { color: var(--text-muted); font-weight: 600; margin-right: var(--sp-1); }
 
-    /* ── Page header ── */
-    /* page title/subtitle use shared .lt-tool-title / .lt-tool-subtitle */
-    /* mode tabs use shared .lt-segmented / .lt-segmented-btn */
-    #modeTabs { margin-bottom: 18px; }
-
-    /* ── Section rows ── */
-    .section-row {
-      display: flex; align-items: center; gap: 8px;
-      margin-bottom: 8px; flex-wrap: wrap;
+    /* Card 1 · Kit & reaction */
+    .rt-kit-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+      gap: var(--sp-4);
+      align-items: start;
     }
-    .section-name {
-      font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.07em; color: var(--text-muted); flex-shrink: 0;
-    }
-
-    /* ── Config inputs inline ── */
-    .cfg-input {
-      width: 62px; padding: 5px 7px;
-      border: 1.5px solid var(--border); border-radius: var(--radius-sm);
-      font-size: 0.83rem; font-family: var(--font); color: var(--text);
-      text-align: right; outline: none; transition: border-color 0.12s;
-      font-variant-numeric: tabular-nums;
-    }
-    .cfg-input:focus { border-color: var(--blue); }
-    .cfg-unit {
-      font-size: var(--fs-xs); color: var(--text-dim); margin-right: 12px;
+    @media (max-width: 959.98px) { .rt-kit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rt-kit-preset { grid-column: 1 / -1; } }
+    @media (max-width: 599.98px) { .rt-kit-grid { grid-template-columns: minmax(0, 1fr); } }
+    .rt-summary { margin-top: var(--sp-4); font-size: var(--fs-base); color: var(--text-secondary); line-height: 1.55; }
+    .rt-summary strong { color: var(--text); font-variant-numeric: tabular-nums; }
+    .rt-edit { margin-top: var(--sp-4); }
+    .rt-reagent-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: var(--sp-3);
+      margin-top: var(--sp-3);
     }
 
-    /* ── Import section (collapsible) ── */
-    .import-section {
-      background: var(--surface-subtle); border: 1.5px solid var(--border-subtle);
-      border-radius: var(--radius-md); margin-bottom: 14px; overflow: hidden;
+    /* Card 2 · Samples */
+    .rt-import { display: flex; flex-direction: column; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+    .rt-paste-actions { margin-top: var(--sp-2); }
+    .rt-table-tools { margin-bottom: var(--sp-3); }
+    .rt-table-tools .lt-select { width: auto; min-width: 9rem; }
+    .rt-samples th.rt-col-check,
+    .rt-samples td.rt-col-check { width: 2.25rem; text-align: center; padding-right: 0; }
+    .rt-samples .rt-col-idx { width: 2rem; color: var(--text-muted); }
+    .rt-samples .rt-name { min-width: 8rem; font-weight: 600; }
+    .rt-samples .rt-conc { width: 6.5rem; min-width: 5rem; }
+    .rt-samples .lt-select { min-height: var(--control-h-sm); width: auto; font-size: var(--fs-sm); }
+    .rt-samples .rt-out { font-weight: 600; }
+    .rt-samples .rt-out-rna { color: var(--blue-dark); }
+    .rt-samples input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--blue-dark); cursor: pointer; }
+    .rt-check-hit { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+    @media (pointer: coarse) {
+      .rt-check-hit { min-width: var(--control-h-sm); min-height: var(--control-h-sm); }
     }
-    .import-section.collapsed .import-body { display: none; }
-    .import-header {
-      display: flex; align-items: center; gap: 8px;
-      padding: 9px 14px; cursor: pointer; user-select: none;
+    .rt-samples .lt-table-input[aria-invalid="true"] { border-color: var(--red); }
+    .rt-flag { color: var(--yellow-dark); font-weight: 700; cursor: help; }
+    .rt-status { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+    .rt-status-note { font-size: var(--fs-xs); color: var(--text-secondary); white-space: nowrap; }
+    .rt-status-note.is-warn { color: var(--yellow-dark); }
+    .rt-del { color: var(--text-muted); }
+    .rt-del:hover { color: var(--red-dark); }
+    .rt-table-wrap { position: relative; }
+    .rt-dz-copy { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+    .lt-dropzone.is-loaded .rt-dz-copy { flex: 1 1 auto; }
+    .lt-dropzone.is-loaded .lt-dropzone-title { overflow-wrap: anywhere; }
+    .rt-empty--compact { padding: var(--sp-8) var(--sp-4); }
+    .rt-add {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+      gap: var(--sp-3);
+      align-items: end;
+      margin-top: var(--sp-4);
+      padding-top: var(--sp-4);
+      border-top: 1px solid var(--border-subtle);
     }
-    .import-section:not(.collapsed) .import-header {
-      border-bottom: 1px solid var(--border-subtle);
-    }
-    .import-header .section-name { margin-bottom: 0; }
-    .import-chevron {
-      margin-left: auto; font-size: 0.7rem; color: var(--text-muted);
-      transition: transform 0.2s;
-    }
-    .import-section:not(.collapsed) .import-chevron { transform: rotate(180deg); }
+    @media (max-width: 599.98px) { .rt-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .rt-add .lt-btn { grid-column: 1 / -1; } }
+    .rt-help-list { margin: var(--sp-2) 0 0 var(--sp-5); font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.6; }
 
-    .import-body { padding: 12px 14px 10px; }
-    .import-actions {
-      display: flex; gap: 8px; margin-bottom: 10px; align-items: center;
-    }
-    /* toolbar buttons use shared .lt-btn / .lt-btn-ghost / .lt-btn-primary,
-       sized down to fit the compact import/data toolbars */
-    .lt-btn { padding: 6px 12px; font-size: var(--fs-xs); }
-    .lt-btn:disabled {
-      background: var(--tag-bg); border-color: var(--border);
-      color: var(--text-muted); cursor: not-allowed; opacity: 1;
-    }
-    .file-info {
-      font-size: var(--fs-xs); color: var(--text-muted);
-      display: none; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    }
-    .file-info.visible { display: inline; }
+    /* Card 3 · Master mix */
+    .rt-overage { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+    .rt-overage .lt-input-group { width: 8.5rem; }
+    .rt-mix-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-5); align-items: start; margin-top: var(--sp-5); }
+    @media (max-width: 959.98px) { .rt-mix-grid { grid-template-columns: minmax(0, 1fr); } }
+    .rt-mix-table tfoot td { font-weight: 700; border-top: 1px solid var(--border); }
+    .rt-pipet-order { margin-top: var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); }
+    .rt-stats { margin-top: var(--sp-4); }
 
-    .import-textarea {
-      width: 100%; min-height: 80px; max-height: 160px; padding: 8px 10px;
-      border: 1.5px solid var(--border); border-radius: var(--radius-sm);
-      font-size: 0.72rem; font-family: var(--font-mono); color: var(--text);
-      resize: vertical; outline: none;
-    }
-    .import-textarea:focus { border-color: var(--blue); }
-    .import-hint {
-      font-size: 0.65rem; color: var(--text-dim); margin-top: 5px;
-    }
-
-    /* Import summary bar (collapsed state) */
-    .import-summary {
-      display: none; padding: 9px 14px;
-      background: var(--green-bg); border-top: 1.5px solid var(--green-border);
-      align-items: center; gap: 8px;
-      font-size: var(--fs-xs); font-weight: 600; color: var(--green-dark);
-    }
-    .import-summary.visible { display: flex; }
-    .import-summary .lt-btn {
-      margin-left: auto; border-color: var(--green-dark); color: var(--green-dark);
-    }
-    .import-summary .lt-btn:hover { background: var(--green-dark); color: #fff; border-color: var(--green-dark); }
-
-    /* ── Data tables ── */
-    .data-table-shell {
-      border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
-      background: var(--surface-subtle); overflow: hidden; margin-bottom: 8px;
-    }
-    .data-table { width: 100%; border-collapse: collapse; }
-    .data-table thead th {
-      background: var(--surface-subtle); padding: 7px 8px;
-      font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em;
-      text-transform: uppercase; color: var(--text-muted); text-align: left;
-      border-bottom: 1px solid var(--border-subtle); white-space: nowrap;
-    }
-    .data-table thead th.t-right { text-align: right; }
-    .data-table thead th.t-center { text-align: center; }
-    .data-table tbody td {
-      padding: 5px 8px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle;
-    }
-    .data-table tbody tr:last-child td { border-bottom: none; }
-    .data-table tbody tr:hover { background: rgba(0,0,0,0.015); }
-
-    .name-cell { font-weight: 600; }
-    .name-input {
-      width: 100%; min-width: 80px; padding: 3px 6px;
-      border: 1.5px solid transparent; border-radius: var(--radius-sm);
-      font-family: var(--font); font-size: inherit; font-weight: 600;
-      color: var(--text); background: transparent; outline: none;
-    }
-    .name-input:hover { border-color: var(--border); }
-    .name-input:focus { border-color: var(--blue); background: var(--surface); }
-    .num-cell { text-align: right; font-variant-numeric: tabular-nums; }
-    .ratio-cell { text-align: right; font-size: 0.78rem; color: var(--text-secondary); }
-    .ratio-cell.ratio-warn { color: var(--yellow-dark); font-weight: 700; cursor: help; }
-
-    .scale-select {
-      padding: 3px 6px; border: 1.5px solid var(--border);
-      border-radius: var(--radius-sm); font-size: 0.78rem;
-      font-family: var(--font); color: var(--text);
-      background: var(--surface); cursor: pointer; outline: none;
-    }
-    .scale-select:focus { border-color: var(--blue); }
-
-    .conc-ro { text-align: right; font-weight: 600; color: var(--blue-dark); }
-    .vol-ro { text-align: right; font-weight: 600; }
-
-    /* ── Status badges ── */
-    .status-tag {
-      display: inline-flex; align-items: center; gap: 4px;
-      padding: 2px 8px; border-radius: 10px; font-size: 0.7rem;
-      font-weight: 700; white-space: nowrap;
-    }
-    .status-tag.ok    { background: var(--green-bg); color: var(--green-dark); }
-    .status-tag.warn  { background: var(--yellow-bg); color: var(--yellow-dark); }
-    .status-tag.warn .excess-note {
-      font-weight: 400; font-size: 0.65rem;
-    }
-
-    /* ── Empty state ── */
-    .empty-state {
-      text-align: center; padding: 40px 24px; color: var(--text-muted);
-    }
-    .empty-state .empty-icon { font-size: 2rem; margin-bottom: 8px; opacity: 0.5; }
-    .empty-state .empty-title { font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); }
-    .empty-state .empty-desc { font-size: 0.75rem; line-height: 1.6; max-width: 400px; margin: 0 auto; }
-
-    /* ── Batch summary ── */
-    .batch-card {
-      background: var(--blue-bg); border: 1.5px solid var(--blue-border);
-      border-radius: var(--radius-md); padding: 12px 16px; display: none;
-    }
-    .batch-card.visible { display: block; }
-    .batch-card .section-name { color: var(--blue-dark); margin-bottom: 8px; display: block; }
-    .batch-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-      gap: 8px;
-    }
-    .batch-item {
-      background: var(--surface); border-radius: var(--radius-md); padding: 8px 10px;
-    }
-    .batch-item .batch-label {
-      font-size: 0.66rem; font-weight: 700; color: var(--text-muted);
-      text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 2px;
-    }
-    .batch-item .batch-value {
-      font-size: 0.92rem; font-weight: 700; color: var(--blue-dark);
-      font-family: var(--font-mono);
-    }
-    .batch-item .batch-unit { font-size: 0.68rem; color: var(--text-muted); font-weight: 400; }
-
-    /* ── Manual entry ── */
-    .manual-row {
-      display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap;
-      margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-subtle);
-    }
-    .manual-row .field-wrap { flex: 1; min-width: 120px; }
-    .manual-row label {
-      display: block; font-size: 0.66rem; font-weight: 700; color: var(--text-muted);
-      text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 3px;
-    }
-    .manual-row input {
-      width: 100%; padding: 6px 8px; border: 1.5px solid var(--border);
-      border-radius: var(--radius-sm); font-size: 0.83rem; font-family: var(--font);
-      color: var(--text); outline: none;
-    }
-    .manual-row input:focus { border-color: var(--blue); }
-
-    @media (max-width: 760px) {
-      .data-table { font-size: 0.72rem; }
-      .data-table th, .data-table td { padding: 4px 5px; }
-    }
+    /* Bench sheet (print only) */
+    .rt-sheet { font-size: 11pt; color: var(--text); }
+    .rt-sheet h2 { font-size: 16pt; margin-bottom: 4pt; }
+    .rt-sheet h3 { font-size: 12pt; margin: 14pt 0 6pt; }
+    .rt-sheet-meta { color: var(--text-secondary); margin-bottom: 8pt; }
+    .rt-sheet table { width: 100%; border-collapse: collapse; }
+    .rt-sheet th, .rt-sheet td { border: 1px solid var(--border-strong); padding: 4pt 6pt; text-align: left; }
+    .rt-sheet .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .rt-sheet .rt-box { width: 18pt; text-align: center; }
+    .rt-sheet-notes { margin-top: 14pt; min-height: 60pt; border: 1px solid var(--border-strong); padding: 6pt; color: var(--text-muted); }
   </style>
 </head>
-<body>
+<body data-tool="rt-calc">
+  <header class="lt-appbar">
+    <a class="lt-appbar-brand" href="../../index.html">🔬 LabTools</a>
+    <span class="lt-appbar-sep" aria-hidden="true">/</span>
+    <span class="lt-appbar-title">RT Calculator</span>
+    <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+  </header>
 
-  <nav class="lt-nav">
-    <a class="lt-nav-brand" href="../../index.html">🔬 LabTools</a>
-    <span class="lt-nav-sep">/</span>
-    <span class="lt-nav-page">RT Calculator</span>
-  </nav>
-
-  <div class="lt-page-body">
-    <div class="card">
-
-      <h1 class="lt-tool-title">Reverse Transcription Calculator</h1>
-      <p class="lt-tool-subtitle">NEB LunaScript RT — import Nanodrop CSV, auto-scale reaction volume, calculate reagent batch totals. <span style="color:var(--text-dim);font-size:0.65rem;">v2</span></p>
-      <div style="display:flex;gap:8px;margin-bottom:6px">
-        <button class="lt-btn lt-btn-ghost" id="wb-save-btn">Save to Workbench</button>
-        <button class="lt-btn lt-btn-ghost" id="wb-load-btn">Load from Workbench</button>
+  <main class="lt-main lt-main--wide" id="main">
+    <header class="lt-page-header lt-no-print">
+      <div class="lt-page-heading">
+        <h1 class="lt-page-title"><span class="lt-page-icon" aria-hidden="true">🧬</span>RT Calculator</h1>
+        <p class="lt-page-desc">Reverse-transcription setup for NEB LunaScript: RNA and water per sample from NanoDrop data, plus the master mix to pipette.</p>
       </div>
-
-      <!-- Kit preset -->
-      <div class="section-row" id="presetRow">
-        <span class="section-name">Kit Preset</span>
-        <select class="cfg-input" id="cfgPreset" style="width:auto;text-align:left;">
-          <option value="e3010">LunaScript RT SuperMix Kit · NEB E3010</option>
-          <option value="e3025_rp">LunaScript RT MasterMix Kit · NEB E3025 · Random Primer</option>
-          <option value="e3025_dt">LunaScript RT MasterMix Kit · NEB E3025 · Oligo-d(T)₂₃VN</option>
-        </select>
+      <div class="lt-page-actions">
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-load-btn" type="button">Load from Workbench</button>
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-save-btn" type="button">Save to Workbench</button>
+        <span class="lt-page-actions-sep" aria-hidden="true"></span>
+        <button class="lt-btn lt-btn-ghost lt-btn-sm" id="btnReset" type="button">Reset</button>
       </div>
+    </header>
 
-      <!-- Mode tabs -->
-      <div class="lt-segmented" id="modeTabs">
-        <button class="lt-segmented-btn active" data-mode="super"  id="tab-super">Super Mix</button>
-        <button class="lt-segmented-btn"        data-mode="master" id="tab-master">Master Mix</button>
-      </div>
-
-      <!-- Reagent config -->
-      <div class="section-row" id="reagentRow">
-        <span class="section-name">Reagents</span>
-        <span id="fldBaseVol">
-          Rxn Vol
-          <input type="number" class="cfg-input" id="cfgBaseVol" value="20" step="1" min="10" max="50" style="width:52px;" />
-          <span class="cfg-unit">µL</span>
-        </span>
-        <span id="fldSuperMix">
-          Super Mix
-          <input type="number" class="cfg-input" id="cfgSuperMix" value="4" step="0.1" min="0" />
-          <span class="cfg-unit">µL</span>
-        </span>
-        <span id="fldMasterMix" style="display:none">
-          Master Mix
-          <input type="number" class="cfg-input" id="cfgMasterMix" value="4" step="0.1" min="0" />
-          <span class="cfg-unit">µL</span>
-        </span>
-        <span id="fldRandomPrimer" style="display:none">
-          <span id="lblPrimer">Random Primer</span>
-          <input type="number" class="cfg-input" id="cfgRandomPrimer" value="1" step="0.1" min="0" />
-          <span class="cfg-unit">µL</span>
-        </span>
-        <span style="margin-left:12px;">Target RNA</span>
-        <input type="number" class="cfg-input" id="cfgTargetRNA" value="1000" step="50" min="10" style="width:72px;" />
-        <span class="cfg-unit">ng / rxn</span>
-        <span>Rxn / sample</span>
-        <input type="number" class="cfg-input" id="cfgReactions" value="1" step="1" min="1" max="100" style="width:50px;" />
-        <span class="cfg-unit">×</span>
-        <span style="margin-left:12px;">Max RNA Vol</span>
-        <input type="number" class="cfg-input" id="cfgMaxRNAVol" value="19" step="0.5" min="1" max="40" style="width:58px;" />
-        <span class="cfg-unit">µL</span>
-      </div>
-
-      <!-- Import section -->
-      <div class="import-section" id="importSection">
-        <div class="import-header" id="importHeader">
-          <span class="section-name">Import Nanodrop CSV</span>
-          <span class="import-chevron">▼</span>
-        </div>
-        <div class="import-body">
-          <div class="import-actions">
-            <input type="file" id="fileInput" accept=".csv,.txt" style="display:none" />
-            <button class="lt-btn lt-btn-ghost" id="btnFile">Open File…</button>
-            <span class="file-info" id="fileInfo"></span>
-            <button class="lt-btn lt-btn-primary" id="btnParse" disabled>Parse &amp; Load</button>
-          </div>
-          <textarea class="import-textarea" id="csvTextarea"
-            placeholder="Or paste Nanodrop CSV here (tab-separated, UTF-8/UTF-16)…"></textarea>
-          <p class="import-hint">
-            Expected columns: Sample Name, Nucleic Acid(ng/uL), A260/A280, A260/A230. Auto-names samples if the column is empty.
-          </p>
-        </div>
-        <div class="import-summary" id="importSummary">
-          <span id="importSummaryText"></span>
-          <button class="lt-btn lt-btn-ghost" id="btnChangeImport">Change</button>
-        </div>
-      </div>
-
-      <!-- Sample table -->
-      <div class="data-table-shell" id="tableShell">
-        <div class="empty-state" id="emptyState">
-          <div class="empty-icon">📋</div>
-          <div class="empty-title">No samples loaded</div>
-          <div class="empty-desc">
-            Import a Nanodrop CSV file or use manual entry below to add samples.
+    <div class="rt-cards lt-no-print">
+      <!-- 1 · Kit & reaction -->
+      <section class="lt-card" aria-labelledby="rt-kit-title">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title" id="rt-kit-title"><span class="rt-step">1</span>Kit &amp; reaction</h2>
+            <p class="lt-card-desc">Pick the kit, then set how much RNA goes into each reaction.</p>
           </div>
         </div>
-        <table class="data-table" id="sampleTable" style="display:none">
-          <thead>
-            <tr>
-              <th>Sample</th>
-              <th class="t-right">Conc (ng/µL)</th>
-              <th class="t-right">A260/A280</th>
-              <th class="t-right">A260/A230</th>
-              <th class="t-center">Scale</th>
-              <th class="t-right">RNA Vol</th>
-              <th class="t-right">Water</th>
-              <th class="t-right">RNA Used</th>
-              <th class="t-right">cDNA Conc</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody id="sampleBody"></tbody>
-        </table>
-      </div>
-
-      <!-- Export -->
-      <div class="section-row" id="exportRow" style="margin-top:4px;display:none;">
-        <span class="section-name">Export</span>
-        <button class="lt-btn lt-btn-ghost" id="btnCopyCSV">Copy CSV</button>
-        <button class="lt-btn lt-btn-ghost" id="btnDownloadCSV">Download CSV</button>
-        <button class="lt-btn lt-btn-ghost" id="btnReset" style="margin-left:auto;">Reset</button>
-      </div>
-
-      <!-- Manual entry -->
-      <div class="manual-row" id="manualEntry">
-        <div class="field-wrap">
-          <label>Sample Name</label>
-          <input type="text" id="manName" placeholder="e.g. Sample A" />
+        <div class="rt-kit-grid" id="rtKitFields">
+          <div class="lt-field rt-kit-preset">
+            <label class="lt-label" for="cfgPreset">Kit</label>
+            <select class="lt-select" id="cfgPreset">
+              <option value="e3010">LunaScript RT SuperMix Kit · NEB E3010</option>
+              <option value="e3025_rp">LunaScript RT MasterMix Kit · NEB E3025 · Random Primer</option>
+              <option value="e3025_dt">LunaScript RT MasterMix Kit · NEB E3025 · Oligo-d(T)₂₃VN</option>
+            </select>
+          </div>
+          <div class="lt-field">
+            <label class="lt-label" for="cfgTargetRNA">Target RNA</label>
+            <div class="lt-input-group">
+              <input class="lt-input lt-input-float" id="cfgTargetRNA" type="text" inputmode="decimal" placeholder="1000" aria-describedby="cfgTargetRNA-msg" />
+              <span class="lt-input-addon">ng / 1× rxn</span>
+            </div>
+            <p class="lt-field-msg" id="cfgTargetRNA-msg" aria-live="polite"></p>
+          </div>
+          <div class="lt-field">
+            <label class="lt-label" for="cfgMaxRNAVol">Max RNA volume</label>
+            <div class="lt-input-group">
+              <input class="lt-input lt-input-float" id="cfgMaxRNAVol" type="text" inputmode="decimal" placeholder="19" aria-describedby="cfgMaxRNAVol-msg" />
+              <span class="lt-input-addon">µL</span>
+            </div>
+            <p class="lt-field-msg" id="cfgMaxRNAVol-msg" aria-live="polite"></p>
+          </div>
+          <div class="lt-field">
+            <label class="lt-label" for="cfgReactions">Reactions per sample</label>
+            <div class="lt-number">
+              <button type="button" data-step="-1" aria-label="Decrease reactions per sample">−</button>
+              <input id="cfgReactions" type="text" inputmode="numeric" min="1" max="100" step="1" placeholder="1" aria-describedby="cfgReactions-msg" />
+              <button type="button" data-step="1" aria-label="Increase reactions per sample">+</button>
+            </div>
+            <p class="lt-field-msg" id="cfgReactions-msg" aria-live="polite"></p>
+          </div>
         </div>
-        <div class="field-wrap">
-          <label>Conc (ng/µL)</label>
-          <input type="number" id="manConc" placeholder="0" step="0.1" min="0" />
+
+        <p class="rt-summary" id="rtSummary" aria-live="polite"></p>
+
+        <details class="lt-details rt-edit" id="rtEditReaction">
+          <summary>Edit reaction</summary>
+          <div>
+            <div class="lt-segmented" id="modeTabs" aria-label="Reagent format">
+              <button class="lt-segmented-btn active" type="button" data-value="super" id="tab-super">Super Mix (primers included)</button>
+              <button class="lt-segmented-btn" type="button" data-value="master" id="tab-master">Master Mix + primer</button>
+            </div>
+            <div class="rt-reagent-grid" id="reagentRow">
+              <div class="lt-field" id="fldBaseVol">
+                <label class="lt-label" for="cfgBaseVol">Reaction volume (1×)</label>
+                <div class="lt-input-group">
+                  <input class="lt-input lt-input-float" id="cfgBaseVol" type="text" inputmode="decimal" placeholder="20" aria-describedby="cfgBaseVol-msg" />
+                  <span class="lt-input-addon">µL</span>
+                </div>
+                <p class="lt-field-msg" id="cfgBaseVol-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field" id="fldSuperMix">
+                <label class="lt-label" for="cfgSuperMix">Super Mix (5X)</label>
+                <div class="lt-input-group">
+                  <input class="lt-input lt-input-float" id="cfgSuperMix" type="text" inputmode="decimal" placeholder="4" aria-describedby="cfgSuperMix-msg" />
+                  <span class="lt-input-addon">µL</span>
+                </div>
+                <p class="lt-field-msg" id="cfgSuperMix-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field" id="fldMasterMix" hidden>
+                <label class="lt-label" for="cfgMasterMix">Master Mix (5X)</label>
+                <div class="lt-input-group">
+                  <input class="lt-input lt-input-float" id="cfgMasterMix" type="text" inputmode="decimal" placeholder="4" aria-describedby="cfgMasterMix-msg" />
+                  <span class="lt-input-addon">µL</span>
+                </div>
+                <p class="lt-field-msg" id="cfgMasterMix-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field" id="fldRandomPrimer" hidden>
+                <label class="lt-label" for="cfgRandomPrimer" id="lblPrimer">Random Primer</label>
+                <div class="lt-input-group">
+                  <input class="lt-input lt-input-float" id="cfgRandomPrimer" type="text" inputmode="decimal" placeholder="0" aria-describedby="cfgRandomPrimer-msg" />
+                  <span class="lt-input-addon">µL</span>
+                </div>
+                <p class="lt-field-msg" id="cfgRandomPrimer-msg" aria-live="polite"></p>
+              </div>
+            </div>
+            <p class="lt-help">Volumes are per 1× reaction. 1.5× and 2× reactions scale every reagent; RNA + water fill the rest.</p>
+          </div>
+        </details>
+      </section>
+
+      <!-- 2 · Samples -->
+      <section class="lt-card" aria-labelledby="rt-samples-title">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title" id="rt-samples-title"><span class="rt-step">2</span>Samples <span class="lt-count" id="rtSampleCount" hidden></span></h2>
+            <p class="lt-card-desc">Import a NanoDrop export or add samples by hand. Edit names, concentrations and scales in the table.</p>
+          </div>
         </div>
-        <button class="lt-btn lt-btn-primary" id="btnAddManual" style="padding-top:7px;padding-bottom:7px;">Add</button>
-      </div>
 
-      <!-- Batch summary -->
-      <div class="batch-card" id="batchCard" style="margin-top:12px;">
-        <span class="section-name">Batch Totals</span>
-        <div class="batch-grid" id="batchGrid"></div>
-      </div>
+        <div class="rt-import">
+          <div class="lt-dropzone" id="rtDropzone">
+            <span class="lt-dropzone-icon" aria-hidden="true">📄</span>
+            <span class="rt-dz-copy">
+              <span class="lt-dropzone-title">Drop a NanoDrop export here</span>
+              <span class="lt-dropzone-sub" id="rtDropzoneSub">Tab-separated .csv / .txt (UTF-8 or UTF-16) · or click to choose a file</span>
+            </span>
+            <input type="file" id="fileInput" accept=".csv,.txt,.tsv" />
+          </div>
+          <div class="lt-alert lt-alert-danger" id="rtImportError" role="alert" hidden></div>
+          <details class="lt-details" id="rtPaste">
+            <summary>Paste instead</summary>
+            <div>
+              <label class="lt-label" for="csvTextarea">NanoDrop table (tab-separated)</label>
+              <textarea class="lt-textarea" id="csvTextarea" rows="5" spellcheck="false"
+                placeholder="Sample Name&#9;Nucleic Acid(ng/uL)&#9;A260/A280&#9;A260/A230"></textarea>
+              <p class="lt-help">Needs a header row with <strong>Nucleic Acid(ng/uL)</strong> or <strong>Corrected (ng/uL)</strong>; Sample Name, A260/A280 and A260/A230 are used when present. Empty names become “Sample 1, 2…”.</p>
+              <div class="lt-row rt-paste-actions">
+                <button class="lt-btn lt-btn-secondary" id="btnParse" type="button" disabled>Parse &amp; load</button>
+              </div>
+            </div>
+          </details>
+        </div>
 
+        <div class="lt-row lt-row--between rt-table-tools" id="rtTableTools" hidden>
+          <span class="lt-muted lt-text-sm" id="rtTableHint">Tick a row to include it in the master mix.</span>
+          <div class="lt-row lt-row--sm">
+            <label class="lt-label lt-sr-only" for="rtBulkScale">Set every sample's scale</label>
+            <select class="lt-select lt-input-sm" id="rtBulkScale">
+              <option value="">Scale all…</option>
+              <option value="-1">All Auto</option>
+              <option value="1">All 1×</option>
+              <option value="1.5">All 1.5×</option>
+              <option value="2">All 2×</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="lt-table-wrap rt-table-wrap" id="tableShell">
+          <div class="lt-empty rt-empty--compact" id="emptyState">
+            <div class="lt-empty-icon" aria-hidden="true">🧪</div>
+            <div class="lt-empty-title">No samples yet</div>
+            <div class="lt-empty-text">Drop a NanoDrop export above, or add a sample below.</div>
+          </div>
+          <table class="lt-table lt-table--compact rt-samples" id="sampleTable" hidden>
+            <caption class="lt-sr-only">Samples with RNA and water volumes per reaction</caption>
+            <thead>
+              <tr>
+                <th class="rt-col-check" scope="col"><input type="checkbox" id="rtIncludeAll" aria-label="Include all samples" checked /></th>
+                <th class="rt-col-idx" scope="col">#</th>
+                <th scope="col">Sample</th>
+                <th class="num" scope="col">Conc (ng/µL)</th>
+                <th class="num" scope="col">A260/280</th>
+                <th class="num" scope="col">A260/230</th>
+                <th scope="col">Scale</th>
+                <th class="num" scope="col">RNA (µL)</th>
+                <th class="num" scope="col">Water (µL)</th>
+                <th class="num" scope="col">RNA used</th>
+                <th class="num" scope="col">cDNA (ng/µL)</th>
+                <th scope="col">Status</th>
+                <th scope="col"><span class="lt-sr-only">Delete</span></th>
+              </tr>
+            </thead>
+            <tbody id="sampleBody"></tbody>
+          </table>
+        </div>
+
+        <div class="rt-add" id="manualEntry">
+          <div class="lt-field">
+            <label class="lt-label" for="manName">Sample name</label>
+            <input class="lt-input" id="manName" type="text" placeholder="e.g. Ctrl_1" autocomplete="off" aria-describedby="manName-msg" />
+            <p class="lt-field-msg" id="manName-msg" aria-live="polite"></p>
+          </div>
+          <div class="lt-field">
+            <label class="lt-label" for="manConc">Conc (ng/µL)</label>
+            <input class="lt-input lt-input-float" id="manConc" type="text" inputmode="decimal" placeholder="e.g. 250" autocomplete="off" aria-describedby="manConc-msg" />
+            <p class="lt-field-msg" id="manConc-msg" aria-live="polite"></p>
+          </div>
+          <button class="lt-btn lt-btn-secondary" id="btnAddManual" type="button">Add sample</button>
+        </div>
+
+        <details class="lt-details rt-edit">
+          <summary>How volumes, Auto scale and purity flags work</summary>
+          <ul class="rt-help-list">
+            <li><strong>RNA (µL)</strong> = target ng ÷ concentration, rounded to 0.1 µL. Water fills the reaction to volume.</li>
+            <li><strong>Auto</strong> uses 2× (then 1.5×) when the full scaled target fits both the free reaction volume and the max RNA volume; otherwise 1×.</li>
+            <li><strong>Capped</strong>: the RNA needed does not fit, so the most RNA that fits is used and the shortfall is shown.</li>
+            <li><strong>⚠ purity</strong>: A260/280 outside 1.8–2.2, or A260/230 below 1.8 or above 2.4 (hover the value for details).</li>
+          </ul>
+        </details>
+      </section>
+
+      <!-- 3 · Master mix & pipetting -->
+      <section class="lt-card" aria-labelledby="rt-mix-title" id="rtMixCard">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title" id="rt-mix-title"><span class="rt-step">3</span>Master mix &amp; pipetting</h2>
+            <p class="lt-card-desc">Mix for every included tube plus overage, and what goes into each tube.</p>
+          </div>
+          <div class="lt-card-actions">
+            <button class="lt-btn lt-btn-primary lt-btn-sm" id="btnPrint" type="button">Print bench sheet</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnCopyCSV" type="button">Copy table</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnDownloadCSV" type="button">Download CSV</button>
+          </div>
+        </div>
+
+        <div class="rt-overage">
+          <div class="lt-field">
+            <span class="lt-label" id="rtOverageLabel">Overage</span>
+            <div class="lt-segmented" id="rtOverageMode" aria-labelledby="rtOverageLabel">
+              <button class="lt-segmented-btn active" type="button" data-value="percent">Percent</button>
+              <button class="lt-segmented-btn" type="button" data-value="extra">Extra reactions</button>
+            </div>
+          </div>
+          <div class="lt-field">
+            <label class="lt-label" for="rtOverageValue" id="rtOverageValueLabel">Overage amount</label>
+            <div class="lt-input-group">
+              <span class="lt-input-addon" id="rtOveragePrefix">+</span>
+              <input class="lt-input lt-input-float" id="rtOverageValue" type="text" inputmode="decimal" placeholder="10" aria-describedby="rtOverageValue-msg" />
+              <span class="lt-input-addon" id="rtOverageUnit">%</span>
+            </div>
+            <p class="lt-field-msg" id="rtOverageValue-msg" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div class="lt-alert lt-alert-warn" id="rtSettingsAlert" role="status" hidden></div>
+        <div class="lt-empty rt-empty--compact" id="rtMixEmpty">
+          <div class="lt-empty-icon" aria-hidden="true">⚗️</div>
+          <div class="lt-empty-title">Nothing to mix yet</div>
+          <div class="lt-empty-text">Include at least one sample with a concentration.</div>
+        </div>
+
+        <div id="rtMixBody" hidden>
+          <div class="lt-callout" id="rtMixCallout" aria-live="polite"></div>
+          <div class="lt-stat-grid rt-stats" id="rtMixStats"></div>
+          <div class="rt-mix-grid">
+            <div>
+              <h3 class="lt-section-title">Master mix</h3>
+              <div class="lt-table-wrap">
+                <table class="lt-table rt-mix-table" id="rtMixTable">
+                  <thead><tr><th scope="col">Reagent</th><th class="num" scope="col" id="rtMixPerHead">Per reaction</th><th class="num" scope="col">Reactions</th><th class="num" scope="col">Total</th></tr></thead>
+                  <tbody></tbody>
+                  <tfoot></tfoot>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h3 class="lt-section-title">Per tube</h3>
+              <div class="lt-table-wrap">
+                <table class="lt-table lt-table--compact" id="rtPipetTable">
+                  <thead><tr><th scope="col">#</th><th scope="col">Sample</th><th class="num" scope="col">Water</th><th class="num" scope="col">RNA</th><th class="num" scope="col">Mix</th><th class="num" scope="col">Total</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <p class="rt-pipet-order">Volumes in µL. Suggested order: water → RNA → master mix, on ice.</p>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
-  </div>
 
-  <footer class="lt-footer">LabTools · Open source lab utilities</footer>
+    <!-- Printable bench sheet (filled by tool.js) -->
+    <section class="lt-print-only rt-sheet" id="rtBenchSheet"></section>
+  </main>
 
-<script>
-'use strict';
+  <footer class="lt-footer">LabTools · runs entirely in your browser</footer>
 
-// ── State ──────────────────────────────────────────────────────────────
-const LS_KEY = 'rt-calc-state';
-const LS_VERSION = 2;  // bump to clear stale localStorage from older versions
-let mode = 'super';
-let samples = [];       // { name, conc, a260_280, a260_230, scale }
-let collapsed = false;
-
-// Volume scales
-const SCALES = [
-  { label: '1×', value: 1, total: 20 },
-  { label: '1.5×', value: 1.5, total: 30 },
-  { label: '2×', value: 2, total: 40 },
-  { label: 'Auto', value: -1 }
-];
-
-// NEB LunaScript kit presets — standard 20 µL reaction setups.
-//   E3010 SuperMix: 4 µL of 5X SuperMix (primers included).
-//   E3025 MasterMix (primer-free): 4 µL of 5X MasterMix + a separate primer —
-//     Random Primer Mix 60 µM → 1 µL, or Oligo-d(T)23VN 50 µM → 2 µL.
-const KIT_PRESETS = {
-  e3010:    { mode: 'super',  baseVol: 20, superMix: 4 },
-  e3025_rp: { mode: 'master', baseVol: 20, masterMix: 4, primer: 1, primerName: 'Random Primer' },
-  e3025_dt: { mode: 'master', baseVol: 20, masterMix: 4, primer: 2, primerName: 'Oligo-d(T)' },
-};
-// Display/label for the master-mix primer reagent (also used as its batch key).
-let primerName = 'Random Primer';
-
-// ── DOM refs ───────────────────────────────────────────────────────────
-const $modeTabs = document.getElementById('modeTabs');
-const $fldSuperMix = document.getElementById('fldSuperMix');
-const $fldMasterMix = document.getElementById('fldMasterMix');
-const $fldRandomPrimer = document.getElementById('fldRandomPrimer');
-const $cfgTargetRNA = document.getElementById('cfgTargetRNA');
-const $cfgReactions = document.getElementById('cfgReactions');
-const $importSection = document.getElementById('importSection');
-const $importHeader = document.getElementById('importHeader');
-const $csvTextarea = document.getElementById('csvTextarea');
-const $btnParse = document.getElementById('btnParse');
-const $btnFile = document.getElementById('btnFile');
-const $fileInput = document.getElementById('fileInput');
-const $fileInfo = document.getElementById('fileInfo');
-const $importSummary = document.getElementById('importSummary');
-const $importSummaryText = document.getElementById('importSummaryText');
-const $btnChangeImport = document.getElementById('btnChangeImport');
-const $sampleTable = document.getElementById('sampleTable');
-const $sampleBody = document.getElementById('sampleBody');
-const $emptyState = document.getElementById('emptyState');
-const $batchCard = document.getElementById('batchCard');
-const $batchGrid = document.getElementById('batchGrid');
-const $manualEntry = document.getElementById('manualEntry');
-const $exportRow = document.getElementById('exportRow');
-const $btnAddManual = document.getElementById('btnAddManual');
-const $btnReset = document.getElementById('btnReset');
-
-// ── Persistence (DISABLED for now) ─────────────────────────────────────
-// localStorage memory is temporarily turned off. saveState()/loadState() are
-// stubbed so call sites stay valid; the original implementation is preserved
-// in comments below for easy re-enabling.
-function saveState() { /* persistence disabled */ }
-function loadState() { return null; }
-
-/*
-function saveState() {
-  if (samples.length === 0) { localStorage.removeItem(LS_KEY); return; }
-  const clean = samples.map(s => { const { _result, ...r } = s; return r; });
-  localStorage.setItem(LS_KEY, JSON.stringify({
-    v: LS_VERSION,
-    mode, samples: clean, collapsed,
-    targetRNA: parseFloat($cfgTargetRNA.value) || 1000,
-    maxRNAVol: parseFloat(document.getElementById('cfgMaxRNAVol').value) || 19,
-    reactions: parseInt($cfgReactions.value) || 1,
-    superMix: parseFloat(document.getElementById('cfgSuperMix').value) || 4,
-    masterMix: parseFloat(document.getElementById('cfgMasterMix').value) || 4,
-    randomPrimer: parseFloat(document.getElementById('cfgRandomPrimer').value) || 2,
-    baseVol: parseFloat(document.getElementById('cfgBaseVol').value) || 20,
-    savedAt: Date.now()
-  }));
-}
-
-function loadState() {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    if (!raw) return null;
-    const data = JSON.parse(raw);
-    if (data.v !== LS_VERSION) { localStorage.removeItem(LS_KEY); return null; }
-    if (Date.now() - data.savedAt > 7 * 24 * 3600 * 1000) {
-      localStorage.removeItem(LS_KEY); return null;
-    }
-    return data;
-  } catch (e) { return null; }
-}
-*/
-
-// ── Reagents ───────────────────────────────────────────────────────────
-function getBaseReagents() {
-  if (mode === 'super') {
-    return { 'Super Mix': parseFloat(document.getElementById('cfgSuperMix').value) || 4 };
-  }
-  const out = { 'Master Mix': parseFloat(document.getElementById('cfgMasterMix').value) || 4 };
-  out[primerName] = parseFloat(document.getElementById('cfgRandomPrimer').value) || 0;
-  return out;
-}
-
-// Apply a kit preset: set mode, reagent volumes, and primer label.
-function applyPreset(key) {
-  const p = KIT_PRESETS[key];
-  if (!p) return;
-  mode = p.mode;
-  document.getElementById('cfgBaseVol').value = p.baseVol;
-  if (p.mode === 'super') {
-    document.getElementById('cfgSuperMix').value = p.superMix;
-  } else {
-    document.getElementById('cfgMasterMix').value = p.masterMix;
-    document.getElementById('cfgRandomPrimer').value = p.primer;
-    primerName = p.primerName;
-    document.getElementById('lblPrimer').textContent = p.primerName;
-  }
-  document.querySelectorAll('.lt-segmented-btn').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
-  if (mode === 'super') {
-    $fldSuperMix.style.display = ''; $fldMasterMix.style.display = 'none'; $fldRandomPrimer.style.display = 'none';
-  } else {
-    $fldSuperMix.style.display = 'none'; $fldMasterMix.style.display = ''; $fldRandomPrimer.style.display = '';
-  }
-  renderTable();
-}
-
-function reagentMap(scale) {
-  const base = getBaseReagents();
-  const scaled = {};
-  for (const [name, vol] of Object.entries(base)) {
-    scaled[name] = +((vol * scale).toFixed(1));
-  }
-  return scaled;
-}
-
-function totalReagentVol(scale) {
-  const r = reagentMap(scale);
-  return +Object.values(r).reduce((a, b) => a + b, 0).toFixed(1);
-}
-
-function totalVol(scale) {
-  const base = parseFloat(document.getElementById('cfgBaseVol').value) || 20;
-  return base * scale;
-}
-
-// ── Calculation ────────────────────────────────────────────────────────
-function calcSample(conc, userScale, baseTarget, maxRNAVol) {
-  const totalRNA = +(conc * maxRNAVol).toFixed(0);  // total ng available in sample
-
-  if (userScale > 0) {
-    const s = userScale;
-    const rxnAvail = +(totalVol(s) - totalReagentVol(s)).toFixed(1);
-    const target = +(baseTarget * s).toFixed(0);
-    const needed = +(target / conc).toFixed(1);
-    const rnaVol = Math.min(needed, rxnAvail, maxRNAVol);
-    const water = +(rxnAvail - rnaVol).toFixed(1);
-    const rnaUsed = +(rnaVol * conc).toFixed(0);
-    if (needed <= rnaVol + 0.05 && rnaUsed >= target - 0.5) {
-      return { scale: s, rnaVol: needed, water, rnaUsed: target, status: 'ok', target };
-    }
-    const cappedBy = (needed > maxRNAVol || totalRNA < target) && maxRNAVol < rxnAvail ? 'limit' : 'volume';
-    return { scale: s, rnaVol, water, rnaUsed, status: 'capped', excess: +(target - rnaUsed).toFixed(0), cappedBy, target };
-  }
-
-  // Auto: pick the highest scale whose target actually fits the reaction
-  // volume AND the available RNA. A higher scale is only worth committing if
-  // its full target fits — otherwise it caps below a lower scale's yield.
-  for (const s of [2, 1.5]) {
-    const rxnAvail = +(totalVol(s) - totalReagentVol(s)).toFixed(1);
-    const target = +(baseTarget * s).toFixed(0);
-    const needed = +(target / conc).toFixed(1);
-    if (needed <= rxnAvail && needed <= maxRNAVol) {
-      const water = +(rxnAvail - needed).toFixed(1);
-      return { scale: s, rnaVol: needed, water, rnaUsed: target, status: 'ok', target };
-    }
-  }
-
-  // Fall back to 1× — fit it if possible, otherwise cap at max for the scale.
-  const s = 1;
-  const rxnAvail = +(totalVol(s) - totalReagentVol(s)).toFixed(1);
-  const target = +(baseTarget * s).toFixed(0);
-  const needed = +(target / conc).toFixed(1);
-  if (needed <= rxnAvail && needed <= maxRNAVol) {
-    const water = +(rxnAvail - needed).toFixed(1);
-    return { scale: s, rnaVol: needed, water, rnaUsed: target, status: 'ok', target };
-  }
-  const rnaVol = Math.min(maxRNAVol, rxnAvail);
-  const water = +(rxnAvail - rnaVol).toFixed(1);
-  const rnaUsed = +(rnaVol * conc).toFixed(0);
-  const cappedBy = (needed > maxRNAVol || totalRNA < target) && maxRNAVol < rxnAvail ? 'limit' : 'volume';
-  return { scale: s, rnaVol, water, rnaUsed, status: 'capped', excess: +(target - rnaUsed).toFixed(0), cappedBy, target };
-}
-
-// ── Render ─────────────────────────────────────────────────────────────
-function renderTable() {
-  const targetRNA = parseFloat($cfgTargetRNA.value) || 1000;
-  const maxRNAVol = parseFloat(document.getElementById('cfgMaxRNAVol').value) || 19;
-  const reactions = parseInt($cfgReactions.value) || 1;
-
-  if (samples.length === 0) {
-    $sampleTable.style.display = 'none';
-    $emptyState.style.display = '';
-    $batchCard.classList.remove('visible');
-    $manualEntry.style.display = '';
-    return;
-  }
-
-  $sampleTable.style.display = '';
-  $emptyState.style.display = 'none';
-  $manualEntry.style.display = '';
-  $exportRow.style.display = samples.length > 0 ? '' : 'none';
-
-  let html = '';
-  const batchTotals = {};
-
-  for (let i = 0; i < samples.length; i++) {
-    const s = samples[i];
-    const res = calcSample(s.conc, s.scale, targetRNA, maxRNAVol);
-    s._result = res;
-
-    const rmap = reagentMap(res.scale);
-    const scaleLabel = res.scale === 1 ? '1×' : res.scale === 1.5 ? '1.5×' : '2×';
-    const cdnaConc = +(res.rnaUsed / totalVol(res.scale)).toFixed(1);
-    const w280 = ratioFlag('280', s.a260_280);
-    const w230 = ratioFlag('230', s.a260_230);
-
-    let scaleOpts = '';
-    for (const sc of SCALES) {
-      const sel = (sc.value === s.scale) ? ' selected' : '';
-      scaleOpts += `<option value="${sc.value}"${sel}>${sc.label}</option>`;
-    }
-
-    let statusHtml;
-    if (res.status === 'ok') {
-      const autoTag = s.scale < 0 ? ' (auto)' : '';
-      statusHtml = `<span class="status-tag ok">✓ ${scaleLabel}${autoTag}</span>`;
-    } else {
-      const reason = res.cappedBy === 'limit' ? `${maxRNAVol} µL limit` : `rxn vol`;
-      const excessText = res.excess > 0 ? ` <span class="excess-note">${res.excess} ng → −80°C</span>` : '';
-      statusHtml = `<span class="status-tag warn">⚠ Capped (${reason})${excessText}</span>`;
-    }
-
-    html += `<tr data-idx="${i}">
-      <td class="name-cell"><input type="text" class="name-input" data-idx="${i}" value="${escAttr(s.name)}" /></td>
-      <td class="num-cell">${s.conc.toFixed(1)}</td>
-      <td class="ratio-cell${w280 ? ' ratio-warn' : ''}"${w280 ? ` title="${w280}"` : ''}>${s.a260_280 != null ? s.a260_280.toFixed(2) + (w280 ? ' ⚠' : '') : '—'}</td>
-      <td class="ratio-cell${w230 ? ' ratio-warn' : ''}"${w230 ? ` title="${w230}"` : ''}>${s.a260_230 != null ? s.a260_230.toFixed(2) + (w230 ? ' ⚠' : '') : '—'}</td>
-      <td class="t-center"><select class="scale-select" data-idx="${i}" data-field="scale">${scaleOpts}</select></td>
-      <td class="conc-ro">${res.rnaVol.toFixed(1)} µL</td>
-      <td class="vol-ro">${res.water.toFixed(1)} µL</td>
-      <td class="num-cell">${res.rnaUsed} ng</td>
-      <td class="num-cell">${cdnaConc} ng/µL</td>
-      <td>${statusHtml}</td>
-    </tr>`;
-
-    for (const [name, vol] of Object.entries(rmap)) {
-      batchTotals[name] = (batchTotals[name] || 0) + vol * reactions;
-    }
-    batchTotals['Nuclease-free Water'] = (batchTotals['Nuclease-free Water'] || 0) + res.water * reactions;
-  }
-
-  $sampleBody.innerHTML = html;
-
-  // Batch summary
-  if (samples.length > 0) {
-    $batchCard.classList.add('visible');
-    let batchHtml = '';
-    for (const [name, vol] of Object.entries(batchTotals)) {
-      batchHtml += `<div class="batch-item">
-        <div class="batch-label">${name}</div>
-        <div class="batch-value">${vol.toFixed(1)} <span class="batch-unit">µL</span></div>
-      </div>`;
-    }
-    $batchGrid.innerHTML = batchHtml;
-  }
-
-  // Attach scale listeners
-  document.querySelectorAll('.scale-select').forEach(sel => {
-    sel.addEventListener('change', function() {
-      const idx = parseInt(this.dataset.idx);
-      samples[idx].scale = parseFloat(this.value);
-      renderTable();
-      saveState();
-    });
-  });
-
-  // Attach name edit listeners
-  document.querySelectorAll('.name-input').forEach(inp => {
-    inp.addEventListener('change', function() {
-      const idx = parseInt(this.dataset.idx);
-      samples[idx].name = this.value.trim() || samples[idx].name;
-      this.value = samples[idx].name;
-      saveState();
-    });
-  });
-
-  // Auto-collapse import
-  if (!collapsed) {
-    collapseImport();
-  }
-}
-
-function escHtml(s) {
-  const div = document.createElement('div');
-  div.textContent = s;
-  return div.innerHTML;
-}
-function escAttr(s) {
-  return escHtml(s).replace(/"/g, '&quot;');
-}
-
-// Flag RNA purity ratios outside the typical Nanodrop range.
-//   A260/A280: pure RNA ≈ 2.0, acceptable 1.8–2.2 (low → protein/contaminant).
-//   A260/A230: ideal 2.0–2.2, acceptable ≥1.8 (low → organic carryover:
-//              phenol/Trizol/guanidine salts).
-// Returns a warning tooltip string, or '' when the ratio is in range / missing.
-function ratioFlag(kind, v) {
-  if (v == null || isNaN(v)) return '';
-  if (kind === '280') {
-    if (v < 1.8) return `Low A260/A280 (${v.toFixed(2)}) — possible protein or contaminant carryover. Pure RNA ≈ 2.0 (1.8–2.2).`;
-    if (v > 2.2) return `High A260/A280 (${v.toFixed(2)}) — unusual for RNA. Pure RNA ≈ 2.0 (1.8–2.2).`;
-  } else {
-    if (v < 1.8) return `Low A260/A230 (${v.toFixed(2)}) — organic carryover (phenol, Trizol, guanidine salts). Ideal 2.0–2.2.`;
-    if (v > 2.4) return `High A260/A230 (${v.toFixed(2)}) — check blank/measurement. Ideal 2.0–2.2.`;
-  }
-  return '';
-}
-
-// ── Collapse / expand import ───────────────────────────────────────────
-function collapseImport() {
-  $importSection.classList.add('collapsed');
-  collapsed = true;
-  if (samples.length > 0) {
-    $importSummaryText.textContent = `Loaded ${samples.length} sample${samples.length > 1 ? 's' : ''}`;
-    $importSummary.classList.add('visible');
-  }
-}
-
-function expandImport() {
-  $importSection.classList.remove('collapsed');
-  collapsed = false;
-  $importSummary.classList.remove('visible');
-}
-
-// ── CSV parsing ────────────────────────────────────────────────────────
-function parseCSV(text) {
-  // Normalize line endings
-  const normalized = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  const lines = normalized.split('\n').filter(l => l.trim());
-  if (lines.length < 2) return { error: 'CSV too short — need at least a header + 1 data row' };
-
-  const header = lines[0].split('\t');
-  const colIdx = {};
-  for (let i = 0; i < header.length; i++) {
-    const h = header[i].trim().toLowerCase().replace(/\s+/g, ' ').replace(/[\u00A0]/g, ' ');
-    colIdx[h] = i;
-  }
-
-  // Detect required column: "Nucleic Acid(ng/uL)" or "Corrected (ng/uL)"
-  const nameCol = colIdx['sample name'];
-  let concCol = colIdx['nucleic acid(ng/ul)'] ?? colIdx['nucleic acid(ng/µl)'];
-  const correctedCol = colIdx['corrected (ng/ul)'] ?? colIdx['corrected (ng/µl)'];
-  // If main conc column not found, try corrected
-  if (concCol == null) concCol = correctedCol;
-
-  if (concCol == null) {
-    return { error: `Missing concentration column. Found: ${Object.keys(colIdx).join(', ')}. Need "Nucleic Acid(ng/uL)" or "Corrected (ng/uL)".` };
-  }
-
-  const a260_280Col = colIdx['a260/a280'] ?? colIdx['260/280'];
-  const a260_230Col = colIdx['a260/a230'] ?? colIdx['260/230'];
-
-  const parsed = [];
-  let autoNameIdx = 0;
-
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split('\t');
-
-    // Try main conc first, then corrected
-    let concStr = (cols[concCol] || '').trim();
-    // If main column is empty but corrected exists, use corrected
-    const mainConcCol = colIdx['nucleic acid(ng/ul)'] ?? colIdx['nucleic acid(ng/µl)'];
-    if (mainConcCol != null && correctedCol != null) {
-      const mainVal = (cols[mainConcCol] || '').trim();
-      if (!mainVal || isNaN(parseFloat(mainVal))) {
-        const corrVal = (cols[correctedCol] || '').trim();
-        if (corrVal && !isNaN(parseFloat(corrVal))) concStr = corrVal;
-      }
-    }
-
-    const conc = parseFloat(concStr);
-    if (isNaN(conc) || conc <= 0) continue;  // skip empty readings
-
-    // Sample name — auto-generate if empty
-    let name = '';
-    if (nameCol != null) {
-      name = (cols[nameCol] || '').trim();
-    }
-    if (!name) {
-      autoNameIdx++;
-      // Try to use a readable name from nearby columns (e.g. impurity info)
-      name = `Sample ${autoNameIdx}`;
-    }
-
-    const a260_280 = a260_280Col != null ? parseFloat(cols[a260_280Col]) || null : null;
-    const a260_230 = a260_230Col != null ? parseFloat(cols[a260_230Col]) || null : null;
-
-    parsed.push({
-      name,
-      conc,
-      a260_280: isNaN(a260_280) ? null : a260_280,
-      a260_230: isNaN(a260_230) ? null : a260_230,
-      scale: -1  // auto by default
-    });
-  }
-
-  if (parsed.length === 0) {
-    return { error: 'No valid data rows found. Check that the CSV has concentration values.' };
-  }
-
-  return { samples: parsed };
-}
-
-// ── Event handlers ─────────────────────────────────────────────────────
-$modeTabs.addEventListener('click', function(e) {
-  const tab = e.target.closest('.lt-segmented-btn');
-  if (!tab) return;
-  mode = tab.dataset.mode;
-  document.querySelectorAll('.lt-segmented-btn').forEach(t => t.classList.remove('active'));
-  tab.classList.add('active');
-  if (mode === 'super') {
-    $fldSuperMix.style.display = ''; $fldMasterMix.style.display = 'none'; $fldRandomPrimer.style.display = 'none';
-  } else {
-    $fldSuperMix.style.display = 'none'; $fldMasterMix.style.display = ''; $fldRandomPrimer.style.display = '';
-  }
-  renderTable();
-  saveState();
-});
-
-document.getElementById('cfgPreset').addEventListener('change', function() {
-  applyPreset(this.value);
-  saveState();
-});
-
-$importHeader.addEventListener('click', function() {
-  if ($importSection.classList.contains('collapsed')) {
-    expandImport();
-    saveState();
-  }
-});
-
-$btnChangeImport.addEventListener('click', function(e) {
-  e.stopPropagation();
-  expandImport();
-  saveState();
-});
-
-$btnFile.addEventListener('click', function() { $fileInput.click(); });
-
-$fileInput.addEventListener('change', function() {
-  const file = this.files[0];
-  if (!file) return;
-  $fileInfo.textContent = file.name;
-  $fileInfo.classList.add('visible');
-
-  const reader = new FileReader();
-  reader.onload = function(e) {
-    const bytes = new Uint8Array(e.target.result);
-    let text;
-    // Detect UTF-16 by BOM (FF FE = LE, FE FF = BE)
-    if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
-      text = new TextDecoder('utf-16le').decode(bytes);
-    } else if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
-      text = new TextDecoder('utf-16be').decode(bytes);
-    } else {
-      // Try UTF-8 first; if we see null bytes, fall back to UTF-16LE
-      text = new TextDecoder('utf-8').decode(bytes);
-      if (text.indexOf('\0') !== -1) {
-        text = new TextDecoder('utf-16le').decode(bytes);
-      }
-    }
-    $csvTextarea.value = text;
-    $btnParse.disabled = false;
-  };
-  reader.readAsArrayBuffer(file);
-});
-
-$csvTextarea.addEventListener('input', function() {
-  $btnParse.disabled = !this.value.trim();
-});
-
-$btnParse.addEventListener('click', function() {
-  const text = $csvTextarea.value.trim();
-  if (!text) return;
-  const result = parseCSV(text);
-  if (result.error) {
-    alert('Parse error: ' + result.error);
-    return;
-  }
-  samples = result.samples;
-  renderTable();
-  saveState();
-});
-
-$btnAddManual.addEventListener('click', function() {
-  const name = document.getElementById('manName').value.trim();
-  const conc = parseFloat(document.getElementById('manConc').value);
-  if (!name || isNaN(conc) || conc <= 0) {
-    alert('Please enter a sample name and valid concentration.');
-    return;
-  }
-  samples.push({ name, conc, a260_280: null, a260_230: null, scale: -1 });
-  document.getElementById('manName').value = '';
-  document.getElementById('manConc').value = '';
-  renderTable();
-  saveState();
-});
-
-// Recalculate on config changes
-function onConfigChange() { renderTable(); saveState(); }
-document.querySelectorAll('#reagentRow input').forEach(inp => {
-  inp.addEventListener('input', onConfigChange);
-});
-$cfgTargetRNA.addEventListener('input', onConfigChange);
-$cfgReactions.addEventListener('input', onConfigChange);
-document.getElementById('cfgMaxRNAVol').addEventListener('input', onConfigChange);
-document.getElementById('cfgBaseVol').addEventListener('input', onConfigChange);
-
-// ── Export ──────────────────────────────────────────────────────────────
-function buildExportCSV() {
-  const targetRNA = parseFloat($cfgTargetRNA.value) || 1000;
-  const maxRNAVol = parseFloat(document.getElementById('cfgMaxRNAVol').value) || 19;
-  const header = 'Sample,Conc (ng/µL),A260/A280,A260/A230,Scale,RNA Vol (µL),Water (µL),RNA Used (ng),cDNA Conc (ng/µL),Status';
-  const rows = samples.map(s => {
-    const res = calcSample(s.conc, s.scale, targetRNA, maxRNAVol);
-    const scaleLabel = res.scale === 1 ? '1×' : res.scale === 1.5 ? '1.5×' : '2×';
-    const cdnaConc = +(res.rnaUsed / totalVol(res.scale)).toFixed(1);
-    const status = res.status === 'ok' ? `OK ${scaleLabel}` : `Capped (${res.cappedBy || 'volume'})`;
-    return `${s.name},${s.conc.toFixed(1)},${s.a260_280 != null ? s.a260_280.toFixed(2) : ''},${s.a260_230 != null ? s.a260_230.toFixed(2) : ''},${scaleLabel},${res.rnaVol.toFixed(1)},${res.water.toFixed(1)},${res.rnaUsed},${cdnaConc},${status}`;
-  });
-  return header + '\n' + rows.join('\n');
-}
-
-document.getElementById('btnCopyCSV').addEventListener('click', function() {
-  const csv = buildExportCSV();
-  labtoolsCopyText(csv).then(() => {
-    this.textContent = 'Copied!';
-    setTimeout(() => { this.textContent = 'Copy CSV'; }, 1500);
-  }).catch(() => {
-    // fallback: select text manually
-    const ta = document.createElement('textarea');
-    ta.value = csv; ta.style.position = 'fixed'; ta.style.opacity = '0';
-    document.body.appendChild(ta); ta.select();
-    alert('Press Ctrl+C / Cmd+C to copy, then close this dialog.');
-    document.body.removeChild(ta);
-  });
-});
-
-document.getElementById('btnDownloadCSV').addEventListener('click', function() {
-  const csv = buildExportCSV();
-  const dataUri = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
-  const a = document.createElement('a');
-  a.href = dataUri;
-  a.download = 'rt-calc-results.csv';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-});
-
-// ── Reset ───────────────────────────────────────────────────────────────
-function resetAll() {
-  if (samples.length > 0 && !confirm('Clear all samples and reset settings?')) return;
-  samples = [];
-  collapsed = false;
-
-  // Restore config inputs to their defaults
-  document.getElementById('cfgSuperMix').value = '4';
-  document.getElementById('cfgMasterMix').value = '4';
-  document.getElementById('cfgRandomPrimer').value = '1';
-  $cfgTargetRNA.value = '1000';
-  $cfgReactions.value = '1';
-  document.getElementById('cfgMaxRNAVol').value = '19';
-
-  // Reset to the default SuperMix kit (E3010) — sets mode, volumes, tabs.
-  document.getElementById('cfgPreset').value = 'e3010';
-  applyPreset('e3010');
-
-  // Clear and re-open the import section
-  $csvTextarea.value = '';
-  $fileInput.value = '';
-  $fileInfo.textContent = '';
-  $fileInfo.classList.remove('visible');
-  $btnParse.disabled = true;
-  expandImport();
-
-  renderTable();
-  saveState();
-}
-
-$btnReset.addEventListener('click', resetAll);
-
-// ── Init ────────────────────────────────────────────────────────────────
-function init() {
-  // Persistence is disabled — drop any stale state saved by older versions
-  // so it can never be restored.
-  try { localStorage.removeItem(LS_KEY); } catch (e) {}
-
-  // Stop the browser from auto-restoring previously typed values on reload.
-  document.querySelectorAll('input').forEach(i => i.setAttribute('autocomplete', 'off'));
-
-  // Force every config field to its default, ignoring any browser-restored value.
-  document.getElementById('cfgSuperMix').value = '4';
-  document.getElementById('cfgMasterMix').value = '4';
-  document.getElementById('cfgRandomPrimer').value = '1';
-  $cfgTargetRNA.value = '1000';
-  $cfgReactions.value = '1';
-  document.getElementById('cfgMaxRNAVol').value = '19';
-
-  samples = [];
-  collapsed = false;
-
-  // Default to the SuperMix kit (E3010); applyPreset sets mode, volumes, tabs.
-  document.getElementById('cfgPreset').value = 'e3010';
-  applyPreset('e3010');
-}
-
-// Re-apply a clean state if the page is restored from the bfcache (back/forward).
-window.addEventListener('pageshow', function (e) { if (e.persisted) init(); });
-
-// ─── Workbench integration ──────────────────────────────────────────────────
-const WB_TOOL = 'rt-calc';
-const WB_PRODUCES_TYPE = 'sample-list';
-const WB_CONSUMES_TYPES = ['conc-data', 'sample-list'];
-
-function serializeForWorkbench() {
-  return {
-    samples: samples.map(function (s) {
-      return {
-        name: s.name || '',
-        conc: isNaN(s.conc) ? null : s.conc,
-        unit: 'ng/µL',
-        a260_280: isNaN(s.a260_280) ? null : s.a260_280,
-        a260_230: isNaN(s.a260_230) ? null : s.a260_230,
-      };
-    }),
-  };
-}
-
-function applyFromWorkbench(data, type) {
-  if (type === 'conc-data') {
-    var results = data.results || [];
-    results.forEach(function (r, i) {
-      if (i < samples.length && r.conc != null) {
-        // µg/mL = ng/µL (same value)
-        samples[i].conc = r.conc;
-      }
-    });
-    renderTable();
-    saveState();
-  } else if (type === 'sample-list') {
-    var newSamples = (data.samples || []).map(function (s) {
-      return {
-        name: s.name || '',
-        conc: isNaN(s.conc) ? null : s.conc,
-        a260_280: isNaN(s.a260_280) ? null : s.a260_280,
-        a260_230: isNaN(s.a260_230) ? null : s.a260_230,
-        scale: -1, // auto by default (matches new-sample creation)
-      };
-    });
-    if (newSamples.length) { samples = newSamples; renderTable(); saveState(); }
-  }
-}
-
-function suggestWbLabel() {
-  var n = samples.length;
-  return 'RT Samples (' + n + ' sample' + (n !== 1 ? 's' : '') + ') ' + new Date().toISOString().slice(0, 10);
-}
-
-document.addEventListener('DOMContentLoaded', function () {
-  var saveBtn = document.getElementById('wb-save-btn');
-  var loadBtn = document.getElementById('wb-load-btn');
-
-  if (saveBtn) saveBtn.addEventListener('click', function () {
-    if (!samples.length) { showToast('No samples to save.'); return; }
-    var label = prompt('Name this item:', suggestWbLabel());
-    if (!label || !label.trim()) return;
-    label = label.trim();
-
-    workbench.findByName(label).then(function (existing) {
-      if (existing) {
-        if (!confirm('"' + label + '" already exists. Overwrite?')) return;
-        return workbench.remove(existing.id);
-      }
-    }).then(function () {
-      return workbench.put(WB_PRODUCES_TYPE, label, serializeForWorkbench(),
-        { sampleCount: samples.length }, WB_TOOL);
-    }).then(function () {
-      showToast('✓ Saved "' + label + '"');
-    }).catch(function (e) { showToast('✗ ' + e.message); console.error('WB save:', e); });
-  });
-
-  if (loadBtn) loadBtn.addEventListener('click', function () {
-    var allItems = [];
-    Promise.all(WB_CONSUMES_TYPES.map(function (t) { return workbench.getByType(t); })).then(function (results) {
-      results.forEach(function (items) { items.forEach(function (item) { allItems.push(item); }); });
-      if (allItems.length === 0) { showToast('No matching data in Workbench'); return; }
-      showPicker(allItems, function (item) {
-        applyFromWorkbench(item.data, item.type);
-        showToast('✓ Applied "' + item.label + '"');
-      });
-    }).catch(function (e) { console.error('WB load:', e); });
-  });
-});
-
-labtoolsRegisterToolTypes('rt-calc', ['sample-list'], ['conc-data', 'sample-list']);
-
-labtoolsRegisterTestHooks('rt-calc', {
-  serialize: serializeForWorkbench,
-  apply: applyFromWorkbench,
-  state: function () {
-    return { sampleCount: samples.length, names: samples.map(function (s) { return s.name; }) };
-  },
-});
-
-init();
-</script>
-
+  <script src="./rt-core.js"></script>
+  <script src="./tool.js"></script>
 </body>
 </html>
