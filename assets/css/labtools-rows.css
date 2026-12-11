@@ -1,0 +1,188 @@
+/*
+ * LabTools — Editable ordered rows (labtools-rows.css)
+ * ====================================================
+ * Styles for labtoolsEditableRows (assets/js/labtools-rows.js).
+ * Link AFTER labtools.css. Every selector uses the `lt-rows-` prefix; shared
+ * `lt-` components inside the table are only adjusted through `.lt-rows-*`
+ * context classes. Below 600px rows become stacked cards so every column
+ * stays visible and editable.
+ */
+
+.lt-rows-wrap { background: var(--surface); }
+
+.lt-rows-table { width: 100%; border-collapse: collapse; }
+.lt-rows-table th { vertical-align: bottom; }
+.lt-rows-table td.lt-rows-cell,
+.lt-rows-table td.lt-rows-ctl,
+.lt-rows-table td.lt-rows-actions {
+  padding: var(--sp-2) var(--sp-1);
+  vertical-align: top;
+}
+.lt-rows-table td.lt-rows-ctl { padding-left: var(--sp-2); }
+.lt-rows-table td.lt-rows-actions { padding-right: var(--sp-2); }
+.lt-rows-table tbody tr:hover td { background: transparent; }
+
+.lt-rows-th-ctl { width: 64px; }
+.lt-rows-th-actions { width: 124px; }
+
+/* Control column: drag handle + row number */
+.lt-rows-ctl {
+  white-space: nowrap;
+}
+.lt-rows-ctl > * { vertical-align: middle; }
+.lt-rows-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: var(--control-h);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;           /* touch drags reorder instead of scrolling */
+  -webkit-tap-highlight-color: transparent;
+}
+.lt-rows-handle .lt-icon { fill: currentColor; stroke: none; width: 18px; height: 18px; }
+.lt-rows-handle:hover { background: var(--tag-bg); color: var(--text); }
+.lt-rows-handle:active { cursor: grabbing; }
+.lt-rows-single .lt-rows-handle { visibility: hidden; }
+.lt-rows-num {
+  display: inline-block;
+  min-width: 1.5em;
+  line-height: var(--control-h);
+  text-align: center;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.lt-rows-title { display: none; }
+
+/* Cells */
+.lt-rows-input { min-width: 0; }
+.lt-rows-input--num { text-align: right; font-variant-numeric: tabular-nums; }
+.lt-rows-control { display: flex; align-items: center; gap: var(--sp-1); }
+.lt-rows-control > :first-child { flex: 1 1 auto; min-width: 0; }
+.lt-rows-suffix { flex-shrink: 0; font-size: var(--fs-sm); color: var(--text-secondary); }
+.lt-rows-stepper { min-width: 112px; }
+.lt-rows-stepper > button { flex-basis: 32px; }
+.lt-rows-check { min-height: var(--control-h); }
+.lt-rows-check-text { font-size: var(--fs-sm); color: var(--text-secondary); }
+
+.lt-rows-msg {
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.lt-rows-msg:empty { display: none; }
+
+.lt-rows-cell.is-invalid .lt-input,
+.lt-rows-cell.is-invalid .lt-select,
+.lt-rows-cell.is-invalid .lt-number { border-color: var(--red); background: var(--red-bg); }
+.lt-rows-cell.is-invalid .lt-rows-msg { color: var(--red-dark); }
+.lt-rows-cell.is-warning .lt-input,
+.lt-rows-cell.is-warning .lt-select,
+.lt-rows-cell.is-warning .lt-number { border-color: var(--yellow); background: var(--yellow-bg); }
+.lt-rows-cell.is-warning .lt-rows-msg { color: var(--yellow-dark); }
+
+/* Row actions */
+.lt-rows-actions { white-space: nowrap; text-align: right; }
+.lt-rows-btn {
+  width: 36px;
+  min-width: 36px;
+  min-height: 36px;
+  color: var(--text-muted);
+}
+.lt-rows-btn:disabled { opacity: 0.3; }
+.lt-rows-btn--remove:hover { background: var(--red-bg); color: var(--red-dark); }
+
+/* Drag state */
+.lt-rows-row { transition: transform 0.15s ease; }
+.lt-rows-row.is-dragging {
+  position: relative;
+  z-index: 2;
+  transition: none;
+  background: var(--surface);
+  box-shadow: var(--shadow-hover);
+}
+.lt-rows-row.is-dragging td { background: var(--blue-tint); }
+.lt-rows-body.is-reordering { user-select: none; }
+
+@media (pointer: coarse) {
+  .lt-rows-btn { width: var(--control-h); min-width: var(--control-h); min-height: var(--control-h); }
+  .lt-rows-handle { width: 44px; }
+  .lt-rows-stepper > button { flex-basis: 44px; }
+}
+
+/* ── Stacked cards below 600px ───────────────────────────────────────────── */
+@media (max-width: 599.98px) {
+  .lt-rows-wrap { border: 0; background: transparent; overflow: visible; }
+  .lt-rows-table,
+  .lt-rows-table tbody { display: block; }
+  .lt-rows-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+  }
+  .lt-rows-table tr.lt-rows-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2) var(--sp-3);
+    margin-bottom: var(--sp-3);
+    padding: var(--sp-2) var(--sp-3) var(--sp-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-xs);
+  }
+  .lt-rows-table td.lt-rows-cell,
+  .lt-rows-table td.lt-rows-ctl,
+  .lt-rows-table td.lt-rows-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .lt-rows-table td.lt-rows-cell::before {
+    content: attr(data-label);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .lt-rows-table td.lt-rows-cell.num { text-align: left; }
+  .lt-rows-table td[data-span="full"] { grid-column: 1 / -1; }
+  .lt-rows-table td.lt-rows-ctl {
+    grid-column: 1;
+    grid-row: 1;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--sp-1);
+    margin-left: calc(-1 * var(--sp-2));
+  }
+  .lt-rows-table td.lt-rows-actions {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    margin-right: calc(-1 * var(--sp-2));
+  }
+  .lt-rows-num { display: none; }
+  .lt-rows-title {
+    display: inline;
+    font-size: var(--fs-sm);
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .lt-rows-stepper { min-width: 0; }
+}

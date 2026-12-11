@@ -924,6 +924,24 @@ the final test status.
   - Nits: non-breaking spaces in vessel tiles, non-repetitive empty callout eyebrow, full-width `#cc-stat-avg`, aligned counting-modes diagram headers. All fixed.
 - **Final.** 14 unit tests (`hemocytometer`) and 13 e2e tests (`cell-seeding` 9 + contract 4) pass; zero 390 px overflow or console errors.
 
+### T2 — Stain Timer, Drug Dosage (D-15 paused), and shared rows
+- **Implementer.**
+  - Shared `assets/js/labtools-rows.js` and `assets/css/labtools-rows.css`: delegated editable ordered rows with focus/caret preservation across edits and reorders, pointer-capture touch/mouse drag + Arrow-key/↑↓ reorder, stacked cards at <600 px.
+  - Rebuilt `tools/stain-timer/` (`stain-core.js`, `index.html`, `tool.js`, `README.md`): 2-step Protocol → Run flow, `--fs-display` countdown, wall-clock catch-up on `visibilitychange`, pause-excluded actual step durations, repeating alarm + Notification + Wake Lock + Focus mode, reload resume with restore notice, BOM-tolerant header-based CSV import, and `Paused (min)` appended to `stain-results.csv`.
+  - Refactored `tools/drug-dosage/` (`drug-core.js`, `index.html`, `tool.js`, `README.md`) keeping **D-15** hard safety gate (default load shows only "Paused for safety review" and never mounts dosing UI; `?review=1` works only on `localhost`/`127.0.0.1`/`::1`/`file://` beneath a persistent "Review preview — not for dosing" danger banner). Added `min <= exact <= max` validation, max-dose blocking guardrail, >10% deviation warning, dirty-draft audit-integrity block, Next animal keeping unit/operator, and D-18 guarded CSV export preserving all 3 storage keys and 20-column CSV layout.
+- **Code review.** No blockers; 3 should-fix, 3 nits:
+  - Stain Timer `#alarm-toggle` and `#st-repeat` now cancel scheduled oscillators/repeat loops when unchecked and gate repeating/vibration on `state.settings.alarm`; gated `navigator.vibrate` on user activation to avoid Chrome console errors.
+  - Drug Dosage `persistUserProtocols()` / `persistOperationEntries()` check `labtoolsStore.set()` return value and revert + show danger toast on quota/write failure instead of silently losing audit entries.
+  - Stain Timer `renderLibrary()` matches saved protocols before falling back to `"Test run"` and prefixes saved option values (`saved:`) to prevent shadowing or collision.
+  - Nits: cleared spurious `"Invalid"` fallback on optional Min/Max cells while typing drug name; added `rowLabel` + custom `relabel()` hook in `labtools-rows.js` to fix duplicate `"Unit"` aria-labels; removed dead code. All fixed.
+- **UI review.** 1 blocker, 5 should-fix, 2 nits:
+  - **Blocker:** Stain Timer reload restore called `setRun()` before `tabs.select('run')`, overwriting `localStorage` with `view: 'protocol'`. **Resolution:** added `restoring` guard and selected `'run'` before `setRun()` (verified on `stain-run-390.png`).
+  - Replaced 22 px `.lt-pill-group` on Drug Dosage body-weight unit (`g`/`kg`) with ≥40 px `.lt-segmented`.
+  - Disabled `#btn-copy-results` in Stain Timer alongside `#btn-export-results` until a step finishes.
+  - Added top margin on `#dd-drug-actions`, differentiated deviation-from-exact vs outside-min-max warning copy, aligned `.dd-actual-bar` to `flex-start`, and passed `{ preventScroll: true }` on Step 2 weight focus.
+  - Nits: `.lt-grid-2` for Operator name/ID, `.lt-textarea--prose` for protocol notes, ≥40/44 px touch targets on `.dd-log-del` and `.lt-rows-stepper`. All fixed.
+- **Final.** 17 unit tests (`rows`, `stain-timer`, `drug-dosage`) and 9 e2e tests (`stain-timer` 5 + `drug-dosage` 2 + contract 2) pass; zero 390/1280 px overflow or console errors.
+
 ### T4 — RT Calculator
 - **Implementer.**
   - Split pure logic into `tools/rt-calc/rt-core.js` (parser, calculation, master mix with % or +N reaction overage, batch totals, CSV export rows preserving v1 columns and appending `Mix (µL)`, `Reactions`, `Included`).
