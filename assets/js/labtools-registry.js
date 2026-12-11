@@ -184,7 +184,7 @@ var LABTOOLS_REGISTRY = [
                'sticker', 'pdf', 'print'],
     status: 'live',
     produces: [],
-    consumes: [],
+    consumes: ['plate-layout', 'sample-list'],
   },
   {
     id: 'thermal-to-laser',
@@ -197,7 +197,7 @@ var LABTOOLS_REGISTRY = [
                'mailing labels'],
     status: 'live',
     produces: [],
-    consumes: ['plate-layout'],
+    consumes: [],
   },
   {
     id: 'drug-dosage',

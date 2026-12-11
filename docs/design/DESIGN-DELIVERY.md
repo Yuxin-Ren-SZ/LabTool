@@ -942,6 +942,28 @@ the final test status.
   - Nits: `.lt-grid-2` for Operator name/ID, `.lt-textarea--prose` for protocol notes, ≥40/44 px touch targets on `.dd-log-del` and `.lt-rows-stepper`. All fixed.
 - **Final.** 17 unit tests (`rows`, `stain-timer`, `drug-dosage`) and 9 e2e tests (`stain-timer` 5 + `drug-dosage` 2 + contract 2) pass; zero 390/1280 px overflow or console errors.
 
+### T3 — Label Generator, Thermal → Laser Labels, and shared label-sheet modules
+- **Implementer.**
+  - Consolidated third-party libraries into single copies under `assets/vendor/` (`pdf-lib.min.js`, `bwip-js.min.js`) and removed duplicate vendor files, per-tool `preset-config.js` copies, and `pdf_label_test.html` (superseded by the shared alignment test page PDF).
+  - Built shared `assets/js/labtools-label-presets.js`, `assets/js/labtools-labelsheet.js`, and `assets/css/labtools-labelsheet.css`: searchable preset picker, geometry/PDF coordinate flip, unified placement model, per-preset remembered used cells, plain-paper alignment test PDF, and `labtools:thermal-to-laser:user-presets:v1` → `labtools:label-presets:user:v1` migration.
+  - Rebuilt `tools/label-generator/` (`label-generator-core.js`, `index.html`, `tool.css`, `tool.js`, `README.md`) onto the v2 workspace anatomy: optional barcodes (none / DataMatrix / QR / Code 128), per-row copies, named template library migrating `labtools.labelGenerator.template.v1`, Workbench Load of `sample-list` & `plate-layout` (D-12), and `PDFLib`/`bwipjs` load guards. Rebuilt `tools/thermal-to-laser/` onto 4-step wide layout with inline PDF preview and dropped its unused `plate-layout` consumer (D-12). Updated D-12 consumer arrays in `labtools-types.js` and `labtools-registry.js`.
+- **Code review.** No blockers; 6 should-fix, 4 nits:
+  - Scoped Label Generator arrow-key nudging strictly to `#lg-stage-canvas`/`#field-list` and ignored keys while any `<dialog open>` is active.
+  - Migrated `LEGACY_TEMPLATE_KEY` only when `TEMPLATES_KEY` is absent and skipped `recomputeGrid(false)` on first migration so custom v1 grids survive and deleted v1 templates stay deleted.
+  - Scoped `labtoolsClearUserLabelPresets({ mode })` so clearing laser presets in Thermal→Laser preserves thermal presets from Label Generator.
+  - Allowed unnamed custom sheets (`requireName: false`) in Thermal→Laser preview/placement/export (requiring a name only when saving/exporting presets).
+  - Restricted Shift-click start cell to Sheet 1 (`index < plan.cellsPerSheet`) so sheet 2+ clicks cannot create a blank leading PDF page.
+  - Delegated `_lgParseDelimited` to `labtoolsParseCsv` / `!fieldStarted` so unquoted inch marks (`"`) no longer corrupt CSV rows.
+  - Nits: dedicated async barcode export canvas, strict numeric parsing in `_ltlsNum`/`_ltlsInt`, synced `#delimiter-select` on Workbench load, inline `.lt-field-msg` validation, and `labtoolsEnterAdvances` on custom geometry editors. All fixed.
+- **UI review.** 1 blocker, 4 should-fix, 4 nits:
+  - **Blocker:** `.lt-labels-preset` lacked `flex-shrink: 0` inside scrolling `.lt-labels-picker`, slicing multi-line preset titles vertically on desktop. **Resolution:** added `flex-shrink: 0`.
+  - Reserved 72 px bottom clearance on `.lg-layout .lt-workspace-rail` so `.lt-actionbar` never occludes rail bottoms at ≥960 px.
+  - Updated `#samples-sub` via `renderSamples()` on all placement changes.
+  - Switched `.lt-sheet-page .lt-sheet-cell` to a compact horizontal row below 600 px so `L1–L8` tokens never clip at 390 px.
+  - Added `class="lt-link"` to D-12 cross-links on both tools.
+  - Nits: matched `#paste-details` padding, 2-column `.lg-dropzone.is-loaded` grid so filenames don't break mid-extension, Thermal→Laser Step 3 `.is-done` timing & dropzone `setLoaded`/`reset`. All fixed.
+- **Final.** 19 unit tests (`labelsheet`) and 5 e2e tests (`labels`) pass; `types.test.mjs` and `ui-registry.test.mjs` match D-12; zero 390/1280 px overflow or console errors.
+
 ### T4 — RT Calculator
 - **Implementer.**
   - Split pure logic into `tools/rt-calc/rt-core.js` (parser, calculation, master mix with % or +N reaction overage, batch totals, CSV export rows preserving v1 columns and appending `Mix (µL)`, `Reactions`, `Included`).

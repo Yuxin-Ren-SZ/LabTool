@@ -1,0 +1,151 @@
+/*
+ * LabTools — label-sheet component additions (labtools-labelsheet.css)
+ * Extends section 17 of labtools.css (.lt-sheet-*, .lt-legend-*) for the
+ * shared sheet preview, preset picker and placement panel rendered by
+ * assets/js/labtools-labelsheet.js. Used by Label Generator and
+ * Thermal → Laser. Prefixes: lt-sheet-, lt-labels-. Tokens only.
+ * Candidate to merge into labtools.css §17.
+ */
+
+/* ── Sheet pages ─────────────────────────────────────────────────────────── */
+.lt-sheet-pages { display: flex; flex-direction: column; gap: var(--sp-4); }
+.lt-sheet-pages--compact { gap: var(--sp-3); }
+.lt-sheet-page {
+  padding: var(--sp-3) var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-subtle);
+}
+.lt-sheet-pages--compact .lt-sheet-page { padding: var(--sp-2); }
+.lt-sheet-page-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+  font-size: var(--fs-sm);
+}
+.lt-sheet-page-title { font-weight: 700; color: var(--text); }
+.lt-sheet-page-meta { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.lt-sheet-more { font-size: var(--fs-sm); color: var(--text-secondary); text-align: center; }
+
+/* Ruler wrap: room for column/row numbers around the stage */
+.lt-sheet-ruler {
+  position: relative;
+  width: calc(100% - 28px);
+  max-width: 440px;
+  margin: 18px 0 0 auto;
+  margin-right: auto;
+  padding-left: 0;
+  aspect-ratio: var(--sheet-aspect, 8.5 / 11);
+  transform: translateX(12px);
+}
+.lt-sheet-ruler--none { width: 100%; max-width: 100%; margin: 0; transform: none; }
+.lt-sheet-ruler > .lt-sheet-stage { width: 100%; max-width: none; height: 100%; margin: 0; }
+.lt-sheet-axis {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+.lt-sheet-axis--col { top: -16px; height: 12px; }
+.lt-sheet-axis--row { left: -22px; width: 18px; }
+
+/* Cells: denser text than the base component so small labels stay legible */
+.lt-sheet-page .lt-sheet-cell {
+  justify-content: flex-start;
+  gap: 1px;
+  padding: 2px 3px;
+  overflow: hidden;
+  font-size: 0.55rem;
+}
+.lt-sheet-page .lt-sheet-cell-id { font-size: 0.5rem; opacity: 0.8; white-space: nowrap; }
+.lt-sheet-page .lt-sheet-cell-token { font-size: 0.6rem; font-weight: 800; line-height: 1; white-space: nowrap; }
+@media (max-width: 599.98px) {
+  .lt-sheet-page .lt-sheet-cell {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1px 2px;
+  }
+}
+.lt-sheet-page .lt-sheet-cell--past { cursor: not-allowed; }
+.lt-sheet-page .lt-sheet-cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; z-index: 2; }
+.lt-sheet-cell--skip {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, var(--yellow-border) 3px 4px);
+}
+.lt-sheet-cell--static { cursor: default; }
+
+/* Compact (rail) preview: tiny cells, no text, no hover lift */
+.lt-sheet-stage--compact { border-radius: var(--radius-md); }
+.lt-sheet-stage--compact .lt-sheet-cell {
+  padding: 0;
+  border-radius: 2px;
+  font-size: 0;
+  box-shadow: none;
+}
+.lt-sheet-stage--compact .lt-sheet-cell:hover { transform: none; border-color: var(--blue-dark); }
+.lt-sheet-stage--compact .lt-sheet-grid-region { border-radius: var(--radius-sm); }
+
+/* ── Preset picker ───────────────────────────────────────────────────────── */
+.lt-labels-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-height: 340px;
+  padding: 2px;
+  overflow-y: auto;
+}
+.lt-labels-picker .lt-labels-preset {
+  flex-shrink: 0;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+  min-height: var(--control-h-lg);
+  padding: var(--sp-2) var(--sp-3);
+}
+.lt-labels-preset-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; }
+.lt-labels-preset-text .lt-tile-title { overflow-wrap: anywhere; }
+.lt-labels-preset-badges { display: flex; flex-wrap: wrap; gap: var(--sp-1); justify-content: flex-end; flex-shrink: 0; }
+.lt-labels-picker-empty { padding: var(--sp-4); font-size: var(--fs-sm); color: var(--text-secondary); text-align: center; }
+
+/* Geometry key/value list */
+.lt-labels-kv {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-4);
+  font-size: var(--fs-sm);
+}
+.lt-labels-kv dt { color: var(--text-secondary); }
+.lt-labels-kv dd { margin: 0; font-family: var(--font-mono); font-size: var(--fs-xs); text-align: right; color: var(--text); }
+
+/* Placement summary line */
+.lt-labels-summary {
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-md);
+  background: var(--blue-bg);
+  color: var(--blue-dark);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.lt-labels-summary.is-muted { background: var(--surface-subtle); color: var(--text-secondary); font-weight: 400; }
+
+/* Geometry editor grid (custom sheet) */
+.lt-labels-geom {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+.lt-labels-geom-full { grid-column: 1 / -1; }
+@media (min-width: 960px) {
+  .lt-labels-geom--wide { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

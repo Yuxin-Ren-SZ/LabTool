@@ -125,7 +125,7 @@ const DATA_TYPES = {
     color: '#5c8dff',
     description: 'One or more plates with per-well assignments (group, sample, gene, custom fields).',
     producers: ['microplate-layout-planner'],
-    consumers: ['qpcr-analysis', 'bca-assay', 'microplate-layout-planner', 'thermal-to-laser'],
+    consumers: ['qpcr-analysis', 'bca-assay', 'microplate-layout-planner', 'label-generator'],
     schema: {
       type: 'object',
       props: {
@@ -160,7 +160,7 @@ const DATA_TYPES = {
     color: '#57a85a',
     description: 'Named samples with concentration and optional purity ratios.',
     producers: ['rt-calc', 'cell-count'],
-    consumers: ['qpcr-analysis', 'seeding-calc', 'rt-calc'],
+    consumers: ['qpcr-analysis', 'seeding-calc', 'rt-calc', 'label-generator'],
     schema: {
       type: 'object',
       props: {

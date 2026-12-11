@@ -2,684 +2,250 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Thermal To Laser Label Converter · LabTools</title>
-  <link rel="stylesheet" href="../../assets/css/labtools.css"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Thermal → Laser Labels · LabTools</title>
+  <link rel="stylesheet" href="../../assets/css/labtools.css" />
+  <link rel="stylesheet" href="../../assets/css/labtools-labelsheet.css" />
   <script src="../../assets/js/labtools-common.js"></script>
+  <script src="../../assets/js/labtools-registry.js"></script>
+  <script src="../../assets/js/labtools-ui.js"></script>
   <script src="../../assets/js/labtools-types.js"></script>
   <script src="../../assets/js/labtools-workbench.js"></script>
-  <script src="./preset-config.js"></script>
-  <script src="./pdf-lib.min.js"></script>
+  <script src="../../assets/js/labtools-label-presets.js"></script>
+  <script src="../../assets/js/labtools-labelsheet.js"></script>
+  <script src="../../assets/vendor/pdf-lib.min.js"></script>
   <style>
-    .card { max-width: 1180px; }
-
-    .tool-shell {
-      display: flex;
-      flex-direction: column;
-      gap: 22px;
-    }
-
-    .panel-block {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .panel-surface {
-      background: var(--surface);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .meta-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 10px;
-    }
-
-    .meta-grid--tight {
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    }
-
-    .meta-card {
-      background: var(--surface-subtle);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      padding: 12px 13px;
-    }
-
-    .meta-card-label {
-      font-size: var(--fs-xs);
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-      margin-bottom: 5px;
-    }
-
-    .meta-card-value {
-      font-size: 1rem;
-      font-weight: 700;
-      color: var(--text);
-      margin-bottom: 3px;
-    }
-
-    .meta-card-note {
-      font-size: 0.76rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
-
-    .meta-card--files {
-      grid-column: 1 / -1;
-    }
-
-    .source-file-list {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .source-file-item {
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      align-items: baseline;
-      gap: 8px;
-      font-size: 0.78rem;
-      color: var(--text);
-    }
-
-    .source-file-order {
-      min-width: 1.25rem;
-      font-weight: 700;
-      color: var(--text-muted);
-    }
-
-    .source-file-name {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-
-    .source-file-pages {
-      white-space: nowrap;
-      color: var(--text-muted);
-    }
-
-    .field-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-
-    .field-stack label,
-    .field-stack .lt-label {
-      margin-bottom: 0;
-    }
-
-    .field-span-2 {
-      grid-column: span 2;
-    }
-
-    .field-span-full {
-      grid-column: 1 / -1;
-    }
-
-    .micro-note {
-      font-size: 0.76rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
-
-    .file-btn {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      width: fit-content;
-      cursor: pointer;
-    }
-
-    .tool-alert-inline {
-      margin-top: -2px;
-    }
-
-    .copy-fallback {
-      min-height: 120px;
-    }
-
-    .sheet-preview-ruler-wrap {
-      position: relative;
-      width: calc(100% - 56px);
-      max-width: 420px;
-      margin: 22px auto 0;
-      aspect-ratio: var(--sheet-aspect, 8.5 / 11);
-    }
-
-    .sheet-preview-ruler-wrap .lt-sheet-stage {
-      width: 100%;
-      max-width: none;
-      margin: 0;
-      overflow: hidden;
-    }
-
-    .sheet-axis-label {
-      position: absolute;
-      z-index: 3;
-      box-sizing: border-box;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--text-muted);
-      font-size: 0.48rem;
-      font-weight: 800;
-      line-height: 1;
-      letter-spacing: 0;
-      pointer-events: none;
-      text-align: center;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      user-select: none;
-      white-space: nowrap;
-    }
-
-    .sheet-axis-label--column {
-      top: -16px;
-      height: 12px;
-      min-width: 10px;
-      padding: 0 1px;
-    }
-
-    .sheet-axis-label--row {
-      left: -24px;
-      width: 16px;
-      min-height: 8px;
-    }
-
-    .lt-sheet-cell {
-      justify-content: flex-start;
-      gap: 1px;
-      padding: 3px 4px;
-      font-size: 0.52rem;
-      overflow: hidden;
-    }
-
-    .lt-sheet-cell-id {
-      font-size: 0.43rem;
-      line-height: 1;
-      opacity: 0.78;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .lt-sheet-cell-token {
-      font-size: 0.56rem;
-      line-height: 1;
-      font-weight: 800;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      letter-spacing: 0;
-    }
-
-    .sheet-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .sheet-card {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .sheet-card-header h3 {
-      font-size: 0.94rem;
-      font-weight: 700;
-      color: var(--text);
-      margin-bottom: 2px;
-    }
-
-    .sheet-card-header p {
-      font-size: 0.76rem;
-      color: var(--text-muted);
-    }
-
-    .output-preview {
-      min-height: 80px;
-    }
-
-    .output-embed {
-      width: 100%;
-      min-height: 620px;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      background: var(--surface-subtle);
-    }
-
-    .group-nav {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 12px 14px;
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      background: var(--surface-subtle);
-    }
-
-    .group-nav-controls {
-      display: inline-flex;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-
-    .group-nav-copy {
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .group-nav-title {
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    .group-nav-note {
-      font-size: 0.76rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-    }
-
-    .preset-summary-panel {
-      --preset-summary-accent: var(--blue-dark);
-      --preset-summary-bg: var(--blue-bg);
-      --preset-summary-border: var(--blue-border);
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      padding: 16px 18px;
-      border-radius: var(--radius-md);
-      border: 1px solid var(--preset-summary-border);
-      background:
-        linear-gradient(180deg, rgba(255,255,255,0.7), rgba(255,255,255,0)) padding-box,
-        var(--preset-summary-bg);
-    }
-
-    .preset-summary-panel--info {
-      --preset-summary-accent: var(--blue-dark);
-      --preset-summary-bg: var(--blue-bg);
-      --preset-summary-border: var(--blue-border);
-    }
-
-    .preset-summary-panel--success {
-      --preset-summary-accent: var(--green-dark);
-      --preset-summary-bg: var(--green-bg);
-      --preset-summary-border: var(--green-border);
-    }
-
-    .preset-summary-panel--warn {
-      --preset-summary-accent: var(--yellow-dark);
-      --preset-summary-bg: var(--yellow-bg);
-      --preset-summary-border: var(--yellow-border);
-    }
-
-    .preset-summary-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 14px;
-    }
-
-    .preset-summary-eyebrow {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 8px;
-      font-size: 0.74rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--preset-summary-accent);
-    }
-
-    .preset-summary-title {
-      font-size: 1.16rem;
-      font-weight: 700;
-      color: var(--text);
-      line-height: 1.2;
-      margin-bottom: 4px;
-    }
-
-    .preset-summary-subtitle {
-      font-size: 0.82rem;
-      color: var(--text-secondary);
-      line-height: 1.5;
-    }
-
-    .preset-summary-chip {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      min-height: 28px;
-      padding: 5px 10px;
-      border-radius: 999px;
-      background: rgba(255,255,255,0.72);
-      border: 1px solid rgba(255,255,255,0.82);
-      color: var(--preset-summary-accent);
-      font-size: 0.72rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    .preset-summary-facts {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-      gap: 10px;
-    }
-
-    .preset-summary-fact {
-      display: flex;
-      flex-direction: column;
-      gap: 3px;
-      min-width: 0;
-      padding-top: 10px;
-      border-top: 1px solid rgba(55, 53, 47, 0.08);
-    }
-
-    .preset-summary-fact-label {
-      font-size: 0.7rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-muted);
-    }
-
-    .preset-summary-fact-value {
-      font-size: 1rem;
-      font-weight: 700;
-      color: var(--text);
-      line-height: 1.2;
-    }
-
-    .preset-summary-fact-note {
-      font-size: 0.77rem;
-      color: var(--text-secondary);
-      line-height: 1.5;
-    }
-
-    .preset-summary-match-note {
-      font-size: 0.77rem;
-      color: var(--text-secondary);
-      line-height: 1.55;
-      padding-top: 2px;
-    }
-
-    .preset-status-shell {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    @media (max-width: 860px) {
-      .field-span-2 {
-        grid-column: span 1;
-      }
-
-      .preset-summary-top {
-        flex-direction: column;
-      }
-
-      .preset-summary-chip {
-        align-self: flex-start;
-      }
-    }
-
-    @media (max-width: 520px) {
-      .card { padding: 18px 14px; }
-      .panel-surface { padding: 14px; }
-      .output-embed { min-height: 420px; }
-      .preset-summary-panel { padding: 14px; }
-      .preset-summary-facts { grid-template-columns: 1fr; }
-    }
+    /* Thermal → Laser only (prefix t2l-) */
+    .t2l-panel-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: var(--sp-5); align-items: start; }
+    .t2l-panel-grid > * { min-width: 0; }
+    @media (max-width: 959.98px) { .t2l-panel-grid { grid-template-columns: minmax(0, 1fr); } }
+    .t2l-file-list { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
+    .t2l-file-list li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: var(--sp-2); align-items: baseline; }
+    .t2l-file-order { color: var(--text-muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .t2l-file-name { overflow-wrap: anywhere; }
+    .t2l-file-meta { color: var(--text-secondary); white-space: nowrap; }
+    .t2l-groups:empty { display: none; }
+    .t2l-groups { margin-bottom: var(--sp-4); }
+    .t2l-preview { width: 100%; height: 70vh; min-height: 420px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-subtle); }
+    .t2l-next { margin-top: var(--sp-5); }
+    .t2l-sticky { position: sticky; top: calc(var(--appbar-h) + var(--sp-4)); }
+    @media (max-width: 959.98px) { .t2l-sticky { position: static; } }
+    .t2l-advanced-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+    .t2l-snippet { min-height: 140px; font-family: var(--font-mono); font-size: var(--fs-xs); }
+    @media (max-width: 599.98px) { .t2l-preview { height: 60vh; min-height: 320px; } }
   </style>
 </head>
-<body>
+<body data-tool="thermal-to-laser">
 
-<nav class="lt-nav">
-  <a class="lt-nav-brand" href="../../index.html">🔬 LabTools</a>
-  <span class="lt-nav-sep">/</span>
-  <span class="lt-nav-page">Thermal To Laser Label Converter</span>
-</nav>
+  <header class="lt-appbar">
+    <a class="lt-appbar-brand" href="../../index.html"><span aria-hidden="true">🔬</span>LabTools</a>
+    <span class="lt-appbar-sep" aria-hidden="true">/</span>
+    <span class="lt-appbar-title">Thermal → Laser Labels</span>
+    <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+  </header>
 
-<div class="lt-page-body">
-  <div class="card">
-    <div class="tool-shell">
-      <div>
-        <h1 class="lt-tool-title">🏷️ Thermal To Laser Label Converter</h1>
-        <p class="lt-tool-subtitle">Load one or more one-label-per-page thermal-printer PDFs, map them onto a mailing-label sheet, and export a laser-printer-ready PDF with the exact sheet geometry.</p>
+  <main class="lt-main lt-main--wide" id="main">
+    <header class="lt-page-header">
+      <div class="lt-page-heading">
+        <h1 class="lt-page-title"><span class="lt-page-icon" aria-hidden="true">🖨️</span>Thermal → Laser Labels</h1>
+        <p class="lt-page-desc">Re-flow one-label-per-page thermal PDFs onto a laser label sheet, cell by cell. Designing labels from a spreadsheet instead? Use <a class="lt-link" href="../label-generator/index.html">Label Generator</a>.</p>
       </div>
-
-      <div class="step-bar">
-        <div class="step-pip active" id="step-source">
-          <div class="dot">1</div>
-          Source PDF
-        </div>
-        <div class="step-connector" id="step-connector-1"></div>
-        <div class="step-pip" id="step-layout">
-          <div class="dot">2</div>
-          Layout
-        </div>
-        <div class="step-connector" id="step-connector-2"></div>
-        <div class="step-pip" id="step-export">
-          <div class="dot">3</div>
-          Export
-        </div>
+      <div class="lt-page-actions">
+        <button class="lt-btn lt-btn-ghost lt-btn-sm" id="reset-btn" type="button">Start over</button>
       </div>
+    </header>
 
-      <div class="lt-workspace-grid">
-        <section class="panel-block">
-          <div class="lt-section-label">1. Source PDF</div>
-          <div class="panel-surface">
-            <div class="lt-toolbar-row">
-              <button class="btn-reset file-btn" id="source-pdf-trigger" type="button">Upload PDFs</button>
-              <button class="btn-reset file-btn" id="wb-load-btn" type="button">Load from Workbench</button>
-              <input id="source-pdf" type="file" accept="application/pdf" multiple hidden />
-              <span class="micro-note">Select one or more PDFs. Supporting browsers in secure contexts will start in Downloads; other browsers use the normal file picker. Files are combined in the order you choose them.</span>
-            </div>
-            <div class="lt-alert lt-alert-info" id="source-status">Upload one or more thermal-printer PDFs to begin.</div>
-            <div class="meta-grid" id="source-meta"></div>
-          </div>
-
-          <div class="lt-section-label">2. Preset And Sheet Geometry</div>
-          <div class="panel-surface">
-            <div class="group-nav" id="group-navigation" hidden>
-              <div class="group-nav-controls">
-                <button class="btn-reset" id="group-prev-btn" type="button" aria-label="View previous label-size group">←</button>
-                <button class="btn-reset" id="group-next-btn" type="button" aria-label="View next label-size group">→</button>
-              </div>
-              <div class="group-nav-copy">
-                <div class="group-nav-title" id="group-nav-status">Group 1 of 1</div>
-                <div class="group-nav-note" id="group-nav-note"></div>
-              </div>
-            </div>
-
-            <div id="preset-summary"></div>
-
-            <div class="lt-form-grid">
-              <div class="field-stack field-span-2">
-                <label class="lt-label" for="preset-select">Preset Source</label>
-                <select class="lt-select" id="preset-select"></select>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="presetName">Preset Name</label>
-                <input class="lt-input" id="presetName" type="text" placeholder="e.g. Catalog 9125-0170"/>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="presetVendor">Vendor</label>
-                <input class="lt-input" id="presetVendor" type="text" placeholder="optional"/>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="presetSku">SKU / Catalog</label>
-                <input class="lt-input" id="presetSku" type="text" placeholder="optional"/>
-              </div>
-            </div>
-
-            <div class="lt-form-grid" id="preset-editor">
-              <div class="field-stack">
-                <label class="lt-label" for="pageWidth">Page Width (in)</label>
-                <input class="lt-input lt-input-float" id="pageWidth" type="number" inputmode="decimal" min="0" step="0.01"/>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="pageHeight">Page Height (in)</label>
-                <input class="lt-input lt-input-float" id="pageHeight" type="number" inputmode="decimal" min="0" step="0.01"/>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="topMargin">Top Margin (in)</label>
-                <input class="lt-input lt-input-float" id="topMargin" type="number" inputmode="decimal" min="0" step="0.01"/>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="sideMargin">Left Margin (in)</label>
-                <input class="lt-input lt-input-float" id="sideMargin" type="number" inputmode="decimal" min="0" step="0.01"/>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="horizontalPitch">Horizontal Pitch (in)</label>
-                <input class="lt-input lt-input-float" id="horizontalPitch" type="number" inputmode="decimal" min="0" step="0.01"/>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="verticalPitch">Vertical Pitch (in)</label>
-                <input class="lt-input lt-input-float" id="verticalPitch" type="number" inputmode="decimal" min="0" step="0.01"/>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="labelWidth">Label Width (in)</label>
-                <input class="lt-input lt-input-float" id="labelWidth" type="number" inputmode="decimal" min="0" step="0.01"/>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="labelHeight">Label Height (in)</label>
-                <input class="lt-input lt-input-float" id="labelHeight" type="number" inputmode="decimal" min="0" step="0.01"/>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="columns">Columns</label>
-                <input class="lt-input lt-input-int" id="columns" type="number" inputmode="numeric" min="1" step="1"/>
-              </div>
-              <div class="field-stack">
-                <label class="lt-label" for="rows">Rows</label>
-                <input class="lt-input lt-input-int" id="rows" type="number" inputmode="numeric" min="1" step="1"/>
-              </div>
-              <div class="field-stack field-span-full">
-                <label class="lt-label" for="presetNotes">Notes</label>
-                <textarea class="lt-input lt-textarea" id="presetNotes" placeholder="Optional notes for this sheet or vendor."></textarea>
-              </div>
-            </div>
-
-            <div class="lt-toolbar-row">
-              <button class="btn-reset" id="save-preset-btn">Save In This Browser</button>
-              <button class="btn-reset" id="clear-saved-presets-btn">Clear Saved Presets</button>
-              <button class="btn-reset" id="copy-current-btn">Copy Current Settings</button>
-              <button class="btn-reset" id="export-all-btn">Export All Presets</button>
-            </div>
-            <div class="preset-status-shell">
-              <div class="lt-alert lt-alert-info" id="preset-status">Built-in presets ship from <code>tools/thermal-to-laser/preset-config.js</code>. Browser-saved presets stay local until you copy or export them back into that file.</div>
-              <div class="micro-note">Saved presets stay only in this browser’s local storage until you clear them. They do not sync to other browsers or machines, and they do not rewrite <code>tools/thermal-to-laser/preset-config.js</code>. Use “Copy Current Settings” or “Export All Presets” to merge changes back into the repo file manually.</div>
-            </div>
-            <textarea class="lt-input lt-textarea copy-fallback" id="copy-fallback" hidden></textarea>
-          </div>
-        </section>
-
-        <section class="panel-block">
-          <div class="lt-section-label">3. Sheet Layout</div>
-          <div class="panel-surface">
-            <div class="lt-toolbar-row">
-              <div class="lt-segmented" aria-label="Cell action mode">
-                <button type="button" class="lt-segmented-btn active" data-action-mode="start">Start Here</button>
-                <button type="button" class="lt-segmented-btn" data-action-mode="use">Use Cell</button>
-                <button type="button" class="lt-segmented-btn" data-action-mode="skip">Skip Cell</button>
-              </div>
-              <button class="btn-reset" id="reset-layout-btn">Reset To Cell 1</button>
-            </div>
-            <div class="micro-note">“Start Here” resets the full plan and fills cells sequentially from the clicked position. “Use Cell” moves a label into that cell. “Skip Cell” marks a cell unavailable and advances the next pending label to the next open slot.</div>
-            <div class="lt-alert lt-alert-info" id="layout-status">The preview will auto-fill from the first cell when the preset becomes valid.</div>
-            <div id="layout-summary"></div>
-            <div class="sheet-stack" id="sheet-pages"></div>
-          </div>
-
-          <div class="lt-section-label">4. Export</div>
-          <div class="panel-surface">
-            <div class="lt-toolbar-row">
-              <button class="lt-btn lt-btn-primary" id="generate-pdf-btn">Generate Output PDF</button>
-              <button class="btn-reset" id="download-pdf-btn" disabled>Download PDF</button>
-            </div>
-            <div class="lt-alert lt-alert-info" id="output-status">Generate the PDF after reviewing the sheet preview. Supporting browsers will prefer Downloads when saving; other browsers use their default download flow.</div>
-            <div id="output-summary"></div>
-            <div class="output-preview" id="output-preview"></div>
-          </div>
-        </section>
-      </div>
+    <div class="lt-alert lt-alert-danger" id="lib-error" role="alert" hidden>
+      The PDF library (pdf-lib) did not load, so PDFs can’t be read or generated. Check your connection or reload the page.
     </div>
-  </div>
-</div>
 
-<footer class="lt-footer">LabTools · Open source lab utilities</footer>
+    <nav class="lt-steps" role="tablist" aria-label="Workflow" id="flow">
+      <button class="lt-step" role="tab" type="button" id="tab-source" aria-controls="panel-source" aria-selected="true">
+        <span class="lt-step-num">1</span><span class="lt-step-label">Source PDFs</span>
+      </button>
+      <button class="lt-step" role="tab" type="button" id="tab-sheet" aria-controls="panel-sheet" aria-selected="false">
+        <span class="lt-step-num">2</span><span class="lt-step-label">Sheet</span>
+      </button>
+      <button class="lt-step" role="tab" type="button" id="tab-placement" aria-controls="panel-placement" aria-selected="false">
+        <span class="lt-step-num">3</span><span class="lt-step-label">Placement</span>
+      </button>
+      <button class="lt-step" role="tab" type="button" id="tab-export" aria-controls="panel-export" aria-selected="false">
+        <span class="lt-step-num">4</span><span class="lt-step-label">Export</span>
+      </button>
+    </nav>
 
-<script src="./tool.js"></script>
+    <!-- 1 · Source PDFs -->
+    <section class="lt-tabpanel" role="tabpanel" id="panel-source" aria-labelledby="tab-source">
+      <div class="t2l-panel-grid">
+        <div class="lt-card">
+          <div class="lt-card-header">
+            <div>
+              <h2 class="lt-card-title">Thermal label PDFs</h2>
+              <p class="lt-card-desc">One label per page. Several files are combined in the order you pick them.</p>
+            </div>
+          </div>
+          <div class="lt-dropzone" id="source-dropzone">
+            <span class="lt-dropzone-icon" aria-hidden="true">📄</span>
+            <span class="lt-dropzone-title">Drop PDFs here or click to choose</span>
+            <span class="lt-dropzone-sub">Files stay on this computer — nothing is uploaded.</span>
+            <input id="source-pdf" type="file" accept="application/pdf,.pdf" multiple />
+          </div>
+          <div class="lt-actions">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="browse-downloads-btn" type="button" hidden>Choose from Downloads…</button>
+          </div>
+          <div class="lt-alert lt-alert-info" id="source-status" role="status" hidden></div>
+        </div>
 
-<script>
-'use strict';
-// ─── Workbench integration ──────────────────────────────────────────────────
-// Consumes plate-layouts: fills the preset Notes field with a well summary so
-// label-sheet cells can be traced back to plate wells.
-const WB_TOOL = 'thermal-to-laser';
+        <div class="lt-card lt-card--subtle" id="source-summary-card">
+          <div class="lt-card-header"><h2 class="lt-card-title">Loaded labels</h2></div>
+          <div id="source-summary">
+            <div class="lt-empty">
+              <div class="lt-empty-icon" aria-hidden="true">🏷️</div>
+              <div class="lt-empty-title">No PDFs yet</div>
+              <p class="lt-empty-text">Labels of different sizes are grouped automatically; each group gets its own sheet.</p>
+            </div>
+          </div>
+          <button class="lt-btn lt-btn-primary t2l-next" id="to-sheet-btn" type="button" hidden>Choose the sheet →</button>
+        </div>
+      </div>
+    </section>
 
-document.addEventListener('DOMContentLoaded', function () {
-  const loadBtn = document.getElementById('wb-load-btn');
-  if (!loadBtn) return;
+    <!-- 2 · Sheet -->
+    <section class="lt-tabpanel" role="tabpanel" id="panel-sheet" aria-labelledby="tab-sheet" hidden>
+      <div class="t2l-groups lt-segmented" id="sheet-groups" aria-label="Label size group"></div>
+      <div class="t2l-panel-grid">
+        <div class="lt-card">
+          <div class="lt-card-header">
+            <div>
+              <h2 class="lt-card-title">Label sheet</h2>
+              <p class="lt-card-desc">Search by name, vendor, SKU or size (e.g. “1.28x0.5”).</p>
+            </div>
+          </div>
+          <div class="lt-stack">
+            <div class="lt-field">
+              <label class="lt-label" for="preset-search">Search presets</label>
+              <input class="lt-input" id="preset-search" type="search" placeholder="CryoClear, 9125-0170, 1.28x0.5…" autocomplete="off" />
+            </div>
+            <div id="preset-picker"></div>
+            <details class="lt-details" id="custom-details">
+              <summary>Custom sheet…</summary>
+              <div class="lt-stack">
+                <p class="lt-help">Inches, measured from the top-left corner of the page. Editing a value switches this group to a custom sheet.</p>
+                <div class="lt-labels-geom" id="preset-editor">
+                  <div class="lt-field lt-labels-geom-full"><label class="lt-label" for="presetName">Name</label><input class="lt-input" id="presetName" type="text" placeholder="e.g. Catalog 9125-0170" /></div>
+                  <div class="lt-field"><label class="lt-label" for="presetVendor">Vendor <span class="lt-opt">optional</span></label><input class="lt-input" id="presetVendor" type="text" /></div>
+                  <div class="lt-field"><label class="lt-label" for="presetSku">SKU <span class="lt-opt">optional</span></label><input class="lt-input" id="presetSku" type="text" /></div>
+                  <div class="lt-field"><label class="lt-label" for="pageWidth">Page width</label><input class="lt-input" id="pageWidth" type="text" inputmode="decimal" /></div>
+                  <div class="lt-field"><label class="lt-label" for="pageHeight">Page height</label><input class="lt-input" id="pageHeight" type="text" inputmode="decimal" /></div>
+                  <div class="lt-field"><label class="lt-label" for="topMargin">Top margin</label><input class="lt-input" id="topMargin" type="text" inputmode="decimal" /></div>
+                  <div class="lt-field"><label class="lt-label" for="sideMargin">Left margin</label><input class="lt-input" id="sideMargin" type="text" inputmode="decimal" /></div>
+                  <div class="lt-field"><label class="lt-label" for="horizontalPitch">Horizontal pitch</label><input class="lt-input" id="horizontalPitch" type="text" inputmode="decimal" /></div>
+                  <div class="lt-field"><label class="lt-label" for="verticalPitch">Vertical pitch</label><input class="lt-input" id="verticalPitch" type="text" inputmode="decimal" /></div>
+                  <div class="lt-field"><label class="lt-label" for="labelWidth">Label width</label><input class="lt-input" id="labelWidth" type="text" inputmode="decimal" /></div>
+                  <div class="lt-field"><label class="lt-label" for="labelHeight">Label height</label><input class="lt-input" id="labelHeight" type="text" inputmode="decimal" /></div>
+                  <div class="lt-field"><label class="lt-label" for="columns">Columns</label><input class="lt-input" id="columns" type="text" inputmode="numeric" /></div>
+                  <div class="lt-field"><label class="lt-label" for="rows">Rows</label><input class="lt-input" id="rows" type="text" inputmode="numeric" /></div>
+                  <div class="lt-field lt-labels-geom-full"><label class="lt-label" for="presetNotes">Notes <span class="lt-opt">optional</span></label><textarea class="lt-textarea" id="presetNotes" rows="2"></textarea></div>
+                </div>
+                <div class="lt-alert lt-alert-warn" id="editor-errors" hidden></div>
+                <div class="lt-row">
+                  <button class="lt-btn lt-btn-secondary lt-btn-sm" id="save-preset-btn" type="button">Save in this browser</button>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
 
-  loadBtn.addEventListener('click', function () {
-    workbench.getByType('plate-layout').then(function (items) {
-      if (items.length === 0) { showToast('No plate layouts in Workbench'); return; }
-      showPicker(items, function (item) {
-        const data = item.data || {};
-        const plates = data.plates || [];
-        if (!plates.length) { showToast('Layout has no plates'); return; }
+        <div class="lt-stack">
+          <div class="lt-card" id="preset-summary-card">
+            <div class="lt-card-header">
+              <div>
+                <h2 class="lt-card-title" id="preset-summary-title">No sheet chosen</h2>
+                <p class="lt-card-desc" id="preset-summary-sub">Pick a preset or enter a custom sheet.</p>
+              </div>
+              <span class="lt-badge lt-badge-default" id="preset-summary-badge" hidden></span>
+            </div>
+            <dl class="lt-labels-kv" id="preset-kv"></dl>
+            <div class="lt-alert lt-alert-warn" id="preset-status" hidden></div>
+            <div class="lt-actions">
+              <button class="lt-btn lt-btn-secondary lt-btn-sm" id="alignment-btn" type="button">Alignment test page</button>
+              <button class="lt-btn lt-btn-primary lt-btn-sm" id="to-placement-btn" type="button">Plan placement →</button>
+            </div>
+            <p class="lt-help">Print the alignment page at 100% on plain paper and hold it over a label sheet to check the geometry.</p>
+          </div>
 
-        const notes = plates.map(function (p) {
-          const wells = Object.keys(p.assignments || {});
-          return (p.name || 'Plate') + ': ' + (p.plateType || '?') + '-well, ' + wells.length + ' assigned';
-        }).join('\n');
+          <details class="lt-details" id="advanced-details">
+            <summary>Advanced: preset files</summary>
+            <div class="lt-stack">
+              <p class="lt-help">Browser-saved presets stay in this browser only. Export them to share or back up; shipped presets live in <code>assets/js/labtools-label-presets.js</code>.</p>
+              <div class="t2l-advanced-actions">
+                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="export-presets-btn" type="button">Export presets (JSON)</button>
+                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="import-presets-btn" type="button">Import presets…</button>
+                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="copy-snippet-btn" type="button">Copy config snippet</button>
+                <button class="lt-btn lt-btn-ghost lt-btn-sm" id="clear-saved-presets-btn" type="button">Clear saved presets</button>
+              </div>
+              <input id="import-presets-input" type="file" accept="application/json,.json" hidden />
+              <textarea class="lt-textarea t2l-snippet" id="copy-fallback" aria-label="Preset config snippet" readonly hidden></textarea>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
 
-        const notesField = document.getElementById('presetNotes');
-        if (notesField) {
-          notesField.value = (notesField.value ? notesField.value + '\n' : '') + notes;
-          notesField.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        showToast('✓ Applied "' + item.label + '"');
-      });
-    }).catch(function (e) { console.error('WB load:', e); });
-  });
-});
+    <!-- 3 · Placement -->
+    <section class="lt-tabpanel" role="tabpanel" id="panel-placement" aria-labelledby="tab-placement" hidden>
+      <div class="t2l-groups lt-segmented" id="placement-groups" aria-label="Label size group"></div>
+      <div class="t2l-panel-grid">
+        <div class="lt-card">
+          <div class="lt-card-header">
+            <div>
+              <h2 class="lt-card-title">Sheet preview</h2>
+              <p class="lt-card-desc">Tap a cell to mark it as already used. Labels flow into the free cells in order. Shift-click sets the start cell.</p>
+            </div>
+          </div>
+          <div id="sheet-pages"></div>
+        </div>
+        <div class="lt-card t2l-sticky">
+          <div class="lt-stack">
+            <div class="lt-labels-summary is-muted" id="layout-summary" aria-live="polite">No labels to place yet.</div>
+            <div class="lt-field">
+              <label class="lt-label" for="start-cell">Start at cell</label>
+              <input class="lt-input" id="start-cell" type="text" inputmode="numeric" value="1" />
+              <p class="lt-field-msg" id="start-cell-msg" aria-live="polite"></p>
+              <p class="lt-help" id="start-cell-help">Cells before it count as already used.</p>
+            </div>
+            <label class="lt-checkbox-row"><input type="checkbox" id="remember-used" checked /><span>Remember used cells after printing</span></label>
+            <p class="lt-help" id="memory-note" hidden></p>
+            <div class="lt-row">
+              <button class="lt-btn lt-btn-secondary lt-btn-sm" id="clear-used-btn" type="button">Clear used cells</button>
+            </div>
+            <button class="lt-btn lt-btn-primary" id="to-export-btn" type="button">Continue to export →</button>
+          </div>
+        </div>
+      </div>
+    </section>
 
-labtoolsRegisterToolTypes('thermal-to-laser', [], ['plate-layout']);
+    <!-- 4 · Export -->
+    <section class="lt-tabpanel" role="tabpanel" id="panel-export" aria-labelledby="tab-export" hidden>
+      <div class="lt-card">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">Laser sheet PDF</h2>
+            <p class="lt-card-desc">Generate, check the preview, then download. Print at 100% (“Actual size”).</p>
+          </div>
+          <div class="lt-card-actions">
+            <button class="lt-btn lt-btn-primary" id="generate-pdf-btn" type="button">Generate PDF</button>
+            <button class="lt-btn lt-btn-secondary" id="download-pdf-btn" type="button" disabled>Download PDF</button>
+          </div>
+        </div>
+        <div class="lt-alert lt-alert-info" id="output-status" role="status">Generate the PDF after reviewing the sheet previews.</div>
+        <div id="output-preview"></div>
+      </div>
+    </section>
+  </main>
 
-labtoolsRegisterTestHooks('thermal-to-laser', {
-  state: function () {
-    var notes = document.getElementById('presetNotes');
-    return { notes: notes ? notes.value : '' };
-  },
-});
-</script>
+  <footer class="lt-footer">LabTools · runs entirely in your browser</footer>
 
+  <script src="./tool.js"></script>
 </body>
 </html>
