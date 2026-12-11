@@ -1,92 +1,61 @@
 # Microplate Layout Planner
 
 Interactive planner for laying out **one or more** multi-well plates, tagging each well
-with a colored group plus any number of custom fields (Sample ID, Gene/Target, Dose,
-Timepoint, …). Part of the [LabTools](../../) collection. Layouts export to a CSV that
-round-trips back into the planner and drops straight into the qPCR Analysis tool.
+with colored groups plus any number of custom fields (Sample ID, Gene/Target, Dose,
+Timepoint, …). Part of the [LabTools](../../) collection. Layouts autosave in this
+browser, share directly through the LabTools Workbench (`plate-layout`), and export to
+CSV files that round-trip back into the planner and load straight into **qPCR Analysis**.
 
-## Plate Formats
+## Plate Formats & Orientation
 
-The tool supports:
+Supports all standard SBS footprints:
 
-- 6-well plate: 2 x 3
-- 12-well plate: 3 x 4
-- 24-well plate: 4 x 6
-- 48-well plate: 6 x 8
-- 96-well plate: 8 x 12
-- 384-well plate: 16 x 24
-- 1536-well plate: 32 x 48
+- **6-well** (2 × 3) · **12-well** (3 × 4) · **24-well** (4 × 6) · **48-well** (6 × 8) — round wells
+- **96-well** (8 × 12) — round wells
+- **384-well** (16 × 24) · **1536-well** (32 × 48) — square wells
 
-Plate geometry is based on millimeter reference dimensions in the tool and mirrored in [docs/plate-dimensions.template.json](../../docs/plate-dimensions.template.json). Lower-density plates render round wells; 384- and 1536-well plates render square wells for readability.
+Geometry follows physical millimeter dimensions mirrored in
+[docs/plate-dimensions.template.json](../../docs/plate-dimensions.template.json). The
+plate canvas fits its container automatically via `ResizeObserver` (so opening the
+Workbench drawer never causes overflow) and provides **Zoom / Fit** controls (50%–600%)
+for inspecting 384- and 1536-well layouts. Cut-corner orientation markers appear as
+explicit chips (`A1 corner`, `H12 corner`, etc.) stored per plate.
 
-## Multiple Plates
+## Selection, Paint & Fill Tools
 
-The plate tab bar holds every plate in the session. `+ Add plate` appends a new plate,
-clicking a tab switches to it, double-clicking renames it, and the `×` removes it. Each
-plate keeps its own size and corner marks, so a 96-well and a 384-well plate can live in
-the same session (and the same CSV). **View All** shows every plate side-by-side in a
-read-only overview (also used for print and multi-plate PNG); the button toggles back to
-**Edit Plate**.
+- **Keyboard, mouse & touch selection:** Single tab stop on the plate grid (`aria-activedescendant`),
+  arrow keys, `Shift`+arrows, `Ctrl/Cmd+A`, row/column header clicks, drag selection,
+  and touch long-press-to-drag (regular swipes scroll).
+- **Select / Paint / Erase modes:** Select wells then **Assign**, or switch to **Paint**
+  or **Erase** to brush directly across wells.
+- **Replicate fill:** Expand selected wells ×2, ×3, or ×4 across or down.
+- **Series fill:** Fill numbered sequences (e.g. `S1, S2, …`) or serial dilutions
+  (e.g. `100 µM, 50 µM, 25 µM, …`) across or down with optional per-value replicates.
+- **Copy / Paste & Delete:** `Ctrl/Cmd+C`, `Ctrl/Cmd+V`, and `Delete` preserve multi-well
+  shapes and all field values; off-plate wells are skipped.
+- **Undo / Redo:** ~50-step session history (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y`).
 
-## Fields
+## Multiple Plates & Fields
 
-Every well carries a record of **fields**. The default fields are `Group` (a category
-field that colors the wells), `Sample ID`, and `Gene` (free text). In the Fields panel you
-can rename fields, add your own (**Category** for colored value sets, **Text** for free
-values), and delete them — at least one category field is always required.
+- **Plate tabs:** Add, duplicate, inline-rename (double-click or `F2`), or delete plates
+  (with confirmation). **All plates** toggles a multi-plate overview grid.
+- **Fields & values:** Default fields are `Group` (category), `Sample ID` (text), and
+  `Gene` (text). Rename fields or category values inline, add custom Category or Text
+  fields, pick colors (with WCAG contrast text), and switch **Color by** / **Label by**.
+  At least one category field is always protected.
 
-- **Color by** chooses which category field colors the wells.
-- **Label by** chooses which field's value prints on the well face.
+## Autosave, Workbench, Export & Print
 
-To label wells: select them (click, drag, shift-click a rectangle, or click a row/column
-header), pick a field, choose or type its value, and press **Assign** (or **Apply** for a
-text field). **Clear** empties the selected wells. **Copy**/**Paste** move a well pattern —
-the copied shape and all field values are preserved; wells that would land off the plate
-are skipped.
-
-Larger plate formats reduce label density so the layout stays readable: small plates show
-well IDs and the label value, 96-well plates use compact initials, and 384-/1536-well
-plates rely primarily on color.
-
-## Orientation Corners
-
-Corner toggles mark cut or notched plate corners for physical orientation. They are stored
-per plate and appear in the on-screen frame, the overview, and the print layout summary.
-
-## Export, Import, Print, Reset
-
-`Export CSV` downloads `microplate-layout-planner-<plate>-well.csv` (single plate) or
-`microplate-layout-planner-<n>-plates.csv` (multiple). The header is built from the current
-fields:
-
-```csv
-plate_type,plate,row,column,well,group,sample,gene,group_color
-```
-
-- `plate_type` (per row) and `well` are always present; `plate` is added only when there is
-  more than one plate.
-- Each field contributes one data column named by its key (default keys `group`, `sample`,
-  `gene`; custom fields are slugged from their name). Every **category** field also emits a
-  `<key>_color` column so the palette round-trips.
-
-`Import CSV` rebuilds plates and fields from a file in this format. Columns are matched by
-header name (order-tolerant). Structural columns (`plate_type`, `plate`, `row`, `column`,
-`well`) and derived columns (`*_color`, legacy `*_abbreviation`) frame the data; every other
-column becomes a field — a **category** when a matching `<key>_color` column exists (or the
-legacy `group`), otherwise text. Rows are grouped into plates by the `plate` column. An
-exported layout round-trips exactly, except that a single-plate export omits the `plate`
-column, so that one plate reimports as `Plate 1` (rename it from the tab if needed). Older
-single-plate exports (which used a `group_abbreviation` column) still load — that column is
-ignored.
-
-Because the default fields export literal `group`, `sample`, and `gene` columns, the file is
-recognized directly by the **qPCR Analysis** tool, which reads each well's `sample` as its
-sample name, `group` as a group override, and `gene` as its target.
-
-`Print Layout` prints every plate (the overview) with a per-plate summary and a legend for
-the active color field. Use the browser's save-as-PDF option if a PDF is needed.
-
-`Export PNG` downloads a 1920 x 1080 landscape PNG with all plates arranged in a grid and a
-legend for the active color field.
-
-`Reset Plate` clears the layout on the active plate after confirmation.
+- **Autosave:** Working layouts persist to `localStorage`
+  (`labtools:microplate-layout-planner:session:v1`) with a restore notice and **Start fresh** action.
+- **Workbench:** **Save to Workbench** / **Load from Workbench** store and reload
+  `plate-layout` items for cross-tool workflows (e.g. qPCR Analysis, BCA Assay).
+- **Export ▾ menu:**
+  - **CSV** (`microplate-layout-planner-<type>-well.csv` or `-<n>-plates.csv`): header
+    `plate_type,[plate],row,column,well,<field keys…>,<category key>_color…`
+    (`plate` included when > 1 plate). Re-imports via the **Import CSV** button or dropzone
+    (order-tolerant, handles multi-line quoted values, preserves cut corners, and accepts
+    legacy `group_abbreviation` exports).
+  - **PNG image:** 1920 × 1080 slide-ready export of all plates with a full-name legend.
+  - **Print bench sheet:** One plate per page with SVG map, full category names, and a
+    complete row-major well table.

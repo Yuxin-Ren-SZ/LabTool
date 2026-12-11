@@ -959,5 +959,24 @@ the final test status.
   - Added vertical spacing between stacked card elements and polish for outlier badges, toolbar eyebrows, and unique row `aria-label`s. All fixed.
 - **Final.** 24 unit tests (`bca-core`) and 9 e2e tests (`bca-assay` 6 + contract/snapshots 3) pass; `bca-raw.json` and `bca-manual.json` snapshots unchanged; zero 390 px overflow or console errors.
 
+### T7 — Microplate Layout Planner
+- **Implementer.**
+  - Extracted pure planner model into `tools/microplate-layout-planner/planner-core.js` (`window.mpCore`, 22 unit tests in `tests/unit/planner-core.test.mjs`): multi-plate state, 6–1536 formats, cut corners, fields/categories, replicate & numbered/dilution series fill, copy/paste, multi-line CSV import preserving cut corners (`labtoolsParseCsv`), and strict `plate-layout` `fromPayload → serialize` identity.
+  - Rebuilt `tools/microplate-layout-planner/{index.html,tool.css,tool.js}` onto the v2 workspace anatomy: plate tabs (add/duplicate/inline rename/confirm delete), single-tab-stop `labtools-plate.js` grid with `ResizeObserver` fit (zero overflow when right Workbench drawer docks at ≥1280 px) and 50%–600% zoom, ~50-step Undo/Redo, Inspector rail (Paint / Fill / Fields tabs + Legend + Shortcuts), Export ▾ menu (CSV, PNG via `labtools-chart.js`, Print bench sheet `#print-sheet`), and `labtoolsAutosave` + `labtoolsRestoreNotice`.
+- **Code review.** 1 blocker, 4 should-fix, 2 nits:
+  - **Blocker:** legacy name-keyed category values (e.g. `plate-layout-8plate.json` storing `"Ctrl"` instead of `"c1"`) lost well colors, legend counts, CSV colors, and delete cleanup. **Resolution:** added `resolveCat(state, fieldId, value)` matching ID first then name fallback across color/display/CSV/legend/usage/delete without mutating stored assignments (`apply → serialize` identity preserved).
+  - Dismissed `.lt-restore` notice handle inside `replaceState()` (Start over, Workbench load, CSV import).
+  - Filtered deleted fields and orphaned category IDs inside `pasteWells()`.
+  - Disabled and guarded Clear/Copy/Paste when All-plates overview is active.
+  - Fixed inline tab rename blur stealing focus back to the tab (`refocus` flag).
+  - Nits: numbered series avoids `toPrecision(4)` truncation (`start=1000, step=0.5`), gated inline color CSS on `isHexColor`, autosaved on input in `liveEdit()`, and wired Escape on Export menu. All fixed.
+- **UI review.** 1 blocker, 3 should-fix, 2 nits:
+  - **Blocker:** SVG/print well labels overflowed and collided across adjacent wells on 24/48-well plates. **Resolution:** scaled label font/character limit to inner chord width (`0.78 * d`) and clipped text inside per-well `<clipPath>` elements.
+  - Consolidated Paint / Fill / Fields into `.lt-tabs` in the inspector rail so every tool header stays above the fold at 1280×900.
+  - Clamped `.mp-menu-panel` within the viewport on 390 px screens so Export ▾ never clips off-screen.
+  - Consolidated Paint rows to one color swatch/picker + `text-overflow: ellipsis` on category names.
+  - Nits: added print legend initials key (`TA · Treatment A`), removed unused screen legend numbers + added multi-plate count hint, tightened `.mp-plate-head` wrapping, and expanded field row click/touch hit area. All fixed.
+- **Final.** 22 unit tests (`planner-core`) and 16 e2e tests (`planner` 10 + `transforms` 2 + `live-validation` 1 + `workbench` 3) pass; zero 390/1280 px overflow or console errors.
+
 ## 10. Deferred and follow-ups
 *(filled in at integration)*
