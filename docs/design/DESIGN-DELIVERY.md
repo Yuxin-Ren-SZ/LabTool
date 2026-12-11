@@ -941,5 +941,23 @@ the final test status.
   - Nits: `.rt-overage` `align-items: flex-start`, `.lt-empty` reuse, larger `.rt-check-hit` touch targets. All fixed; verified `scrollWidth <= innerWidth` at 390 px.
 - **Final.** 17 unit tests (`rt-core`) and 14 e2e tests (`rt-calc` 10 + contract 4) pass; `nanodrop-rt.json` snapshot unchanged.
 
+### T5 — BCA Assay
+- **Implementer.**
+  - Extracted pure math and parsers into `tools/bca-assay/bca-core.js` (`window.BcaCore`): linear/quadratic fits, rising-branch quadratic inversion with `above-curve` flag, arbitrary `n` replicate preservation, 9-point Pierce kit standard series across both manual preset and plate template, unit-aware loading plan, CSV/TSV builders, and 24 unit tests (`tests/unit/bca-core.test.mjs`).
+  - Rebuilt `tools/bca-assay/index.html` and `tools/bca-assay/tool.js` onto the v2 wide 3-step workflow (1 Data: Import file / Paste grid / Manual entry; 2 Layout: 96-well OD grid with `labtools-plate.js`; 3 Results: unified QC strip, SVG curve with `labtools-chart.js` SVG/PNG export, unit toggle, loading calculator, printable loading sheet). Fixed `applyFromWorkbench('plate-layout')` ReferenceError, preserved `bca-plate-state`/`bca-manual-state` 7-day persistence, `window.switchMode`/`window.parsePlate`, and snapshots `bca-raw.json` & `bca-manual.json`.
+- **Code review.** 1 blocker, 3 should-fix, 2 nits:
+  - **Blocker:** editing a standard concentration in manual Basic (`µg/well`) mode switched `currentPreset` to `'custom'` and silently dropped the `µg/well` ÷ well-volume normalization (5× error). **Resolution:** tracked `manualStdUnit` separately from `currentPreset` and persisted it in `bca-manual-state`.
+  - Dropping from 3 to 2 standards in Quadratic mode deadlocked Results → auto-fallback to Linear with warn toast when `n >= 2`.
+  - Flat quadratic (`a ≈ 0, b = 0`) leaked `Infinity` into CSV/TSV and loading plan → guarded `b` in `interpolate()` and switched to `!Number.isFinite(...)`.
+  - Re-assigning a previously excluded plate standard kept it excluded → cleared key on re-assign and pruned orphans on well clear (restored on Undo).
+  - Nits: negative/zero DF fallback to `1`; added D-18 formula-injection guard to `tsv()`. All fixed.
+- **UI review.** 2 blockers, 3 should-fix, 1 nit:
+  - **Blocker:** `lt-input-sm` on `.bca-reps` stepper collapsed the `<input>` to 0 px, hiding the replicate digit. **Resolution:** removed `lt-input-sm` from `.lt-number` wrapper and widened `.bca-reps` to `140px`.
+  - **Blocker:** `.lt-badge` uppercase transform turned `µL` into `ML` in "Too dilute (needs … µL)". **Resolution:** split into unit-free badge + regular-case sibling volume span.
+  - Print loading sheet printed interactive UI and duplicated the loading table → hid `.lt-page-header` and `.lt-tabpanel` in `@media print` when `#bca-print-sheet:not(:empty)`.
+  - Reordered Results Samples columns to `Sample | Conc | Flag | CV | Mean OD | n | DF` so primary results stay visible at 390 px (CSV column order unchanged).
+  - Added vertical spacing between stacked card elements and polish for outlier badges, toolbar eyebrows, and unique row `aria-label`s. All fixed.
+- **Final.** 24 unit tests (`bca-core`) and 9 e2e tests (`bca-assay` 6 + contract/snapshots 3) pass; `bca-raw.json` and `bca-manual.json` snapshots unchanged; zero 390 px overflow or console errors.
+
 ## 10. Deferred and follow-ups
 *(filled in at integration)*
