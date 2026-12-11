@@ -1,0 +1,97 @@
+Well	Well Type	Well Name	Dye	Target	Replicate	Cq	Final Call	Threshold	Baseline Start	Baseline End	Quantity	Efficiency	Cq Avg	Cq SD	Tm
+A1	Unknown		SYBR		1	18.23	+	250.0	3	15		0.982			84.3
+A2	Unknown		SYBR		2	18.22	+	250.0	3	15		0.982			83.9
+A3	Unknown		SYBR		3	18.34	+	250.0	3	15		0.982			84.3
+A4	Unknown		SYBR		1	18.08	+	250.0	3	15		0.982			83.9
+A5	Unknown		SYBR		2	18.06	+	250.0	3	15		0.982			84.2
+A6	Unknown		SYBR		3	18.12	+	250.0	3	15		0.982			84.2
+A7	Unknown		SYBR		1	18.44	+	250.0	3	15		0.982			84.2
+A8	Unknown		SYBR		2	18.48	+	250.0	3	15		0.982			83.9
+A9	Unknown		SYBR		3	18.35	+	250.0	3	15		0.982			84.0
+A10	Unknown		SYBR		1	18.11	+	250.0	3	15		0.982			83.9
+A11	Unknown		SYBR		2	18.25	+	250.0	3	15		0.982			84.1
+A12	Unknown		SYBR		3	18.23	+	250.0	3	15		0.982			83.9
+B1	Unknown		SYBR		1	18.35	+	250.0	3	15		0.982			84.3
+B2	Unknown		SYBR		2	18.25	+	250.0	3	15		0.982			83.8
+B3	Unknown		SYBR		3	18.29	+	250.0	3	15		0.982			83.9
+B4	Unknown		SYBR		1	18.03	+	250.0	3	15		0.982			84.3
+B5	Unknown		SYBR		2	18.08	+	250.0	3	15		0.982			83.8
+B6	Unknown		SYBR		3	18.01	+	250.0	3	15		0.982			83.8
+B7	Unknown		SYBR		1	18.23	+	250.0	3	15		0.982			84.0
+B8	Unknown		SYBR		2	18.26	+	250.0	3	15		0.982			84.0
+B9	Unknown		SYBR		3	18.28	+	250.0	3	15		0.982			84.0
+B10	Unknown		SYBR		1	18.37	+	250.0	3	15		0.982			83.9
+B11	Unknown		SYBR		2	18.38	+	250.0	3	15		0.982			83.8
+B12	Unknown		SYBR		3	18.45	+	250.0	3	15		0.982			84.0
+C1	Unknown		SYBR		1	18.02	+	250.0	3	15		0.982			83.8
+C2	Unknown		SYBR		2	18.20	+	250.0	3	15		0.982			83.9
+C3	Unknown		SYBR		3	18.09	+	250.0	3	15		0.982			83.8
+C4	Unknown		SYBR		1	27.31	+	250.0	3	15		0.956			81.4
+C5	Unknown		SYBR		2	27.28	+	250.0	3	15		0.956			81.4
+C6	Unknown		SYBR		3	27.42	+	250.0	3	15		0.956			81.9
+C7	Unknown		SYBR		1	27.17	+	250.0	3	15		0.956			81.6
+C8	Unknown		SYBR		2	27.23	+	250.0	3	15		0.956			81.8
+C9	Unknown		SYBR		3	27.09	+	250.0	3	15		0.956			81.7
+C10	Unknown		SYBR		1	27.57	+	250.0	3	15		0.956			81.3
+C11	Unknown		SYBR		2	27.61	+	250.0	3	15		0.956			81.9
+C12	Unknown		SYBR		3	27.63	+	250.0	3	15		0.956			81.6
+D1	Unknown		SYBR		1	25.95	+	250.0	3	15		0.956			81.3
+D2	Unknown		SYBR		2	25.92	+	250.0	3	15		0.956			81.3
+D3	Unknown		SYBR		3	26.01	+	250.0	3	15		0.956			81.6
+D4	Unknown		SYBR		1	25.89	+	250.0	3	15		0.956			81.4
+D5	Unknown		SYBR		2	25.89	+	250.0	3	15		0.956			81.7
+D6	Unknown		SYBR		3	25.88	+	250.0	3	15		0.956			81.6
+D7	Unknown		SYBR		1	25.28	+	250.0	3	15		0.956			81.7
+D8	Unknown		SYBR		2	25.34	+	250.0	3	15		0.956			81.4
+D9	Unknown		SYBR		3	25.40	+	250.0	3	15		0.956			81.5
+D10	Unknown		SYBR		1	28.58	+	250.0	3	15		0.956			81.7
+D11	Unknown		SYBR		2	28.48	+	250.0	3	15		0.956			81.6
+D12	Unknown		SYBR		3	28.51	+	250.0	3	15		0.956			81.8
+E1	Unknown		SYBR		1	28.75	+	250.0	3	15		0.956			81.3
+E2	Unknown		SYBR		2	28.77	+	250.0	3	15		0.956			81.6
+E3	Unknown		SYBR		3	30.28	+	250.0	3	15		0.956			81.9
+E4	Unknown		SYBR		1	28.53	+	250.0	3	15		0.956			81.5
+E5	Unknown		SYBR		2	28.66	+	250.0	3	15		0.956			81.6
+E6	Unknown		SYBR		3	28.62	+	250.0	3	15		0.956			81.8
+E7	Unknown		SYBR		1	29.12	+	250.0	3	15		1.013			85.2
+E8	Unknown		SYBR		2	29.06	+	250.0	3	15		1.013			85.4
+E9	Unknown		SYBR		3	29.06	+	250.0	3	15		1.013			85.0
+E10	Unknown		SYBR		1	29.01	+	250.0	3	15		1.013			85.2
+E11	Unknown		SYBR		2	29.03	+	250.0	3	15		1.013			85.4
+E12	Unknown		SYBR		3	29.00	+	250.0	3	15		1.013			85.2
+F1	Unknown		SYBR		1	29.63	+	250.0	3	15		1.013			85.3
+F2	Unknown		SYBR		2	29.59	+	250.0	3	15		1.013			85.4
+F3	Unknown		SYBR		3	38.60	+	250.0	3	15		1.013			85.1
+F4	Unknown		SYBR		1	28.49	+	250.0	3	15		1.013			85.2
+F5	Unknown		SYBR		2	Undetermined	-	250.0	3	15		1.013			
+F6	Unknown		SYBR		3	28.50	+	250.0	3	15		1.013			85.1
+F7	Unknown		SYBR		1	28.94	+	250.0	3	15		1.013			85.2
+F8	Unknown		SYBR		2	28.98	+	250.0	3	15		1.013			85.4
+F9	Unknown		SYBR		3	28.85	+	250.0	3	15		1.013			85.3
+F10	Unknown		SYBR		1	28.80	+	250.0	3	15		1.013			85.4
+F11	Unknown		SYBR		2	28.78	+	250.0	3	15		1.013			85.0
+F12	Unknown		SYBR		3	28.75	+	250.0	3	15		1.013			85.2
+G1	Unknown		SYBR		1	27.20	+	250.0	3	15		1.013			85.5
+G2	Unknown		SYBR		2	27.07	+	250.0	3	15		1.013			85.0
+G3	Unknown		SYBR		3	27.03	+	250.0	3	15		1.013			85.1
+G4	Unknown		SYBR		1	26.90	+	250.0	3	15		1.013			85.2
+G5	Unknown		SYBR		2	26.90	+	250.0	3	15		1.013			85.0
+G6	Unknown		SYBR		3	27.03	+	250.0	3	15		1.013			85.2
+G7	Unknown		SYBR		1	26.55	+	250.0	3	15		1.013			85.1
+G8	Unknown		SYBR		2	26.57	+	250.0	3	15		1.013			85.5
+G9	Unknown		SYBR		3	26.42	+	250.0	3	15		1.013			85.0
+G10	Standard		SYBR		1	22.03	+	250.0	3	15	100000	0.956			81.7
+G11	Standard		SYBR		2	22.06	+	250.0	3	15	100000	0.956			81.4
+G12	Standard		SYBR		1	25.36	+	250.0	3	15	10000	0.956			81.7
+H1	Standard		SYBR		2	25.33	+	250.0	3	15	10000	0.956			81.8
+H2	Standard		SYBR		1	28.73	+	250.0	3	15	1000	0.956			81.3
+H3	Standard		SYBR		2	28.76	+	250.0	3	15	1000	0.956			81.6
+H4	Standard		SYBR		1	32.20	+	250.0	3	15	100	0.956			81.9
+H5	Standard		SYBR		2	32.13	+	250.0	3	15	100	0.956			81.7
+H6	Standard		SYBR		1	35.55	+	250.0	3	15	10	0.956			81.9
+H7	Standard		SYBR		2	35.50	+	250.0	3	15	10	0.956			81.4
+H8	NTC		SYBR		1	Undetermined	-	250.0	3	15		0.982			
+H9	NTC		SYBR		1	Undetermined	-	250.0	3	15		0.956			
+H10	NTC		SYBR		1	Undetermined	-	250.0	3	15		1.013			
+H11	NRT		SYBR		1	Undetermined	-	250.0	3	15		0.982			
+H12	NRT		SYBR		1	36.80	+	250.0	3	15		0.956			81.5

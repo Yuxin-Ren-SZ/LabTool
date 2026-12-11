@@ -999,6 +999,25 @@ the final test status.
   - Added vertical spacing between stacked card elements and polish for outlier badges, toolbar eyebrows, and unique row `aria-label`s. All fixed.
 - **Final.** 24 unit tests (`bca-core`) and 9 e2e tests (`bca-assay` 6 + contract/snapshots 3) pass; `bca-raw.json` and `bca-manual.json` snapshots unchanged; zero 390 px overflow or console errors.
 
+### T6 — qPCR Analysis
+- **Implementer.**
+  - Extracted pure parsers, frozen **D-16** statistical calculations, opt-in well exclusion (`run.excluded`), fractional-efficiency guard (`E <= 2`), content-keyed standard-curve cache, MIQE checks, and CSV/TSV builders into `tools/qpcr-analysis/qpcr-core.js` (`window.QpcrCore`), locked by 25 golden unit tests (`tests/unit/qpcr-core.test.mjs` + `tests/unit/fixtures-qpcr/`).
+  - Rebuilt `tools/qpcr-analysis/{index.html,tool.css,tool.js}` onto the v2 wide 5-step workflow with a sticky run summary bar: 1 Import (`lt-dropzone` `#fileInput`, companion-file merge), 2 Annotate (multi-plate SVG maps via `labtools-plate.js`, bulk-assign bar, inline wells table with `parseSampleAnnotation` chip), 3 QC ("Run OK?" verdict card, replicate summary with one-click Exclude/Include, SVG amplification curves with draggable threshold, SVG standard curve), 4 Results (reference genes with geNorm `M`, control/calibrator pickers, accurately labelled "Pin control group at fold 1 (unpaired ΔCq t-test)" toggle, SVG/PNG fold-change figure, ΔΔCq + per-replicate tables, Prism TSV + CSV exports), 5 Report (editable MIQE 2.0 methods draft + 12-item checklist). Fixed `serialize` gene key mismatch, `plate-layout` `categoriesByField` ID resolution, and `userNamed` over-marking; preserved `beforeunload` dirty-labels guard and `qpcr-ariamx-lf.json` / `qpcr-ariamx-crlf.json` snapshots.
+- **Code review.** 1 blocker, 3 should-fix, 2 nits:
+  - **Blocker:** `labtoolsWellSelection` invokes `onChange(values, evt)` (`values` first, `evt` second), whereas `tool.js` read `(evt)`, causing multi-plate `Select all` and additive selection to clear earlier plates. **Resolution:** fixed signature to `onChange: (_values, evt) =>` and added multi-plate `#btnSelAll` e2e test.
+  - Passed element reference `$('assignStatus')` to `labtoolsSetStatus` instead of bare ID string.
+  - Unified QC checks + efficiency warnings via `getQcItems()` across sticky run header, step `.is-done` state, and Verdict Hero, and refreshed header on `#ddCal`/`#ddControl` changes.
+  - Reset all table/summary filter inputs (`resetFilterControls()`) on new run import and Clear run.
+  - Nits: marked `labelsDirty = true` on `#btnRestoreExcluded` and added `touch-action: none` on `.qp-chart-thr-hit`. All fixed.
+- **UI review.** 1 blocker, 4 should-fix, 4 nits:
+  - **Blocker:** `SVGElement` lacks `.hidden`, so `svg.hidden = false` never removed `hidden` from `<svg id="ampSvg" hidden>`, keeping amplification curves invisible. **Resolution:** switched all SVG visibility toggles to `svg.toggleAttribute('hidden', bool)` and added bounding-box height assertions in e2e.
+  - Mapped internal `'v2'` tag to `'manual'` in QC checklist badges without touching frozen `qpcr-core.js`.
+  - Set `min-width: 110px` on `.qp-sample-input` and `min-width: 280px` on `.qp-rep-wells` for compact horizontal scrolling at 390 px.
+  - Placed `"fold = 1"` cleanly in the right margin (`MR = 52`) so it never collides with bars, and set `.qp-chart-svg { min-width: 560px }` for readable mobile figures.
+  - Added high-contrast double-ring selection halo (`.qp-well-halo` + `.qp-well-ring`) on dark palette fills and raised `.qp-btn-mini` coarse-pointer touch targets to 40 px.
+  - Nits: stacked Replicate summary card description, single `.lt-btn-primary` per view, constrained `#ddControl` max-width, shortened `"Flagged"` filter label, and added `<button>` + `aria-sort` on sortable table headers. All fixed.
+- **Final.** 25 golden unit tests (`qpcr-core`) and 9 e2e tests (`qpcr-analysis` 4 + contract/snapshots 5) pass; `qpcr-ariamx-lf.json` and `qpcr-ariamx-crlf.json` snapshots unchanged; zero 390/1280 px overflow or console errors.
+
 ### T7 — Microplate Layout Planner
 - **Implementer.**
   - Extracted pure planner model into `tools/microplate-layout-planner/planner-core.js` (`window.mpCore`, 22 unit tests in `tests/unit/planner-core.test.mjs`): multi-plate state, 6–1536 formats, cut corners, fields/categories, replicate & numbered/dilution series fill, copy/paste, multi-line CSV import preserving cut corners (`labtoolsParseCsv`), and strict `plate-layout` `fromPayload → serialize` identity.
