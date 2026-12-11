@@ -20,7 +20,7 @@ Use lowercase type, colon, space, and a brief phrase. Do not add a scope suffix.
 | `docs` | Wrong, missing, or unclear documentation | `docs: counting-modes diagram missing 5-square description` |
 | `question` | Science, formula, or expected behavior question | `question: why does 4-corner mode divide rather than multiply` |
 
-When opening an issue on GitHub, select the matching template. The templates include the current shipped tools: `cell-count`, `seeding-calc`, `microplate-layout-planner`, `stain-timer`, `thermal-to-laser`, and `drug-dosage`.
+When opening an issue on GitHub, select the matching template. The templates include the current shipped tools: `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, and `drug-dosage`.
 
 ## Pull Requests
 
@@ -36,7 +36,7 @@ docs(thermal-to-laser): document preset export behavior
 style(css): align card padding tokens
 ```
 
-Keep one concern per PR. If you add a new tool, update the root `index.html`, add `tools/<tool-name>/README.md`, and add the tool to relevant docs/templates.
+Keep one concern per PR. If you add a new tool, update `assets/js/labtools-registry.js` (which renders root `index.html` and the app-bar menu), add `tools/<tool-name>/README.md`, and add the tool to relevant docs/templates.
 
 ## Development Workflow
 

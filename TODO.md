@@ -1,70 +1,27 @@
 # LabTools Improvement Roadmap
 
-Generated from comprehensive audit of all 10 tools (2026-06-27).
+Updated after completion of the LabTools v2 refactor & redesign (`refactor/ui-redesign`; see [docs/design/DESIGN-DELIVERY.md](docs/design/DESIGN-DELIVERY.md)).
 
-## ✅ DONE — Critical Bug Fixes
+## ✅ DONE — v2 Refactor & Redesign
 
-- [x] **seeding-calc** — bypass export writes `res-density` (true cells/mL), not raw K/M/B input (off by 10⁹)
-- [x] **bca-assay** — `interpolate()` guards `slope===0`/non-finite → returns NaN on flat standards
-- [x] **bca-assay** — conc-unit toggle uses shared `.lt-segmented` classes (was undefined `seg-btn`)
-- [x] **rt-calc** — auto-scale verifies target fits rxnAvail before committing 2×/1.5×
-- [x] **stain-timer** — dropped dead `step_complete` branch in `toggleStartPause`
+- [x] **Shared v2 design system & shell** — unified `.lt-appbar`, `.lt-page-header`, layout variants (`narrow`/`split`/`wide`/`workspace`), tokens, print rules, `labtools-common.js`, `labtools-ui.js`, `labtools-registry.js`, right-side Workbench drawer with undo & focus management, legacy v1 CSS removed (D-20)
+- [x] **Shared domain modules & vendor consolidation** — `labtools-plate.js`, `labtools-chart.js`, `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js`, single vendor copies in `assets/vendor/`
+- [x] **cell-count & seeding-calc** — shared hemocytometer component, scientific + compact hero, session log, vessel-preset seeding planner, live `C₁V₁ = C₂V₂`, fixed ×10⁶ Workbench unit bug and comma parsing, URL hand-off, autosave
+- [x] **stain-timer** — `labtools-rows.js` touch/keyboard reorder, wall-clock catch-up on `visibilitychange`, Notification API + Wake Lock + Focus mode, pause-excluded actual duration, `Paused (min)` CSV column, BOM-tolerant header-based CSV import, reload resume
+- [x] **rt-calc** — master-mix + overage (% or +N reactions), printable bench sheet, inline editable table without focus loss, `labtoolsDownloadText` + `labtoolsCopyButton`, null-conc & `|| 4` fixes, autosave
+- [x] **bca-assay** — 3-step Data → Layout → Results workflow, `labtools-plate.js` 96-well selection, arbitrary `n` replicates kept individually, `above-curve` quadratic flag, unit-aware loading calculator + print sheet, SVG/PNG curve export, fixed `applyFromWorkbench('plate-layout')`
+- [x] **qpcr-analysis** — 5-step Import → Annotate → QC → Results → Report workflow, opt-in outlier well exclusion updating ΔΔCq, fractional-efficiency guard, threshold-aware standard-curve cache, `plate-layout` category-name resolution, Prism TSV & SVG/PNG exports, golden-locked `qpcr-core.js` (D-16)
+- [x] **microplate-layout-planner** — workspace layout, `labtools-plate.js` single-tab-stop keyboard/touch grid, `ResizeObserver` drawer-safe fit, replicate & series fill, ~50-step undo/redo, live inline rename without focus loss, multi-line CSV import preserving cut corners, per-plate print bench sheet
+- [x] **label-generator & thermal-to-laser** — shared preset catalog/geometry/placement/used-cell memory/alignment test PDF, eliminated cross-tool imports, optional DataMatrix/QR/Code 128 barcodes, memoized previews, Label Generator Workbench load (`sample-list`/`plate-layout`, D-12), `PDFLib`/`bwipjs` load guards
+- [x] **drug-dosage** — refactored onto v2 shell + `labtools-rows.js`, hard D-15 paused gate with localhost/`file://` `?review=1` preview, `min <= exact <= max` validation, max-dose blocking guardrail, >10% deviation warning, dirty-draft audit-integrity block, D-18 CSV injection guard
+- [x] **Docs, CI & tests** — updated `README.md`, `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, issue templates, `tests/review.html`, and CI `node --check` coverage; expanded unit & headless e2e test suites
 
-## ✅ DONE — Design-System Migration
+## DEFERRED / FOLLOW-UPS (see `docs/design/DESIGN-DELIVERY.md` §10)
 
-- [x] **label-generator** — migrated from custom `lg-` system to shared `lt-` shell
-- [x] **bca-assay** — `.page-title/.page-sub` → `lt-tool-title/lt-tool-subtitle`
-- [x] **rt-calc** — title, buttons, mode tabs → shared `lt-` classes
-- [x] **qpcr-analysis** — title, buttons, segmented controls → shared `lt-` classes
-- [x] **cell-count** — `btn-reset` → `lt-btn lt-btn-ghost`
-- [x] **seeding-calc** — `btn-reset/btn-next/btn-back` → shared `lt-btn` variants
-- [x] **stain-timer** — `btn-run/btn-start/btn-skip` → shared `lt-btn` variants
-
-## ✅ DONE — Workbench (cross-tool data clipboard)
-
-- [x] **labtools-workbench.js** — IndexedDB store + BroadcastChannel cross-tab sync + drawer UI
-- [x] **Root page + all tools** — left drawer (toggle tab, grouped by type, rename/delete/export/import)
-- [x] **microplate-layout-planner** — save/load `plate-layout`
-- [x] **qpcr-analysis** — save `qpcr-results`, load `plate-layout` / `sample-list` as labels
-- [x] **bca-assay** — save `conc-data`, load `plate-layout`
-- [x] **rt-calc** — save `sample-list`, load `conc-data` / `sample-list`
-- [x] **seeding-calc** — save `seeding-plan`, load `conc-data` / `sample-list`
-- [x] **cell-count** — save `sample-list`
-- [x] **stain-timer** — save/load `protocol`
-- [x] **thermal-to-laser** — load `plate-layout` into preset notes
-- [ ] **drag-drop from drawer** — planned, not yet implemented
-
-## HIGH PRIORITY
-
-- [ ] **stain-timer** — add Notification API + `visibilitychange` catch-up for background tabs
-- [ ] **seeding-calc** — `restrictToNumeric` on text inputs (C₂/V₁/V₂/bypass currently type=text)
-- [ ] **thermal-to-laser** — `pdf-lib.min.js` onerror fallback (currently silent `ReferenceError`)
-- [ ] **qpcr-analysis** — outlier well exclusion (currently flagged but not excludable from ΔΔCq)
-
-## MEDIUM PRIORITY
-
-- [ ] **Shared-lib consolidation** — cell-count/seeding/stain/experiment don't load `labtools-common.js`; each reimplements download/copyText/escHtml/csvCell
-- [ ] **seeding-calc** — extract shared Step-1 calc from hand-synced copy into `labtools-calc.js`
-- [ ] **thermal-to-laser + drug-dosage** — move `setStatus`/`toNumber`/`slugify`/`escapeHtml` to shared
-- [ ] **rt-calc** — use `labtoolsDownloadText` instead of hand-rolled `data:` URI download
-- [ ] **bca-assay** — loading calculator uses raw conc ignoring display-unit toggle
-- [ ] **bca-assay** — quadratic samples above curve apex mislabeled "Low" instead of "Extrap"
-- [ ] **qpcr-analysis** — guard `effForGenes` against fractional efficiency (some AriaMx exports fractions)
-- [ ] **drug-dosage** — CSV injection escape (leading `= + - @` in drug names)
-- [ ] **stain-timer** — `parseProtocolCsv` ignores Step column, assumes fixed column order
-- [ ] **label-generator** — dead code removal (`csv-upload-btn`, `setStatus`)
-
-## NICE TO HAVE
-
-- [ ] **Keyboard accessibility** — mode selectors, SVG plate selection, collapsible headers across all tools
-- [ ] **Print CSS** — `@media print` for bca-assay and label-generator
-- [ ] **qpcr-analysis** — inter-run calibration, group-mean calibrator, melt-curve support
-- [ ] **rt-calc** — master-mix overage/n+1 dead-volume factor; batch totals in export
-- [ ] **experiment-layout** — PNG legend column overflow, dynamic geometry from config
-- [ ] **label-generator** — memoize bwip-js DataMatrix rendering for large CSVs
-- [ ] **AGENTS.md** — update to list all 10 tools and document actual `lt-` shell standards
-
-## DEFERRED
-
-- **drug-dosage** — intentionally disabled; re-enable requires max-dose safety cap first
-- **localStorage persistence** — planned as separate feature across all tools
+- [ ] **drug-dosage re-enablement (owner safety decision)** — review `?review=1` guardrails and decide when to lift the D-15 paused gate for end users
+- [ ] **drug-dosage volume-from-stock** — compute injection volume (µL/mL) from stock concentration (mg/mL)
+- [ ] **qpcr-analysis statistical method updates (D-16)** — owner scientific sign-off + golden-test rebaseline for true paired t-test, cross-plate split-sample ΔCq pairing, and Pfaffl group-mean vs per-replicate harmonization
+- [ ] **Dark mode** — add a dark theme token override layer on top of `assets/css/labtools.css`
+- [ ] **Shared plate renderer** — optional unified `LabPlate` renderer building on `labtools-plate.js`
+- [ ] **Workbench drag-drop from drawer** — optional enhancement beyond click/keyboard Load
+- [ ] **Component promotions** — `.lt-menu` dropdown menu, `.lt-checklist` status cards, Excel multi-cell TSV paste handler

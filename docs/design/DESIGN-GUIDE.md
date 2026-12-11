@@ -34,6 +34,9 @@ component.
 | File | Kind | Owns |
 |---|---|---|
 | `assets/css/labtools.css` | CSS | Tokens, base, all `lt-` components, print + reduced-motion rules |
+| `assets/css/labtools-hemocytometer.css` | CSS | Styles for the shared hemocytometer counting component |
+| `assets/css/labtools-rows.css` | CSS | Styles for the shared editable ordered-rows table (stacked cards < 600 px) |
+| `assets/css/labtools-labelsheet.css` | CSS | Styles for the shared label-sheet preset picker and sheet preview |
 | `assets/js/labtools-calc.js` | pure | Bench math + formatting (`fmt`, `fmtSig`, stats). No DOM. |
 | `assets/js/labtools-common.js` | pure-ish | Escaping, CSV build/parse, text decode, storage, autosave, download/save, number parsing, misc utils. Must load in a Node `vm` without a DOM (no DOM access at load time). |
 | `assets/js/labtools-registry.js` | data | Tool registry, categories, workflows, roadmap |
@@ -327,11 +330,12 @@ break. Tools with a bench sheet render it into a `.lt-print-only` container
 and call `window.print()`.
 
 ### 5.11 Legacy classes
-`.lt-nav`, `.card`, `.btn-reset`, `.lt-page-body`, `.lt-tool-title`,
-`.lt-tool-subtitle`, `.step-bar`/`.step-pip`/`.step-panel`, `.mode-*`,
-`.group-block`, `.count-*`, `.params-row`, `.result-box`/`.r-*`,
-`.action-row` remain only until every tool is migrated; the lead removes
-unreferenced ones at the end. **New code must not use them.**
+All v1 legacy classes (`.lt-nav`, `.card`, `.btn-reset`, `.lt-page-body`,
+`.lt-tool-title`, `.lt-tool-subtitle`, `.step-bar`/`.step-pip`/`.step-panel`,
+`.mode-*`, `.group-block`, `.count-*`, `.params-row`, `.result-box`/`.r-*`,
+`.action-row`, and the section 21a compat rules) have been removed from
+`assets/css/labtools.css` following completion of the v2 migration (D-20).
+**New code must not reintroduce them.**
 
 ---
 

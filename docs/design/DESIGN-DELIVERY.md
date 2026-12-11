@@ -809,31 +809,31 @@ Help prose moves into `lt-details`.
 **Note:** qPCR resolves group category ids to names through `categoriesByField` on its side. The planner's serialize stays unchanged, so the round-trip identity holds.
 
 ## 7. Bugs found by the audit
-Status is updated at integration; see §9.
+All 21 bugs identified in the v1 audit were resolved during the v2 refactor; see §9 for per-group review verification.
 
-| Tool | Bug | Fix owner |
-|---|---|---|
-| cell-count, seeding-calc, stain-timer | Workbench Save crashes (`const label` reassigned) | D-07 / each tool |
-| cell-count | `serialize` falls back to the raw count labelled cells/mL | 6.1 |
-| seeding-calc | Workbench apply reads cells/mL as M/mL (×10⁶) | 6.2 |
-| seeding-calc | Comma-formatted bypass value parsed as 1 | 6.2 |
-| stain-timer | Paused time counted as step time | 6.3 |
-| drug-dosage | Log entry snapshots draft under saved protocol key | 6.4 |
-| drug-dosage, qpcr, stain-timer | CSV formula injection | D-18 |
-| bca-assay | `applyFromWorkbench(plate-layout)` ReferenceError | 6.7 |
-| bca-assay | Quadratic above-apex labelled "Low" | 6.7 |
-| bca-assay | Loading calculator ignores display unit | 6.7 |
-| bca-assay | More than 3 replicate wells averaged into one OD | 6.7 |
-| rt-calc | Null concentration crashes table; `|| 4` turns 0 into 4; copy fallback broken | 6.6 |
-| qpcr | `serialize` gene always empty (key mismatch) | 6.8 |
-| qpcr | `apply` doesn't re-derive records; marks all wells user-named | 6.8 |
-| qpcr | plate-layout group ids (`c1`) used as group names | 6.8 |
-| qpcr | Std-curve cache misses threshold changes | 6.8 |
-| qpcr | Fractional efficiency read as percent | 6.8 |
-| planner | `apply` leaves plate-type/corner UI stale | 6.9 |
-| planner | Field rename loses focus; 3-digit hex contrast; multi-line CSV import | 6.9 |
-| label-generator | Cross-tool import of thermal-to-laser files/storage | 6.5 |
-| workbench | Picker keydown listener leaks; drawer not keyboard accessible | 6.0 |
+| Tool | Bug | Fix owner | Status |
+|---|---|---|---|
+| cell-count, seeding-calc, stain-timer | Workbench Save crashes (`const label` reassigned) | D-07 / each tool | Fixed (`labtoolsWireWorkbench`, F1 + T1/T2) |
+| cell-count | `serialize` falls back to the raw count labelled cells/mL | 6.1 | Fixed (`tools/cell-count/tool.js`, T1) |
+| seeding-calc | Workbench apply reads cells/mL as M/mL (×10⁶) | 6.2 | Fixed (`tools/seeding-calc/tool.js`, T1) |
+| seeding-calc | Comma-formatted bypass value parsed as 1 | 6.2 | Fixed (`labtoolsParseNumber`, T1) |
+| stain-timer | Paused time counted as step time | 6.3 | Fixed (`tools/stain-timer/stain-core.js`, T2) |
+| drug-dosage | Log entry snapshots draft under saved protocol key | 6.4 | Fixed (`tools/drug-dosage/drug-core.js`, T2) |
+| drug-dosage, qpcr, stain-timer | CSV formula injection | D-18 | Fixed (`labtoolsToCsv` / `labtoolsCsvCell`, F1 + all tools) |
+| bca-assay | `applyFromWorkbench(plate-layout)` ReferenceError | 6.7 | Fixed (`tools/bca-assay/tool.js`, T5) |
+| bca-assay | Quadratic above-apex labelled "Low" | 6.7 | Fixed (`above-curve` in `bca-core.js`, T5) |
+| bca-assay | Loading calculator ignores display unit | 6.7 | Fixed (`bca-core.js` / `tool.js`, T5) |
+| bca-assay | More than 3 replicate wells averaged into one OD | 6.7 | Fixed (arbitrary `n` replicates in `bca-core.js`, T5) |
+| rt-calc | Null concentration crashes table; `|| 4` turns 0 into 4; copy fallback broken | 6.6 | Fixed (`rt-core.js` + `labtoolsCopyButton`, T4) |
+| qpcr | `serialize` gene always empty (key mismatch) | 6.8 | Fixed (`qpcr-core.js`, T6) |
+| qpcr | `apply` doesn't re-derive records; marks all wells user-named | 6.8 | Fixed (`qpcr-core.js` / `tool.js`, T6) |
+| qpcr | plate-layout group ids (`c1`) used as group names | 6.8 | Fixed (`categoriesByField` resolution in `qpcr-core.js`, T6) |
+| qpcr | Std-curve cache misses threshold changes | 6.8 | Fixed (content-keyed cache in `qpcr-core.js`, T6) |
+| qpcr | Fractional efficiency read as percent | 6.8 | Fixed (`effValueToE` / `effInfo` in `qpcr-core.js`, T6) |
+| planner | `apply` leaves plate-type/corner UI stale | 6.9 | Fixed (`replaceState` → `renderAll` in `tool.js`, T7) |
+| planner | Field rename loses focus; 3-digit hex contrast; multi-line CSV import | 6.9 | Fixed (`reconcile`, `labtoolsContrastText`, `labtoolsParseCsv`, T7) |
+| label-generator | Cross-tool import of thermal-to-laser files/storage | 6.5 | Fixed (`labtools-labelsheet.js` + `labtools-label-presets.js`, T3) |
+| workbench | Picker keydown listener leaks; drawer not keyboard accessible | 6.0 | Fixed (native `<dialog>` picker + `inert` right drawer, F1) |
 
 ## 8. Contract inventory
 The per-tool briefs above list each tool's contract. Across all tools:
@@ -1038,4 +1038,20 @@ the final test status.
 - **Final.** 22 unit tests (`planner-core`) and 16 e2e tests (`planner` 10 + `transforms` 2 + `live-validation` 1 + `workbench` 3) pass; zero 390/1280 px overflow or console errors.
 
 ## 10. Deferred and follow-ups
-*(filled in at integration)*
+
+### Product & scientific follow-ups
+1. **Re-enabling Drug Dosage (D-15).** The refactored tool ships with `min <= exact <= max` ordering, max-dose blocking, >10% deviation warnings, and draft-vs-saved audit integrity, and can be audited locally via `?review=1`. Removing the paused gate for end users remains an explicit owner safety decision.
+2. **Drug Dosage volume-from-stock.** Computing injection volume (µL/mL) from a stock concentration (mg/mL) was deferred so the safety-review diff stays focused.
+3. **qPCR statistical method revisions (D-16).** Three pre-existing method behaviors were intentionally kept frozen so existing analyses and Prism templates stay reproducible, and require owner scientific sign-off + updated golden tests to change:
+   - True paired t-test option (the current toggle pins the control group at fold 1 while running the same unpaired ΔCq t-test, now accurately labelled).
+   - Multi-plate ΔCq pairing when a single biological sample's reference and target wells are split across plates.
+   - Harmonizing efficiency-corrected group-mean fold (`base^-ΔΔCq`) with per-replicate Pfaffl ratios.
+4. **Dark mode.** All shipped CSS now routes colors exclusively through `var(--token)` variables (D-01), making a dark theme straightforward to add as a token override layer.
+5. **Shared plate renderer.** With Microplate Layout Planner, BCA Assay, and qPCR Analysis all using `labtools-plate.js` for formats and selection (D-10), a unified `LabPlate` renderer is now feasible as a future refactor if desired.
+6. **Workbench drag-and-drop from drawer.** Still optional/deferred; click/keyboard Load via `labtoolsWireWorkbench` covers all cross-tool flows.
+
+### Promotion candidates (collected from T1–T7 reports)
+- **Accessible dropdown action menu (`.lt-menu` / `labtoolsMenu`)** — built locally as `.mp-menu` in Microplate Layout Planner (Export ▾ with roving arrow/Escape navigation and viewport clamping).
+- **Status-coded checklist cards (`.lt-checklist`)** — built locally as `.qp-qc-list` / `.qp-qc-item` in qPCR Analysis (reused across Step 3 QC and Step 5 MIQE).
+- **Excel multi-cell TSV paste handler** — built locally in BCA Assay manual tables; could promote into `labtools-rows.js` or `labtools-ui.js`.
+- **Optional CSS consolidation** — `labtools-hemocytometer.css`, `labtools-rows.css`, and `labtools-labelsheet.css` are currently modular and documented in `DESIGN-GUIDE.md` §2.1; they can be merged into `assets/css/labtools.css` later if fewer HTTP requests are preferred.

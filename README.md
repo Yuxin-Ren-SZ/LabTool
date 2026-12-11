@@ -7,47 +7,66 @@ Open any tool directly in a browser or use the GitHub Pages site; there is no in
 
 | Tool | Description |
 |---|---|
-| [Cell Count Calculator](tools/cell-count/) | Hemocytometer counting with Trypan Blue viability, four counting modes, optional dual-chamber averaging, copy, and CSV export. |
-| [Cell Seeding Calculator](tools/seeding-calc/) | Two-step cell count and C1V1 = C2V2 dilution workflow, with optional direct stock concentration entry and unit scaling. |
-| [Microplate Layout Planner](tools/microplate-layout-planner/) | Lay out one or more 6-, 12-, 24-, 48-, 96-, 384-, or 1536-well plates, tagging wells with a colored group plus custom fields (Sample ID, Gene, …). Exports a CSV that round-trips and feeds the qPCR tool. |
-| [Stain Timer](tools/stain-timer/) | Configurable multi-step staining protocol timer with countdown, slot tracking, CSV import/export, result logging, and audio alarms. |
-| [Thermal To Laser Label Converter](tools/thermal-to-laser/) | Convert one-label-per-page thermal-printer PDFs into laser-printer mailing-label sheet PDFs with preset management and sheet preview. |
-| [Drug Dosage Calculator](tools/drug-dosage/) | Save named multi-drug dosing protocols and calculate min, exact, and max per-animal dose amounts from body weight. |
+| [Cell Count](tools/cell-count/) | Hemocytometer counts with Trypan Blue viability, four counting modes, dual-chamber averaging, session log, copy, and CSV export. |
+| [Cell Seeding](tools/seeding-calc/) | Two-step count-to-seeding planner: vessel presets (cells/well, cells/mL, cells/cm²) with overage plus a live `C₁V₁ = C₂V₂` custom dilution tab. |
+| [Stain Timer](tools/stain-timer/) | Step-by-step staining protocol timer with wall-clock catch-up, slide slots, pause-excluding timing, alarms, Wake Lock, and CSV import/export. |
+| [RT Calculator](tools/rt-calc/) | Reverse-transcription setup from NanoDrop exports: per-sample RNA/water volumes, purity flags, master mix with overage, and printable bench sheet. |
+| [qPCR Analysis](tools/qpcr-analysis/) | Five-step Agilent AriaMx/Mx analyzer: multi-plate annotation, MIQE QC with well exclusion, amplification & standard curves, ΔΔCq statistics, and reports. |
+| [BCA Assay](tools/bca-assay/) | Three-step protein quantification: SoftMax/grid/manual input, interactive 96-well plate layout, linear/quadratic curve fitting, SVG/PNG export, and gel loading sheet. |
+| [Microplate Layout Planner](tools/microplate-layout-planner/) | Design 6- to 1536-well plate maps with colored groups, custom fields, replicate/series fill, undo/redo, CSV round-trip, PNG export, and printable bench sheets. |
+| [Label Generator](tools/label-generator/) | Design printable cryo/tube labels from CSV or Workbench items with optional DataMatrix, QR, or Code 128 barcodes for laser sheets or thermal rolls. |
+| [Thermal → Laser Labels](tools/thermal-to-laser/) | Re-flow one-label-per-page thermal-printer PDFs onto laser label sheets with shared presets, remembered used cells, and alignment test pages. |
+| [Drug Dosage](tools/drug-dosage/) | *(Paused for safety review)* Per-animal dose amounts from body weight with saved multi-drug protocols, safety guardrails, and a dosing log. |
 
 ## Structure
 
 ```text
 LabTools/
-├── index.html                         # Tool hub
-├── README.md                          # Repo overview
-├── CONTRIBUTING.md                    # Issue and PR workflow
-├── AGENTS.md                          # Coding-agent repository guidance
-├── CLAUDE.md                          # Claude Code repository guidance
+├── index.html                           # Registry-driven tool hub
+├── README.md                            # Repo overview
+├── CONTRIBUTING.md                      # Issue, PR, and test workflow
+├── AGENTS.md                            # Coding-agent repository guidance
+├── CLAUDE.md                            # Claude Code repository guidance
 ├── assets/
-│   ├── css/labtools.css               # Shared design system
-│   └── js/
-│       ├── labtools-calc.js           # Shared pure calculation helpers
-│       ├── labtools-common.js         # Shared browser utilities
-│       ├── labtools-types.js          # Data-contract registry (workbench payload schemas)
-│       └── labtools-workbench.js      # Workbench: IndexedDB store + drawer UI
+│   ├── css/
+│   │   ├── labtools.css                 # Shared v2 design tokens & lt- components
+│   │   ├── labtools-hemocytometer.css   # Shared hemocytometer UI styles
+│   │   ├── labtools-rows.css            # Shared editable ordered-rows table styles
+│   │   └── labtools-labelsheet.css      # Shared label-sheet picker & preview styles
+│   ├── js/
+│   │   ├── labtools-calc.js             # Shared pure bench math & qPCR statistics
+│   │   ├── labtools-common.js           # Escaping, CSV, decode, storage, autosave, save
+│   │   ├── labtools-registry.js         # Tool catalog, categories, workflows, roadmap
+│   │   ├── labtools-ui.js               # App bar, tabs/steps, dialogs, toast, dropzone
+│   │   ├── labtools-types.js            # Workbench data-contract registry & validation
+│   │   ├── labtools-workbench.js        # IndexedDB store, right drawer, picker, wiring
+│   │   ├── labtools-plate.js            # Plate formats (6–1536) & pointer/keyboard binder
+│   │   ├── labtools-chart.js            # Nice ticks, scales, palette, SVG/PNG export
+│   │   ├── labtools-hemocytometer.js    # Shared hemocytometer component
+│   │   ├── labtools-rows.js             # Shared editable ordered-rows component
+│   │   ├── labtools-label-presets.js    # Shipped laser-sheet & thermal label catalog
+│   │   └── labtools-labelsheet.js       # Label geometry, placement, memory, test page
+│   └── vendor/
+│       ├── pdf-lib.min.js               # Single shared copy for label PDF tools
+│       └── bwip-js.min.js               # Barcode generator for Label Generator
 ├── tools/
-│   ├── cell-count/
-│   ├── seeding-calc/
-│   ├── microplate-layout-planner/
-│   ├── stain-timer/
-│   ├── drug-dosage/
-│   │   ├── protocol-config.js         # Built-in dosing protocols
-│   │   └── tool.js
-│   └── thermal-to-laser/
-│       ├── preset-config.js           # Built-in label-sheet presets
-│       ├── pdf-lib.min.js             # Bundled PDF library
-│       └── tool.js
+│   ├── cell-count/                      # index.html, tool.js, README.md
+│   ├── seeding-calc/                    # index.html, seeding-core.js, tool.js, README.md
+│   ├── stain-timer/                     # index.html, stain-core.js, tool.js, README.md
+│   ├── rt-calc/                         # index.html, rt-core.js, tool.js, README.md
+│   ├── qpcr-analysis/                   # index.html, tool.css, qpcr-core.js, tool.js, README.md
+│   ├── bca-assay/                       # index.html, bca-core.js, tool.js, README.md
+│   ├── microplate-layout-planner/       # index.html, tool.css, planner-core.js, tool.js, README.md
+│   ├── label-generator/                 # index.html, tool.css, label-generator-core.js, tool.js, README.md
+│   ├── thermal-to-laser/                # index.html, tool.js, README.md
+│   └── drug-dosage/                     # index.html, protocol-config.js, drug-core.js, tool.js, README.md
 └── docs/
-    ├── counting-modes.html            # Hemocytometer mode reference diagrams
-    └── plate-dimensions.template.json # Plate geometry reference template
+    ├── counting-modes.html              # Hemocytometer mode reference diagrams
+    ├── plate-dimensions.template.json   # Plate geometry reference template
+    └── design/                          # v2 Design Guide & Design Delivery record
 ```
 
-Each tool folder contains an `index.html` and `README.md`. Tools are intentionally self-contained, with shared styling and pure helper functions imported only when useful.
+Each tool folder is self-contained with its own `index.html`, `tool.js` (plus optional `*-core.js` pure logic and `tool.css`), and `README.md`. Tools never import from one another; genuinely shared code lives in `assets/`.
 
 ## Development
 
@@ -64,11 +83,11 @@ An optional static server can be used when you want browser navigation to behave
 python3 -m http.server
 ```
 
-Before sending a change, review only the intended files:
+Run the automated checks before opening a PR (Node ≥ 18):
 
 ```sh
-git status
-git diff
+node scripts/gen-fixtures.mjs --check
+npm test
 ```
 
 ## Deployment
@@ -77,6 +96,6 @@ The site is hosted on GitHub Pages from the `dev` branch. PRs should target `dev
 
 ## Design And Data
 
-Shared UI tokens and `lt-` component classes live in `assets/css/labtools.css`. Shared bench-math helpers live in `assets/js/labtools-calc.js` as plain global functions with no DOM dependencies. Shared browser utilities for download, clipboard, file reading, and safe JSON parsing live in `assets/js/labtools-common.js`. The workbench data-contract registry (payload schemas for cross-tool data exchange, strict-validated on save) lives in `assets/js/labtools-types.js`; the workbench store and drawer UI live in `assets/js/labtools-workbench.js`.
+The v2 build contract and architectural decisions are documented in [docs/design/DESIGN-GUIDE.md](docs/design/DESIGN-GUIDE.md) and [docs/design/DESIGN-DELIVERY.md](docs/design/DESIGN-DELIVERY.md).
 
-Browser-saved presets, protocols, and logs use `localStorage`; they stay in the current browser and do not rewrite checked-in config files. Tools that expose config export or copy actions generate snippets/files for manual review before committing.
+All user sessions, presets, protocols, and logs stay strictly in the current browser (`localStorage` and the `labtools-workbench` IndexedDB store); nothing is uploaded to a server and browser save actions never rewrite checked-in files.

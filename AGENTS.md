@@ -2,49 +2,48 @@
 
 ## Project Structure & Module Organization
 
-LabTools is a zero-dependency static site. The root `index.html` is the tool hub. Shared styling lives in `assets/css/labtools.css`, shared calculation helpers live in `assets/js/labtools-calc.js`, shared browser utilities live in `assets/js/labtools-common.js`, the workbench data-contract registry lives in `assets/js/labtools-types.js`, and the workbench store/drawer lives in `assets/js/labtools-workbench.js`. Each shipped tool is self-contained under `tools/<tool-name>/` with its own `index.html` and `README.md`.
+LabTools is a zero-dependency static site. The root `index.html` is a registry-driven tool hub. Shared styling lives in `assets/css/labtools.css` plus modular component sheets (`labtools-hemocytometer.css`, `labtools-rows.css`, `labtools-labelsheet.css`). Shared JS modules live in `assets/js/`:
 
-Current tools are `cell-count`, `seeding-calc`, `microplate-layout-planner`, `stain-timer`, `thermal-to-laser`, and `drug-dosage`. Reference content belongs in `docs/`. Built-in browser-editable data lives in tool config files such as `tools/thermal-to-laser/preset-config.js` and `tools/drug-dosage/protocol-config.js`.
+- `labtools-calc.js` — pure bench math & qPCR statistics (no DOM)
+- `labtools-common.js` — HTML escaping, CSV build/parse (D-18 guard), text decode, number parsing, storage/autosave, file save/download
+- `labtools-registry.js` — single registry driving the hub and app-bar tool menu
+- `labtools-ui.js` — app bar enhancement, tabs/steps, segmented/pill/tile radiogroups, dropzone, steppers, Enter-advance, copy button, `<dialog>` prompt/confirm, restore notice, toast
+- `labtools-types.js` — Workbench data-contract registry and strict schema validator
+- `labtools-workbench.js` — IndexedDB store, right-side drawer, picker, `labtoolsWireWorkbench`, `labtoolsRegisterTestHooks`
+- `labtools-plate.js` & `labtools-chart.js` — 6–1536 plate selection model/binder and chart scales/ticks/SVG+PNG export
+- `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js` — shared domain components
+- `assets/vendor/` — single shared copies of `pdf-lib.min.js` and `bwip-js.min.js`
+
+Each shipped tool is self-contained under `tools/<tool-name>/` with `index.html`, `tool.js` (plus optional `*-core.js` pure logic and `tool.css`), and `README.md`.
+
+Current tools are `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, and `drug-dosage` *(paused for safety review; `?review=1` preview on localhost/`file://` only)*. Reference content and design documentation belong in `docs/` (`docs/design/DESIGN-GUIDE.md` is the v2 build contract). Built-in browser-editable data lives in `assets/js/labtools-label-presets.js` and `tools/drug-dosage/protocol-config.js`.
 
 ## Build, Test, And Development Commands
 
 Shipped tools have no build step or runtime dependency. The only carve-out is dev/test tooling: `package.json` declares `puppeteer` (devDependency) for the headless e2e suite. Never import it from `tools/` or `assets/`.
 
-- `open index.html`
-  Opens the hub locally in a browser.
-- `open tools/cell-count/index.html`
-  Opens a specific tool for development and manual verification.
-- `python3 -m http.server`
-  Optional local server if you want navigation to behave more like GitHub Pages.
-- `git status` and `git diff`
-  Review only the files you intended to change before opening a PR.
+- `open index.html` — opens the hub locally in a browser.
+- `open tools/cell-count/index.html` — opens a specific tool for development and manual verification.
+- `python3 -m http.server` — optional local server when testing browser navigation or secure-context features.
+- `git status` and `git diff` — review only the files you intended to change before opening a PR.
 
 ## Coding Style & Naming Conventions
 
-Use 2-space indentation in HTML, CSS, and JavaScript. Keep tools self-contained and framework-free. Put reusable math in `assets/js/labtools-calc.js` as pure global functions with no DOM dependencies. Put reusable browser helpers in `assets/js/labtools-common.js`. Use the shared design tokens in `labtools.css`; prefer `var(--token)` over hardcoded colors or spacing. Shared UI classes use the `lt-` prefix. Tool folders use kebab-case names such as `stain-timer`.
+Use 2-space indentation in HTML, CSS, and JavaScript. Keep tools self-contained and framework-free; tools never import from one another. Keep tool JS in `tool.js` (IIFE, no inline event handlers) and extract pure logic into `<id>-core.js` so it is unit-testable in `node:vm`. Put reusable math in `assets/js/labtools-calc.js` and reusable browser helpers in `assets/js/labtools-common.js` or `labtools-ui.js`. Use shared design tokens in `labtools.css` (`var(--token)`) with no hardcoded colors or global `lt-` overrides; prefix tool-only CSS classes with the tool's short prefix. Tool folders use kebab-case names such as `stain-timer`.
 
 ## Testing Guidelines
 
-Automated tests are not configured. Open the affected `index.html`, exercise the changed workflow, check the browser console, and confirm outputs against expected formulas or sample values. For shared math helpers, quick browser-console smoke tests are expected, for example `calcCellDensity(80, 0.25, 20)` or `calcDoseFromBodyWeight(5, 'kg', 25, 'g')`.
-
 ### Automated test pipeline
 
-Node ≥ 18. Fixtures + unit tests are zero-dependency; the e2e suite uses the
-`puppeteer` devDependency (`npm ci`).
+Node ≥ 18. Fixtures + unit tests are zero-dependency; the e2e suite uses the `puppeteer` devDependency (`npm ci`).
 
 - `node scripts/gen-fixtures.mjs` — regenerate deterministic fixtures in `tests/fixtures/`
 - `node scripts/gen-fixtures.mjs --check` — verify fixtures are up to date (CI)
-- `npm run test:unit` (`node --test tests/unit/*.test.mjs`) — headless unit tests (calc library, fixture schemas, workbench data model)
-- `npm run test:e2e` — headless-Chromium integration suite (`tests/e2e/`) that drives real
-  tool pages via `__labtoolsTestHooks`, using condition-polling (no fixed sleeps).
-  Covers apply→serialize round-trips, parsers (authoritative regenerable snapshots in
-  `tests/snapshots/`), the real IndexedDB workbench (CRUD / export-import / strict rejection),
-  and a per-producer live-serialize → `validateWorkbenchType` safety net. Runs in CI (gates merges).
+- `npm run test:unit` (`node --test tests/unit/*.test.mjs`) — headless unit tests (calc, common, UI/registry, plate, chart, workbench model, fixture/type schemas, and per-tool `*-core.js` modules)
+- `npm run test:e2e` — headless-Chromium integration suite (`tests/e2e/`) that drives real tool pages via `__labtoolsTestHooks`, using condition-polling (no fixed sleeps). Covers shell/hub, plate binder, per-tool workflows, apply→serialize round-trips, parsers (authoritative regenerable snapshots in `tests/snapshots/`), the real IndexedDB workbench, and per-producer live-serialize → `validateWorkbenchType` validation. Runs in CI (gates merges).
 - `npm test` — unit then e2e.
-- After an intentional parser-output change, rebaseline snapshots with
-  `npm run test:e2e:update` and commit them.
-- Human visual-QA (drawer animation, cross-tab visuals) is a separate page:
-  `python3 -m http.server 8000`, open `http://localhost:8000/tests/review.html`.
+- After an intentional parser-output change, rebaseline snapshots with `npm run test:e2e:update` and commit them.
+- Human visual-QA (right-side drawer animation, cross-tab visuals) lives on its own page: `python3 -m http.server 8000`, open `http://localhost:8000/tests/review.html`.
 
 ### Test hooks convention
 
@@ -58,14 +57,12 @@ labtoolsRegisterTestHooks('tool-name', {
 });
 ```
 
-`labtoolsRegisterTestHooks` is provided by `assets/js/labtools-workbench.js`. Every tool
-that has workbench integration must register hooks; the harness fails loudly if a tool's
-hooks are missing.
+`labtoolsRegisterTestHooks` is provided by `assets/js/labtools-workbench.js`. Every tool with Workbench integration must register hooks; the harness fails loudly if hooks are missing.
 
 ## Commit & Pull Request Guidelines
 
-Target the `dev` branch, not `main`. Use concise Conventional Commit-style subjects such as `feat(stain-timer): ...`, `fix(seeding-calc): ...`, or `docs(README): ...` when possible. Keep one concern per PR. Include a clear summary, linked issue when applicable, and screenshots for UI changes. If you add a new tool, also update root `index.html`, add a tool-level `README.md`, and update issue-template tool lists.
+Target the `dev` branch, not `main`. Use concise Conventional Commit-style subjects such as `feat(stain-timer): ...`, `fix(seeding-calc): ...`, or `docs(README): ...` when possible. Keep one concern per PR. Include a clear summary, linked issue when applicable, and screenshots for UI changes. If you add a new tool, also update `assets/js/labtools-registry.js`, add a tool-level `README.md`, and update top-level docs and issue-template tool lists.
 
 ## Security & Configuration Tips
 
-Do not introduce build tooling or external dependencies without discussion. Keep the site portable for GitHub Pages and browser-file usage. Browser-saved presets, protocols, and logs use `localStorage`; they stay local and do not rewrite checked-in config files. Config export/copy features generate text for manual review before committing.
+Do not introduce build tooling or external dependencies without discussion. Keep the site portable for GitHub Pages and `file://` usage. Browser-saved sessions, presets, protocols, and logs use `localStorage` and IndexedDB; they stay local and do not rewrite checked-in config files. Use `labtoolsEscapeHtml` for HTML sinks and `labtoolsToCsv` / `labtoolsCsvCell` (D-18 formula-injection guard) for CSV exports.

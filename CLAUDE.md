@@ -1,124 +1,89 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code when working with this repository.
+This file provides guidance to coding agents working with this repository.
 
 ## Project Overview
 
-LabTools is a collection of zero-dependency, static HTML tools for cell biology bench work. Each tool is browser-runnable and mostly self-contained, with shared assets for common styling, pure calculation utilities, and small browser helpers.
+LabTools is a collection of zero-dependency, static HTML tools for cell biology bench work. Each tool is browser-runnable (`file://` and GitHub Pages compatible) and self-contained, built on shared v2 design tokens, UI primitives, calculation utilities, and Workbench data contracts in `assets/`.
 
 **Dependency policy:** the *shipped* tools have no build step, bundler, or runtime dependency — that is a hard rule. The *dev/test tooling* is the one carve-out: `package.json` declares `puppeteer` as a devDependency so the headless e2e suite (`tests/e2e/`) can drive real tool pages in CI. Nothing under `tools/` or `assets/` may import it.
 
 ## Development And Deployment
 
-Hosted on GitHub Pages from the `dev` branch. Open any `index.html` directly in a browser for development. An optional `python3 -m http.server` can be used when testing browser navigation or secure-context behavior is not required.
+Hosted on GitHub Pages from the `dev` branch. Open any `index.html` directly in a browser for development. An optional `python3 -m http.server` can be used when testing browser navigation or secure-context behavior.
 
 ## Architecture
 
 ```text
 LabTools/
-├── index.html                         # Hub page; add new tools here
+├── index.html                           # Registry-driven hub page
 ├── assets/
-│   ├── css/labtools.css               # Shared design system
-│   └── js/
-│       ├── labtools-calc.js           # Shared pure-function utilities
-│       ├── labtools-common.js         # Shared browser utilities
-│       ├── labtools-types.js          # Data-contract registry (workbench payload schemas)
-│       └── labtools-workbench.js      # Workbench: IndexedDB store + drawer UI
+│   ├── css/
+│   │   ├── labtools.css                 # Shared v2 design tokens & lt- components
+│   │   ├── labtools-hemocytometer.css   # Shared hemocytometer styles
+│   │   ├── labtools-rows.css            # Shared editable rows styles
+│   │   └── labtools-labelsheet.css      # Shared label-sheet picker & preview styles
+│   ├── js/
+│   │   ├── labtools-calc.js             # Shared pure bench math & qPCR statistics
+│   │   ├── labtools-common.js           # Escaping, CSV, decode, storage, autosave, save
+│   │   ├── labtools-registry.js         # Single source of truth for hub & app-bar menu
+│   │   ├── labtools-ui.js               # App bar, tabs/steps, segmented, dropzone, dialogs, toast
+│   │   ├── labtools-types.js            # Data-contract registry (workbench payload schemas)
+│   │   ├── labtools-workbench.js        # IndexedDB store, right drawer, picker, labtoolsWireWorkbench
+│   │   ├── labtools-plate.js            # Plate formats (6–1536), well IDs, selection binder
+│   │   ├── labtools-chart.js            # Palette, nice ticks, scales, SVG/PNG export
+│   │   ├── labtools-hemocytometer.js    # Shared hemocytometer counting component
+│   │   ├── labtools-rows.js             # Shared editable ordered-rows component
+│   │   ├── labtools-label-presets.js    # Shared laser-sheet & thermal label catalog
+│   │   └── labtools-labelsheet.js       # Label geometry, placement, memory, alignment PDF
+│   └── vendor/
+│       ├── pdf-lib.min.js               # Shared PDF library (label tools)
+│       └── bwip-js.min.js               # Shared barcode library (Label Generator)
 ├── tools/
-│   ├── cell-count/index.html          # Hemocytometer calculator
-│   ├── seeding-calc/index.html        # Count-to-dilution workflow
-│   ├── microplate-layout-planner/index.html   # Microplate Layout Planner
-│   ├── stain-timer/index.html         # Staining protocol timer
-│   ├── thermal-to-laser/index.html    # Thermal PDF to laser sheet converter
-│   ├── drug-dosage/index.html         # Per-animal dose calculator and log
-│   └── qpcr-analysis/index.html       # Agilent qPCR analyzer (multi-plate, QC, curves, ΔΔCq, stats, MIQE)
+│   ├── cell-count/                      # Hemocytometer calculator
+│   ├── seeding-calc/                    # Count-to-seeding planner & C1V1 solver
+│   ├── stain-timer/                     # Staining protocol timer
+│   ├── rt-calc/                         # Reverse-transcription calculator
+│   ├── qpcr-analysis/                   # 5-step Agilent AriaMx/Mx qPCR analyzer
+│   ├── bca-assay/                       # 3-step BCA protein assay & loading calculator
+│   ├── microplate-layout-planner/       # 6–1536 well plate layout designer
+│   ├── label-generator/                 # Cryo/tube label designer with optional barcodes
+│   ├── thermal-to-laser/                # Thermal PDF to laser sheet converter
+│   └── drug-dosage/                     # Per-animal dose calculator (paused for safety review; ?review=1 local preview)
 └── docs/
-    ├── counting-modes.html            # Hemocytometer mode reference
-    └── plate-dimensions.template.json # Plate geometry reference template
+    ├── counting-modes.html              # Hemocytometer mode reference (driven by MODES/makeDiagram)
+    ├── plate-dimensions.template.json   # Plate geometry reference template
+    └── design/                          # DESIGN-GUIDE.md & DESIGN-DELIVERY.md
 ```
 
-## Shared Calculation Library
+## Shared Libraries
 
-`assets/js/labtools-calc.js` exposes plain globals and has no DOM dependency. Tools load it with a relative script tag when needed.
+All shared JS files are plain browser scripts with globals (`labtools*` / `LABTOOLS_*`), loadable via relative `<script>` tags and free of DOM side effects at load time where unit-tested in `node:vm`.
 
-Key exports include:
+- **`assets/js/labtools-calc.js`**: `avgTwo`, `fmt`, `fmtSig`, `bestVolumeDisplay`, `autoBestConcUnit`, `convertBodyWeight`, `calcDoseFromBodyWeight`, `restrictToNumeric`, `calcCellDensity`, `calcTotalCells`, `calcViabilityPct`, `makeDiagram`, `MODES`, `SMALL_ALL`, `SMALL_5`, and qPCR statistics (`parseSampleAnnotation`, `tTestTwoSided`, `studentTPvalue`, `tCritical`, `stdCurveFit`, `genormM`).
+- **`assets/js/labtools-common.js`**: `labtoolsEscapeHtml`, `labtoolsCsvCell`, `labtoolsToCsv` (D-18 non-numeric formula-injection guard), `labtoolsParseCsv`, `labtoolsDecodeText`, `labtoolsParseNumber`, `labtoolsToNumber`, `labtoolsClamp`, `labtoolsSlugify`, `labtoolsDebounce`, `labtoolsRelativeTime`, `labtoolsFormatTimestamp`, `labtoolsContrastText`, `labtoolsRequireGlobal`, `labtoolsSaveFile`, `labtoolsDownloadBlob`, `labtoolsDownloadText`, `labtoolsReadFileAsArrayBuffer`, `labtoolsCopyText`, `labtoolsSafeJsonParse`, `labtoolsStore`, `labtoolsAutosave`.
+- **`assets/js/labtools-ui.js`**: `labtoolsToast`, `labtoolsSetStatus`, `labtoolsTabs`, `labtoolsSegmented`, `labtoolsDropzone`, `labtoolsNumberSteppers`, `labtoolsEnterAdvances`, `labtoolsCopyButton`, `labtoolsPromptDialog`, `labtoolsConfirmDialog`, `labtoolsRestoreNotice`, `labtoolsInitPage`.
+- **`assets/js/labtools-types.js`** & **`assets/js/labtools-workbench.js`**: `DATA_TYPES`, `validateWorkbenchType`, `labtoolsRegisterToolTypes`, `workbench`, `showPicker`, `showToast`, `labtoolsWireWorkbench`, `labtoolsRegisterTestHooks`. Load `labtools-types.js` BEFORE `labtools-workbench.js`.
+- **Domain modules**: `labtools-plate.js` (6–1536 selection model + ARIA grid binder), `labtools-chart.js` (ticks, scales, SVG/PNG export), `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js`.
 
-- `avgTwo(a, b)`, `fmt(n)`, and `fmtSig(n)`
-- `bestVolumeDisplay(mL)` and `autoBestConcUnit(cellsPerML)`
-- `convertBodyWeight(value, fromUnit, toUnit)`
-- `calcDoseFromBodyWeight(doseValue, doseWeightUnit, bodyWeightValue, bodyWeightUnit)`
-- `restrictToNumeric(event)`
-- `calcCellDensity(count, multiplier, df)`, `calcTotalCells(density, volML)`, and `calcViabilityPct(live, dead)`
-- `makeDiagram(largeHL, smallHL)`
-- `MODES`, `SMALL_ALL`, and `SMALL_5`
-- qPCR statistics (used by `tools/qpcr-analysis/`): `parseSampleAnnotation(name)`,
-  `tTestTwoSided(a, b, opts)`, `studentTPvalue(t, df)`, `tCritical(df, alpha)`,
-  `stdCurveFit(points)`, and `genormM(cqByGene)`
+## Shared Design System & Anatomy
 
-Quick console checks:
-
-```js
-calcCellDensity(80, 0.25, 20)  // 4000000
-calcDoseFromBodyWeight(5, 'kg', 25, 'g')  // 0.125
-parseSampleAnnotation('Control_2')  // { group: 'Control', bioRep: '2' }
-tTestTwoSided([1,2,3],[4,5,6]).p  // ~0.0213 (two-tailed, on ΔCq)
-stdCurveFit([{quantity:1,cq:30},{quantity:10,cq:26.68}]).E  // ~2.0
-```
-
-## Shared Browser Utilities
-
-`assets/js/labtools-common.js` contains DOM/browser helpers used by larger tools:
-
-- `labtoolsDownloadBlob(filename, blob)`
-- `labtoolsDownloadText(filename, content, mimeType)`
-- `labtoolsReadFileAsArrayBuffer(file)`
-- `labtoolsCopyText(text)`
-- `labtoolsSafeJsonParse(raw, fallback)`
-
-Keep these generic and dependency-free.
-
-## Data Contract Registry
-
-`assets/js/labtools-types.js` is the single source of truth for workbench data
-shapes. It defines `DATA_TYPES` (per type: name, icon, color, description,
-producers, consumers, and a validation schema) plus two helpers:
-
-- `validateWorkbenchType(type, data)` — strict schema check returning
-  `{ valid, errors }`
-- `labtoolsRegisterToolTypes(toolName, produces, consumes)` — tools declare
-  which data types they can save/load
-
-`workbench.put()` validates payloads against the registry and **rejects**
-schema-violating data (strict mode). Each tool declares its types once:
-
-```js
-labtoolsRegisterToolTypes('qpcr-analysis', ['qpcr-results'], ['plate-layout', 'sample-list']);
-```
-
-Load `labtools-types.js` BEFORE `labtools-workbench.js` in every page that
-uses the workbench. Unit tests (`tests/unit/types.test.mjs`) enforce that every
-declared type exists in the registry and that fixtures validate.
-
-## Shared Design System
-
-`assets/css/labtools.css` defines CSS custom properties and `lt-` prefixed component classes such as `.lt-card`, `.lt-btn`, `.lt-badge`, `.lt-label`, `.lt-nav`, `.lt-footer`, `.lt-divider`, alerts, segmented controls, sheet previews, and result blocks.
-
-Use `var(--token)` for colors, spacing, and radii. Tool-specific overrides belong in a `<style>` block inside the tool page unless the pattern is shared across tools.
+See [docs/design/DESIGN-GUIDE.md](docs/design/DESIGN-GUIDE.md) for the full v2 build contract:
+- Every page uses `<body data-tool="<id>">`, `.lt-appbar` with `[data-lt-appbar-actions]` (Workbench toggle & Tools menu injected automatically), `.lt-main` (`--narrow` | `--split` | `--wide` | `--workspace`), `.lt-page-header` (Load → Save → tool actions), and `.lt-footer`.
+- Keep tool JS in `tool.js` (IIFE, no inline event handlers) and pure logic in optional `<id>-core.js` for `node:vm` unit tests.
+- Use `var(--token)` exclusively; prefix tool-only CSS classes with the tool's short prefix; never override `lt-` classes globally.
 
 ## Tool Independence
 
-Tools should not import from each other. For example, `tools/seeding-calc/` contains its own count UI instead of importing from `tools/cell-count/`. Shared logic belongs in `assets/js/labtools-calc.js` or `assets/js/labtools-common.js` only when it is genuinely reusable.
-
-Browser-saved presets, protocols, and logs use `localStorage`. Built-in config files are normal checked-in JavaScript files, but browser save actions do not rewrite them directly.
+Tools must not import from each other. Shared components and data live under `assets/`. Browser-saved sessions, presets, protocols, and logs stay in `localStorage` or IndexedDB (`labtools-workbench`) and never rewrite checked-in files.
 
 ## Adding A New Tool
 
-1. Create `tools/<tool-name>/index.html`.
-2. Link `../../assets/css/labtools.css` and any shared JS needed.
-3. Add a card to root `index.html`.
-4. Add `tools/<tool-name>/README.md`.
-5. Update top-level docs and GitHub issue-template tool lists.
-6. Manually verify the page in a browser and check the console.
+1. Create `tools/<tool-name>/` with `index.html`, `tool.js` (plus optional `<id>-core.js`, `tool.css`), and `README.md`.
+2. Add an entry to `assets/js/labtools-registry.js` (the hub and app-bar menu render from it) and update `assets/js/labtools-types.js` if it produces/consumes Workbench types.
+3. Register `labtoolsRegisterToolTypes` (literal arrays) and `labtoolsRegisterTestHooks` (`serialize`/`apply`/`state`).
+4. Add unit tests (`tests/unit/`) and e2e tests (`tests/e2e/`).
+5. Update top-level docs (`README.md`, `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`) and `.github/ISSUE_TEMPLATE/*.yml`.
 
 ## Counting Mode Formula
 
@@ -132,5 +97,3 @@ Final Concentration (cells/mL) = avg_count x multiplier x DF x 10^4
 | 5 small squares | 5 |
 | 4 corner squares | 0.25 |
 | 1 corner square | 1 |
-
-The `10^4` factor comes from the hemocytometer large-square volume of 0.1 uL = 10^-4 mL.
