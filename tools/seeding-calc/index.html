@@ -2,1474 +2,386 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Cell Seeding Calculator · LabTools</title>
-  <link rel="stylesheet" href="../../assets/css/labtools.css"/>
-  <!-- Shared pure-function utilities: avgTwo, fmt, fmtSig, calcCellDensity, calcTotalCells,
-       calcViabilityPct, bestVolumeDisplay, autoBestConcUnit, restrictToNumeric, makeDiagram, MODES -->
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cell Seeding · LabTools</title>
+  <link rel="stylesheet" href="../../assets/css/labtools.css" />
+  <link rel="stylesheet" href="../../assets/css/labtools-hemocytometer.css" />
   <script src="../../assets/js/labtools-calc.js"></script>
+  <script src="../../assets/js/labtools-common.js"></script>
+  <script src="../../assets/js/labtools-registry.js"></script>
+  <script src="../../assets/js/labtools-ui.js"></script>
   <script src="../../assets/js/labtools-types.js"></script>
   <script src="../../assets/js/labtools-workbench.js"></script>
+  <script src="../../assets/js/labtools-hemocytometer.js"></script>
+  <script src="./seeding-core.js"></script>
   <style>
-    /* ── Card width (base styles live in labtools.css .card) ── */
-    .card { max-width: 600px; }
-
-    /* ── Step 1→2 navigation buttons ── */
-    .nav-row {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-top: 16px; gap: 10px;
+    /* Cell Seeding only (prefix: sc-) */
+    .sc-steps { margin-bottom: var(--sp-4); }
+    .sc-name-field { max-width: 420px; }
+    .sc-hero-value { font-size: clamp(2rem, 1.2rem + 2.4vw, 2.75rem); }
+    .sc-hero-value .sc-nowrap { white-space: nowrap; }
+    .sc-warnings { display: flex; flex-direction: column; gap: var(--sp-2); }
+    .sc-warnings:empty { display: none; }
+    .sc-actions { margin-top: 0; }
+    .sc-actions .lt-btn { flex: 1 1 auto; }
+    .sc-known-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+    .sc-known-row .lt-input { flex: 1 1 160px; max-width: 260px; font-size: var(--fs-lg); font-weight: 600; }
+    .sc-known-row .lt-pill-group { margin-top: 0; }
+    .sc-pills .lt-pill { min-height: 28px; padding: 2px 10px; font-size: var(--fs-xs); }
+    .sc-stock-summary {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2);
+      padding: var(--sp-3) var(--sp-4); border: 1px solid var(--blue-border); border-radius: var(--radius-md);
+      background: var(--blue-bg); color: var(--blue-dark); font-size: var(--fs-base);
     }
-    .lt-btn-primary { margin-left: auto; }
-    /* Wider variant used for the Step 2 "Calculate" button */
-    .lt-btn--wide    { padding: 10px 24px; font-size: 0.9rem; }
-
-    /* ── Bypass toggle (skip counting step) ── */
-    .bypass-row {
-      display: flex; align-items: center; gap: 8px;
-      padding: 10px 12px;
-      background: var(--tag-bg); border: 1.5px solid var(--border);
-      border-radius: var(--radius-md); margin-bottom: 18px;
-      cursor: pointer; user-select: none;
-      transition: background 0.15s, border-color 0.15s;
-    }
-    .bypass-row:hover  { background: var(--blue-bg); border-color: var(--blue); }
-    .bypass-row.active { background: var(--blue-bg); border-color: var(--blue-dark); }
-    .bypass-row input[type="checkbox"] {
-      width: 15px; height: 15px; accent-color: var(--blue-dark);
-      cursor: pointer; flex-shrink: 0; margin: 0;
-    }
-    .bypass-label { font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); }
-    .bypass-label .bypass-sub { font-size: 0.72rem; color: var(--text-muted); font-weight: 400; margin-left: 4px; }
-
-    /* Direct-entry concentration block (visible when bypass is active) */
-    .bypass-conc-block {
-      background: var(--blue-bg); border: 1.5px solid var(--blue-border);
-      border-radius: 10px; padding: 13px 13px 12px; margin-bottom: 10px; display: none;
-    }
-    .bypass-conc-block.visible { display: block; }
-    .bypass-conc-block .group-header { color: var(--blue-dark); }
-    /* Row containing the input and unit label side-by-side */
-    .bypass-conc-row {
-      position: relative; display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
-    }
-    .bypass-conc-block input {
-      flex: 1; margin-bottom: 0; padding: 9px 10px;
-      border: 1.5px solid var(--blue-border); border-radius: var(--radius-md);
-      font-size: 1rem; font-family: var(--font); color: var(--blue-dark);
-      background: var(--surface); outline: none; font-weight: 600;
-      transition: border-color 0.15s;
-    }
-    .bypass-conc-block input:focus        { border-color: var(--blue-dark); }
-    .bypass-conc-block input::placeholder { color: var(--text-placeholder); font-weight: 400; }
-    /* Unit label (e.g. "M/mL") displayed to the right of the input */
-    .bypass-conc-unit {
-      font-size: 0.78rem; font-weight: 600; color: var(--blue-dark); white-space: nowrap;
-    }
-
-    /* ── Step 2: Dilution (C₁V₁ = C₂V₂) ── */
-    .equation-banner {
-      background: var(--blue-bg); border: 1.5px solid var(--blue-border);
-      border-radius: var(--radius-md); padding: 10px 16px;
-      font-size: 1.05rem; font-weight: 700; color: var(--blue-dark);
-      text-align: center; margin-bottom: 20px; letter-spacing: 0.03em;
-      font-family: var(--font-mono);
-    }
-
-    .dilution-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
-    .dil-field { display: flex; flex-direction: column; gap: 4px; }
-    .dil-field label {
-      font-size: 0.72rem; font-weight: 700; color: var(--text-secondary);
-      text-transform: uppercase; letter-spacing: 0.03em;
-      display: flex; align-items: center; gap: 6px;
-    }
-    /* Monospace variable tag (C₁, V₂, …) inside each field label */
-    .dil-field label .var-tag {
-      font-family: var(--font-mono); font-size: 0.78rem; font-weight: 700;
-      background: var(--blue-bg); color: var(--blue-dark);
-      border-radius: var(--radius-xs); padding: 1px 6px;
-      text-transform: none; letter-spacing: 0;
-    }
-    .dil-field label .var-tag.solving { background: var(--green-bg); color: var(--green-dark); }
-    .dil-field .unit-wrap { position: relative; }
-    .dil-field input {
-      width: 100%; padding: 9px 48px 9px 10px;
-      border: 1.5px solid var(--border); border-radius: var(--radius-md);
-      font-size: 0.95rem; font-family: var(--font); color: var(--text);
-      background: var(--surface); outline: none; transition: border-color 0.15s, background 0.15s;
-    }
-    .dil-field input:focus        { border-color: var(--blue); }
-    .dil-field input::placeholder { color: var(--text-placeholder); }
-    /* .prefilled — value inherited from Step 1 (read-only, blue tint) */
-    .dil-field input.prefilled { background: var(--blue-bg); border-color: var(--blue-border); color: var(--blue-dark); }
-    /* .solving — field whose value was calculated (green tint) */
-    .dil-field input.solving   { background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark); font-weight: 700; }
-    .dil-field .unit {
-      position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
-      font-size: 0.72rem; color: var(--text-dim); pointer-events: none; font-weight: 600;
-    }
-    .dil-field .prefill-note { font-size: 0.68rem; color: var(--blue-dark); margin-top: 2px; }
-
-    /* ── Answer box — green confirmation strip ── */
-    .answer-box {
-      background: var(--green-bg); border: 1.5px solid var(--green-border);
-      border-radius: var(--radius-md); padding: 14px 16px; margin-bottom: 10px;
-    }
-    .answer-box .ans-label {
-      font-size: 0.70rem; font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.05em; color: var(--green-dark); margin-bottom: 6px;
-    }
-    .answer-box .ans-value { font-size: 1.3rem; font-weight: 800; color: var(--green-dark); }
-    .answer-box .ans-unit  { font-size: 0.80rem; color: var(--green); margin-left: 4px; font-weight: 500; }
-    .answer-box .ans-sub   { font-size: 0.78rem; color: var(--green-dark); margin-top: 4px; opacity: 0.8; }
-    .answer-box.hidden { display: none; }
-
-    /* Centered "Calculate" button row in Step 2 */
-    .calc-btn-row { text-align: center; margin: 16px 0; }
-
-    /* Back/reset row at the bottom of Step 2 */
-    .dil-reset-row {
-      display: flex; justify-content: space-between; align-items: center; margin-top: 10px;
-    }
-
-    /* Export action row override (auto width, no top margin) */
-    .action-row .lt-btn { width: auto; margin-top: 0; padding: 8px 14px; }
-    .export-note { margin-top: 6px; }
-
-    @media (max-width: 480px) {
-      .dilution-grid { grid-template-columns: 1fr; }
-    }
+    .sc-stock-summary strong { font-variant-numeric: tabular-nums; }
+    .sc-vessels { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--sp-2); }
+    .sc-vessel { min-height: 64px; padding: var(--sp-2); gap: 2px; }
+    .sc-vessel .lt-tile-sub { font-variant-numeric: tabular-nums; }
+    .sc-typical { font-size: var(--fs-xs); color: var(--text-muted); }
+    .sc-field-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+    .sc-field-row > .lt-input-group, .sc-field-row > .lt-number { flex: 1 1 140px; }
+    .sc-field-row > .lt-input { flex: 1 1 120px; width: auto; min-width: 0; }
+    .sc-field-row > .lt-pill-group { margin-top: 0; align-self: center; }
+    .sc-target-row { display: flex; flex-direction: column; gap: var(--sp-2); }
+    .sc-equation { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 700; color: var(--blue-dark); }
+    .sc-dil-grid .lt-input.sc-solved { background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark); font-weight: 700; }
+    .sc-dil-grid .lt-input[readonly]:not(.sc-solved) { background: var(--blue-bg); border-color: var(--blue-border); color: var(--blue-dark); }
+    .sc-callout-line + .sc-callout-line { margin-top: var(--sp-2); }
+    .sc-dil-check { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+    .sc-formula-list { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); }
+    .sc-formula { font-family: var(--font-mono); color: var(--text); }
+    .sc-dock-value { white-space: nowrap; }
+    .lt-result-dock.sc-dock-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
   </style>
 </head>
-<body>
+<body data-tool="seeding-calc">
 
-<nav class="lt-nav">
-  <a class="lt-nav-brand" href="../../index.html">🔬 LabTools</a>
-  <span class="lt-nav-sep">/</span>
-  <span class="lt-nav-page">Cell Seeding Calculator</span>
-</nav>
+<header class="lt-appbar">
+  <a class="lt-appbar-brand" href="../../index.html">🔬 LabTools</a>
+  <span class="lt-appbar-sep" aria-hidden="true">/</span>
+  <span class="lt-appbar-title">Cell Seeding</span>
+  <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+</header>
 
-<div class="lt-page-body" style="overflow:hidden">
-<div class="card">
-
-  <!-- ── Step progress bar ── -->
-  <div class="step-bar">
-    <div class="step-pip active" id="pip1">
-      <div class="dot">1</div>
-      Cell Count
+<main class="lt-main lt-main--split" id="main">
+  <header class="lt-page-header">
+    <div class="lt-page-heading">
+      <h1 class="lt-page-title"><span class="lt-page-icon" aria-hidden="true">⚗️</span>Cell Seeding</h1>
+      <p class="lt-page-desc">Turn a cell count into a seeding plan: how much suspension and medium to mix, and what to dispense per well.</p>
     </div>
-    <div class="step-connector" id="connector"></div>
-    <div class="step-pip" id="pip2">
-      <div class="dot">2</div>
-      Dilution
+    <div class="lt-page-actions">
+      <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-load-btn" type="button">Load from Workbench</button>
+      <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-save-btn" type="button">Save to Workbench</button>
+      <span class="lt-page-actions-sep" aria-hidden="true"></span>
+      <button class="lt-btn lt-btn-ghost lt-btn-sm" id="sc-reset-btn" type="button">Reset</button>
     </div>
+  </header>
+
+  <div id="sc-notices" class="lt-stack lt-stack--sm"></div>
+
+  <nav class="lt-steps sc-steps" role="tablist" aria-label="Workflow" id="sc-steps">
+    <button class="lt-step" role="tab" type="button" id="tab-stock" aria-controls="panel-stock" aria-selected="true">
+      <span class="lt-step-num">1</span><span class="lt-step-label">Stock</span>
+    </button>
+    <button class="lt-step" role="tab" type="button" id="tab-plan" aria-controls="panel-plan" aria-selected="false">
+      <span class="lt-step-num">2</span><span class="lt-step-label">Plan</span>
+    </button>
+  </nav>
+
+  <!-- ═══ Step 1 — Stock ═══ -->
+  <section class="lt-tabpanel" role="tabpanel" id="panel-stock" aria-labelledby="tab-stock">
+    <div class="lt-split">
+      <div class="lt-split-main">
+        <section class="lt-card" aria-labelledby="sc-stock-title">
+          <div class="lt-card-header">
+            <h2 class="lt-card-title" id="sc-stock-title">Stock suspension</h2>
+          </div>
+          <div class="lt-stack lt-stack--lg">
+            <div class="lt-field sc-name-field">
+              <label class="lt-label" for="sc-name">Sample / cell line <span class="lt-opt">optional</span></label>
+              <input class="lt-input" id="sc-name" type="text" autocomplete="off" placeholder="e.g. HeLa P12" maxlength="80" />
+            </div>
+            <div class="lt-field">
+              <span class="lt-label" id="sc-stock-mode-label">How do you know the concentration?</span>
+              <div class="lt-segmented lt-segmented--block" id="sc-stock-mode" aria-labelledby="sc-stock-mode-label">
+                <button class="lt-segmented-btn" type="button" data-value="count">Count cells</button>
+                <button class="lt-segmented-btn" type="button" data-value="known">I know the concentration</button>
+              </div>
+            </div>
+
+            <div id="sc-count-panel">
+              <div id="sc-hemo"></div>
+            </div>
+
+            <div id="sc-known-panel" class="lt-stack" hidden>
+              <div class="lt-field" id="sc-known-field">
+                <label class="lt-label" for="bypass-conc">Stock concentration</label>
+                <div class="sc-known-row">
+                  <input class="lt-input lt-input-float" id="bypass-conc" type="text" inputmode="decimal" autocomplete="off"
+                         placeholder="e.g. 2.5" aria-describedby="bypass-conc-help bypass-conc-msg" />
+                  <div class="lt-pill-group sc-pills" id="bypass-conc-pills" aria-label="Concentration unit">
+                    <button class="lt-pill" type="button" data-value="cells" title="cells per mL">cells/mL</button>
+                    <button class="lt-pill" type="button" data-value="K" title="× 1,000 cells per mL">K/mL</button>
+                    <button class="lt-pill active" type="button" data-value="M" title="× 1,000,000 cells per mL">M/mL</button>
+                  </div>
+                </div>
+                <p class="lt-help" id="bypass-conc-help">Live cells per mL, e.g. 2.5 M/mL = 2,500,000 cells/mL. Suffixes like 2.5M also work.</p>
+                <p class="lt-field-msg" id="bypass-conc-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field sc-name-field" id="sc-known-vol-field">
+                <label class="lt-label" for="sc-known-vol">Available suspension <span class="lt-opt">optional</span></label>
+                <div class="lt-input-group">
+                  <input class="lt-input lt-input-float" id="sc-known-vol" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 5" aria-describedby="sc-known-vol-msg" />
+                  <span class="lt-input-addon" aria-hidden="true">mL</span>
+                </div>
+                <p class="lt-help">Lets the plan check you have enough cells.</p>
+                <p class="lt-field-msg" id="sc-known-vol-msg" aria-live="polite"></p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="lt-split-aside" aria-label="Stock result">
+        <section class="lt-card" aria-labelledby="sc-stock-res-title">
+          <div class="lt-card-header">
+            <h2 class="lt-card-title" id="sc-stock-res-title">Stock</h2>
+            <span class="lt-badge lt-badge-default" id="sc-stock-badge" hidden></span>
+          </div>
+          <div class="lt-stack">
+            <div class="lt-result-hero is-muted" id="sc-stock-hero" aria-live="polite" aria-atomic="true">
+              <div class="lt-result-label" id="sc-stock-label">Stock concentration</div>
+              <div class="lt-result-value sc-hero-value"><span class="sc-nowrap" id="sc-stock-value">—</span><span class="lt-result-unit">cells/mL</span></div>
+              <div class="lt-result-sub" id="sc-stock-sub">Count your cells or enter a known concentration.</div>
+            </div>
+            <div class="lt-stat-grid" id="sc-stock-stats">
+              <div class="lt-stat is-muted" id="sc-stat-via">
+                <div class="lt-stat-label">Viability</div>
+                <div class="lt-stat-value" id="res-via">—</div>
+              </div>
+              <div class="lt-stat is-muted" id="sc-stat-total">
+                <div class="lt-stat-label" id="res-total-label">Total live cells</div>
+                <div class="lt-stat-value" id="res-total">—</div>
+                <div class="lt-stat-sub" id="res-total-note">enter a volume</div>
+              </div>
+            </div>
+            <div class="sc-warnings" id="sc-stock-warnings" aria-live="polite"></div>
+            <button class="lt-btn lt-btn-primary lt-btn-lg lt-btn-block" id="sc-next-btn" type="button" disabled>Next: plan seeding →</button>
+            <div class="lt-actions sc-actions">
+              <button class="lt-btn lt-btn-ghost lt-btn-sm" id="sc-copy-count-btn" type="button">Copy count</button>
+              <button class="lt-btn lt-btn-ghost lt-btn-sm" id="sc-csv-count-btn" type="button">Export count CSV</button>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ═══ Step 2 — Plan ═══ -->
+  <section class="lt-tabpanel" role="tabpanel" id="panel-plan" aria-labelledby="tab-plan" hidden>
+    <div class="lt-split">
+      <div class="lt-split-main">
+        <section class="lt-card" aria-labelledby="sc-plan-title">
+          <div class="lt-card-header">
+            <h2 class="lt-card-title" id="sc-plan-title">Seeding plan</h2>
+          </div>
+          <div class="lt-stack lt-stack--lg">
+            <div class="sc-stock-summary" id="sc-stock-summary">
+              <span id="sc-stock-summary-text">Stock: —</span>
+              <button class="lt-btn lt-btn-ghost lt-btn-sm" id="sc-edit-stock-btn" type="button">Change stock</button>
+            </div>
+
+            <nav class="lt-tabs" role="tablist" aria-label="Plan type" id="sc-plan-tabs">
+              <button class="lt-tab" role="tab" type="button" id="tab-wells" aria-controls="panel-wells" aria-selected="true">Seed wells</button>
+              <button class="lt-tab" role="tab" type="button" id="tab-custom" aria-controls="panel-custom" aria-selected="false">Custom dilution</button>
+            </nav>
+
+            <div class="lt-tabpanel lt-stack lt-stack--lg" role="tabpanel" id="panel-wells" aria-labelledby="tab-wells">
+              <div class="lt-field">
+                <span class="lt-label" id="sc-vessel-label">Vessel <span class="lt-opt">typical values — edit to match your vessel</span></span>
+                <div class="sc-vessels" id="sc-vessels" aria-labelledby="sc-vessel-label"></div>
+              </div>
+
+              <div class="lt-grid-2">
+                <div class="lt-field" data-sc-field="wellvol">
+                  <label class="lt-label" for="sc-wellvol" id="sc-wellvol-label">Medium per well</label>
+                  <div class="sc-field-row">
+                    <input class="lt-input lt-input-float" id="sc-wellvol" type="text" inputmode="decimal" autocomplete="off" aria-describedby="sc-wellvol-msg" />
+                    <div class="lt-pill-group sc-pills" id="sc-wellvol-pills" aria-label="Volume unit">
+                      <button class="lt-pill active" type="button" data-value="uL">µL</button>
+                      <button class="lt-pill" type="button" data-value="mL">mL</button>
+                    </div>
+                  </div>
+                  <p class="lt-field-msg" id="sc-wellvol-msg" aria-live="polite"></p>
+                </div>
+                <div class="lt-field" data-sc-field="area">
+                  <label class="lt-label" for="sc-area">Growth area <span class="lt-opt">per well</span></label>
+                  <div class="lt-input-group">
+                    <input class="lt-input lt-input-float" id="sc-area" type="text" inputmode="decimal" autocomplete="off" aria-describedby="sc-area-msg" />
+                    <span class="lt-input-addon" aria-hidden="true">cm²</span>
+                  </div>
+                  <p class="lt-field-msg" id="sc-area-msg" aria-live="polite"></p>
+                </div>
+              </div>
+
+              <div class="lt-grid-2">
+                <div class="lt-field" data-sc-field="count">
+                  <label class="lt-label" for="sc-count" id="sc-count-label">Number of wells</label>
+                  <div class="lt-number">
+                    <button type="button" data-step="-1" tabindex="-1" aria-label="Fewer">−</button>
+                    <input class="lt-input lt-input-int" id="sc-count" type="text" inputmode="numeric" autocomplete="off" min="1" step="1" placeholder="e.g. 24" aria-describedby="sc-count-msg" />
+                    <button type="button" data-step="1" tabindex="-1" aria-label="More">+</button>
+                  </div>
+                  <p class="lt-field-msg" id="sc-count-msg" aria-live="polite"></p>
+                </div>
+                <div class="lt-field" data-sc-field="overage">
+                  <label class="lt-label" for="sc-overage">Overage</label>
+                  <div class="lt-input-group">
+                    <input class="lt-input lt-input-float" id="sc-overage" type="text" inputmode="decimal" autocomplete="off" value="10" aria-describedby="sc-overage-help sc-overage-msg" />
+                    <span class="lt-input-addon" aria-hidden="true">%</span>
+                  </div>
+                  <p class="lt-help" id="sc-overage-help">Extra volume for pipetting loss.</p>
+                  <p class="lt-field-msg" id="sc-overage-msg" aria-live="polite"></p>
+                </div>
+              </div>
+
+              <div class="lt-field" data-sc-field="target">
+                <label class="lt-label" for="sc-target">Seeding target</label>
+                <div class="sc-target-row">
+                  <div class="lt-segmented" id="sc-target-mode" aria-label="Target unit">
+                    <button class="lt-segmented-btn" type="button" data-value="well">cells / well</button>
+                    <button class="lt-segmented-btn" type="button" data-value="mL">cells / mL</button>
+                    <button class="lt-segmented-btn" type="button" data-value="cm2">cells / cm²</button>
+                  </div>
+                  <div class="lt-input-group">
+                    <input class="lt-input lt-input-float" id="sc-target" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 10000 or 10K" aria-describedby="sc-target-help sc-target-msg" />
+                    <span class="lt-input-addon" id="sc-target-addon" aria-hidden="true">cells / well</span>
+                  </div>
+                </div>
+                <p class="lt-help" id="sc-target-help">Suffixes work: 10K = 10,000 · 1.5M = 1,500,000.</p>
+                <p class="lt-field-msg" id="sc-target-msg" aria-live="polite"></p>
+              </div>
+            </div>
+
+            <div class="lt-tabpanel lt-stack lt-stack--lg" role="tabpanel" id="panel-custom" aria-labelledby="tab-custom" hidden>
+              <div class="lt-row lt-row--between">
+                <span class="sc-equation">C₁V₁ = C₂V₂</span>
+                <div class="lt-row lt-row--sm">
+                  <span class="lt-label" id="sc-solve-label">Solve for</span>
+                  <div class="lt-segmented" id="sc-solve" aria-labelledby="sc-solve-label">
+                    <button class="lt-segmented-btn" type="button" data-value="v1">V₁ stock</button>
+                    <button class="lt-segmented-btn" type="button" data-value="v2">V₂ final</button>
+                    <button class="lt-segmented-btn" type="button" data-value="c2">C₂ final</button>
+                  </div>
+                </div>
+              </div>
+              <div class="lt-grid-2 sc-dil-grid">
+                <div class="lt-field" data-dil="c1">
+                  <label class="lt-label" for="c1">C₁ · stock concentration</label>
+                  <input class="lt-input lt-input-float" id="c1" type="text" readonly placeholder="—" />
+                  <div class="lt-pill-group sc-pills" id="c1-pills" aria-label="C₁ unit">
+                    <button class="lt-pill" type="button" data-value="cells">cells/mL</button>
+                    <button class="lt-pill" type="button" data-value="K">K/mL</button>
+                    <button class="lt-pill active" type="button" data-value="M">M/mL</button>
+                  </div>
+                  <p class="lt-help">From step 1.</p>
+                </div>
+                <div class="lt-field" data-dil="c2">
+                  <label class="lt-label" for="c2">C₂ · final concentration</label>
+                  <input class="lt-input lt-input-float" id="c2" type="text" inputmode="decimal" autocomplete="off" aria-describedby="c2-msg" />
+                  <div class="lt-pill-group sc-pills" id="c2-pills" aria-label="C₂ unit">
+                    <button class="lt-pill" type="button" data-value="cells">cells/mL</button>
+                    <button class="lt-pill" type="button" data-value="K">K/mL</button>
+                    <button class="lt-pill active" type="button" data-value="M">M/mL</button>
+                  </div>
+                  <p class="lt-field-msg" id="c2-msg" aria-live="polite"></p>
+                </div>
+                <div class="lt-field" data-dil="v1">
+                  <label class="lt-label" for="v1">V₁ · volume of stock</label>
+                  <input class="lt-input lt-input-float" id="v1" type="text" inputmode="decimal" autocomplete="off" aria-describedby="v1-msg" />
+                  <div class="lt-pill-group sc-pills" id="v1-pills" aria-label="V₁ unit">
+                    <button class="lt-pill" type="button" data-value="uL">µL</button>
+                    <button class="lt-pill active" type="button" data-value="mL">mL</button>
+                  </div>
+                  <p class="lt-field-msg" id="v1-msg" aria-live="polite"></p>
+                </div>
+                <div class="lt-field" data-dil="v2">
+                  <label class="lt-label" for="v2">V₂ · final volume</label>
+                  <input class="lt-input lt-input-float" id="v2" type="text" inputmode="decimal" autocomplete="off" aria-describedby="v2-msg" />
+                  <div class="lt-pill-group sc-pills" id="v2-pills" aria-label="V₂ unit">
+                    <button class="lt-pill" type="button" data-value="uL">µL</button>
+                    <button class="lt-pill active" type="button" data-value="mL">mL</button>
+                  </div>
+                  <p class="lt-field-msg" id="v2-msg" aria-live="polite"></p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="lt-split-aside" aria-label="Plan result">
+        <section class="lt-card" aria-labelledby="sc-plan-res-title">
+          <div class="lt-card-header">
+            <h2 class="lt-card-title" id="sc-plan-res-title">Pipette this</h2>
+          </div>
+          <div class="lt-stack">
+            <div id="sc-wells-out" class="lt-stack">
+              <div class="lt-callout lt-callout-lg" id="sc-callout" aria-live="polite" aria-atomic="true"></div>
+              <div class="lt-stat-grid">
+                <div class="lt-stat" id="sc-stat-cpw">
+                  <div class="lt-stat-label">Cells per well</div>
+                  <div class="lt-stat-value" id="sc-cpw">—</div>
+                  <div class="lt-stat-sub" id="sc-cpw-sub"></div>
+                </div>
+                <div class="lt-stat" id="sc-stat-need">
+                  <div class="lt-stat-label">Cells needed</div>
+                  <div class="lt-stat-value" id="sc-need">—</div>
+                  <div class="lt-stat-sub" id="sc-need-sub"></div>
+                </div>
+              </div>
+              <div class="sc-warnings" id="sc-plan-alerts" aria-live="polite"></div>
+            </div>
+
+            <div id="sc-custom-out" class="lt-stack" hidden>
+              <div class="lt-result-hero is-muted" id="sc-dil-hero" aria-live="polite" aria-atomic="true">
+                <div class="lt-result-label" id="ans-label">Solving for V₁</div>
+                <div class="lt-result-value sc-hero-value"><span class="sc-nowrap" id="ans-value">—</span><span class="lt-result-unit" id="ans-unit"></span></div>
+                <div class="lt-result-sub sc-dil-check" id="ans-sub"></div>
+              </div>
+              <div class="lt-callout" id="media-note" hidden></div>
+              <div class="sc-warnings" id="sc-dil-alerts" aria-live="polite"></div>
+            </div>
+
+            <div class="lt-actions sc-actions">
+              <button class="lt-btn lt-btn-secondary" id="sc-copy-plan-btn" type="button">Copy plan</button>
+              <button class="lt-btn lt-btn-secondary" id="sc-csv-plan-btn" type="button">Export CSV</button>
+            </div>
+
+            <details class="lt-details">
+              <summary>How this is calculated</summary>
+              <div class="sc-formula-list">
+                <div class="sc-formula">cells per well = target × (1 | volume per well | growth area)</div>
+                <div class="sc-formula">wells to prepare = wells × (1 + overage %)</div>
+                <div class="sc-formula">suspension = cells per well × wells to prepare ÷ stock (cells/mL)</div>
+                <div class="sc-formula">medium = volume per well × wells to prepare − suspension</div>
+                <div>Custom dilution solves C₁V₁ = C₂V₂ for the field you choose; C₁ is the stock from step 1. Vessel areas and volumes are typical manufacturer values — check your vessel.</div>
+              </div>
+            </details>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </section>
+
+  <div class="lt-result-dock" id="sc-dock" aria-hidden="true">
+    <span class="lt-result-dock-label" id="sc-dock-label">Stock</span>
+    <span class="lt-result-dock-value sc-dock-value" id="sc-dock-value">—</span>
   </div>
+</main>
 
-  <!-- ════════════════════════════════════════════════════════════════
-       STEP 1 — Cell Count
-  ════════════════════════════════════════════════════════════════ -->
-  <div class="step-panel active" id="step1">
+<footer class="lt-footer">LabTools · runs entirely in your browser</footer>
 
-    <h1 class="lt-tool-title">🧮 Cell Count</h1>
-    <p class="lt-tool-subtitle">Count your cells, then proceed to calculate the dilution.</p>
-    <div style="display:flex;gap:8px;margin-bottom:6px">
-      <button class="lt-btn lt-btn-ghost" id="wb-save-btn">Save to Workbench</button>
-      <button class="lt-btn lt-btn-ghost" id="wb-load-btn">Load from Workbench</button>
-    </div>
-
-    <!-- Bypass toggle -->
-    <label class="bypass-row" id="bypass-row">
-      <input type="checkbox" id="bypass-toggle" onchange="onBypassToggle()"/>
-      <span class="bypass-label">I already have my cell concentration
-        <span class="bypass-sub">— skip the counting step</span>
-      </span>
-    </label>
-
-    <!-- Direct-entry field (visible when bypassed) -->
-    <div class="bypass-conc-block" id="bypass-conc-block">
-      <div class="group-header">📐 Known Concentration</div>
-      <div class="bypass-conc-row">
-        <input type="text" inputmode="decimal" id="bypass-conc"
-               placeholder="e.g. 2"
-               oninput="calcStep1()"/>
-        <span id="bypass-conc-unit" class="bypass-conc-unit">M/mL</span>
-      </div>
-      <div class="lt-pill-group" id="bypass-conc-pills">
-        <button class="lt-pill" title="cells per mL" onclick="setBypassUnit('cells')">cells</button>
-        <button class="lt-pill" title="× 1,000 cells per mL" onclick="setBypassUnit('K')">K</button>
-        <button class="lt-pill active" title="× 1,000,000 cells per mL" onclick="setBypassUnit('M')">M</button>
-        <button class="lt-pill" title="× 1,000,000,000 cells per mL" onclick="setBypassUnit('B')">B</button>
-      </div>
-    </div>
-
-    <!-- Counting section (greyed when bypassed) -->
-    <div id="counting-section">
-
-    <!-- Mode selector -->
-    <div class="lt-section-label lt-section-label--tight">Counting Mode</div>
-    <div class="mode-selector" id="mode-selector"></div>
-    <div class="mode-desc" id="mode-desc"></div>
-
-    <!-- Live counts -->
-    <div class="group-block" id="live-block">
-      <div class="group-header">🟢 Live Cell Counts</div>
-      <div class="count-row">
-        <div class="count-field">
-          <label>Count 1</label>
-          <input type="number" inputmode="numeric" id="live1" placeholder="e.g. 95" min="0" oninput="calcStep1()"/>
-        </div>
-        <div class="count-field">
-          <label>Count 2 <span class="lt-opt">(optional — 2nd chamber)</span></label>
-          <input type="number" inputmode="numeric" id="live2" placeholder="optional" min="0" oninput="calcStep1()"/>
-        </div>
-      </div>
-      <div class="count-hint" id="live-hint"></div>
-      <label class="count-all-row">
-        <input type="checkbox" id="count-all-toggle" onchange="onCountAllToggle()"/>
-        <span class="count-all-label">Count all cells
-          <span class="count-all-sub">— no Trypan Blue, dead section disabled</span>
-        </span>
-      </label>
-    </div>
-
-    <!-- Dead counts -->
-    <div class="group-block dead-block" id="dead-block">
-      <div class="group-header">
-        🔴 Dead Cell Counts
-        <span class="lt-badge lt-badge-default">optional — Trypan Blue viability</span>
-      </div>
-      <div class="count-row">
-        <div class="count-field">
-          <label>Count 1 <span class="lt-opt">(optional)</span></label>
-          <input type="number" inputmode="numeric" id="dead1" placeholder="optional" min="0" oninput="calcStep1()"/>
-        </div>
-        <div class="count-field">
-          <label>Count 2 <span class="lt-opt">(optional — 2nd chamber)</span></label>
-          <input type="number" inputmode="numeric" id="dead2" placeholder="optional" min="0" oninput="calcStep1()"/>
-        </div>
-      </div>
-      <div class="via-note" id="via-note">Enter dead counts above to auto-calculate viability.</div>
-    </div>
-
-    <!-- Parameters -->
-    <div class="params-row">
-      <div>
-        <label>Dilution Factor</label>
-        <input type="number" inputmode="decimal" id="df" value="20" min="1" oninput="calcStep1()"/>
-      </div>
-      <div>
-        <label>Resuspension Volume (mL)</label>
-        <input type="number" inputmode="decimal" id="vol" placeholder="e.g. 2" min="0" step="0.1" oninput="calcStep1()"/>
-      </div>
-    </div>
-
-    </div><!-- /counting-section -->
-
-    <div class="lt-divider"></div>
-
-    <!-- Results -->
-    <div class="results-title">Results</div>
-    <div class="results-grid">
-      <div class="result-box">
-        <div class="r-label">Avg Count</div>
-        <div class="r-value" id="res-avg">—</div>
-        <div class="r-unit"  id="res-avg-note">from counts</div>
-      </div>
-      <div class="result-box hl-green">
-        <div class="r-label">Viability</div>
-        <div class="r-value" id="res-via">—</div>
-        <div class="r-unit"  id="res-via-note">from dead counts</div>
-      </div>
-      <div class="result-box hl-blue">
-        <div class="r-label">Final Concentration</div>
-        <div class="r-value" id="res-density">—</div>
-        <div class="r-unit"  id="res-density-note">cells/mL</div>
-      </div>
-      <div class="result-box hl-blue">
-        <div class="r-label" id="res-total-label">Total Live Cells</div>
-        <div class="r-value" id="res-total">—</div>
-        <div class="r-unit"  id="res-total-note">conc. × vol</div>
-      </div>
-    </div>
-    <div class="unit-legend">K = 1,000 &nbsp;·&nbsp; M = 1,000,000 &nbsp;·&nbsp; B = 1,000,000,000</div>
-
-    <!-- Export + Nav row -->
-    <div class="action-row">
-      <button class="lt-btn lt-btn-ghost" onclick="copyResults('count')">📋 Copy Results</button>
-      <button class="lt-btn lt-btn-ghost" onclick="downloadCsv('count')">⬇️ Export CSV</button>
-      <button class="lt-btn lt-btn-ghost" onclick="resetStep1()">↺ Reset</button>
-    </div>
-    <div class="export-note" id="export-note-s1"></div>
-
-    <div class="nav-row">
-      <div></div>
-      <button class="lt-btn lt-btn-primary" id="btn-next" onclick="goToStep2()" disabled>
-        Next: Dilution <span>→</span>
-      </button>
-    </div>
-
-  </div><!-- /step1 -->
-
-
-  <!-- ════════════════════════════════════
-       STEP 2 — Dilution (C1V1 = C2V2)
-  ════════════════════════════════════ -->
-  <div class="step-panel" id="step2">
-
-    <h1 class="lt-tool-title">⚗️ Dilution</h1>
-    <p class="lt-tool-subtitle">Leave the unknown field empty, then click Calculate.</p>
-
-    <div class="equation-banner">C₁V₁ = C₂V₂</div>
-
-    <div class="lt-alert lt-alert-danger hidden" id="dilution-error"></div>
-
-    <div class="dilution-grid">
-
-      <!-- C1 — locked from Step 1 -->
-      <div class="dil-field">
-        <label>
-          <span class="var-tag" id="c1-tag">C₁</span>
-          Stock Concentration
-        </label>
-        <div class="unit-wrap">
-          <input type="text" inputmode="decimal" id="c1" placeholder="—"
-                 readonly/>
-          <span class="unit" id="c1-unit">M/mL</span>
-        </div>
-        <div class="prefill-note" id="c1-note">← from Step 1</div>
-        <div class="lt-pill-group" id="c1-pills">
-          <button class="lt-pill" title="cells per mL" onclick="setUnit('c1','cells')">cells</button>
-          <button class="lt-pill" title="× 1,000 cells per mL" onclick="setUnit('c1','K')">K</button>
-          <button class="lt-pill active" title="× 1,000,000 cells per mL" onclick="setUnit('c1','M')">M</button>
-          <button class="lt-pill" title="× 1,000,000,000 cells per mL" onclick="setUnit('c1','B')">B</button>
-        </div>
-      </div>
-
-      <!-- C2 -->
-      <div class="dil-field">
-        <label>
-          <span class="var-tag" id="c2-tag">C₂</span>
-          Target Concentration
-        </label>
-        <div class="unit-wrap">
-          <input type="text" inputmode="decimal" id="c2" placeholder="leave empty to solve"
-                 oninput="onDilFieldInput('c2')"/>
-          <span class="unit" id="c2-unit">M/mL</span>
-        </div>
-        <div class="lt-pill-group" id="c2-pills">
-          <button class="lt-pill" title="cells per mL" onclick="setUnit('c2','cells')">cells</button>
-          <button class="lt-pill" title="× 1,000 cells per mL" onclick="setUnit('c2','K')">K</button>
-          <button class="lt-pill active" title="× 1,000,000 cells per mL" onclick="setUnit('c2','M')">M</button>
-          <button class="lt-pill" title="× 1,000,000,000 cells per mL" onclick="setUnit('c2','B')">B</button>
-        </div>
-      </div>
-
-      <!-- V1 -->
-      <div class="dil-field">
-        <label>
-          <span class="var-tag" id="v1-tag">V₁</span>
-          Volume from Stock
-        </label>
-        <div class="unit-wrap">
-          <input type="text" inputmode="decimal" id="v1" placeholder="leave empty to solve"
-                 oninput="onDilFieldInput('v1')"/>
-          <span class="unit" id="v1-unit">mL</span>
-        </div>
-        <div class="lt-pill-group" id="v1-pills">
-          <button class="lt-pill" title="microliters" onclick="setUnit('v1','uL')">µL</button>
-          <button class="lt-pill active" title="milliliters" onclick="setUnit('v1','mL')">mL</button>
-          <button class="lt-pill" title="liters" onclick="setUnit('v1','L')">L</button>
-        </div>
-      </div>
-
-      <!-- V2 -->
-      <div class="dil-field">
-        <label>
-          <span class="var-tag" id="v2-tag">V₂</span>
-          Final Volume
-        </label>
-        <div class="unit-wrap">
-          <input type="text" inputmode="decimal" id="v2" placeholder="leave empty to solve"
-                 oninput="onDilFieldInput('v2')"/>
-          <span class="unit" id="v2-unit">mL</span>
-        </div>
-        <div class="lt-pill-group" id="v2-pills">
-          <button class="lt-pill" title="microliters" onclick="setUnit('v2','uL')">µL</button>
-          <button class="lt-pill active" title="milliliters" onclick="setUnit('v2','mL')">mL</button>
-          <button class="lt-pill" title="liters" onclick="setUnit('v2','L')">L</button>
-        </div>
-      </div>
-
-    </div><!-- /dilution-grid -->
-
-    <div class="calc-btn-row">
-      <button class="lt-btn lt-btn-primary lt-btn--wide" onclick="calcDilution()">Calculate</button>
-    </div>
-
-    <!-- Answer box -->
-    <div class="answer-box hidden" id="answer-box">
-      <div class="ans-label" id="ans-label">Solving for —</div>
-      <div>
-        <span class="ans-value" id="ans-value">—</span>
-        <span class="ans-unit"  id="ans-unit"></span>
-      </div>
-      <div class="ans-sub" id="ans-sub"></div>
-    </div>
-
-    <!-- Media to add note -->
-    <div class="lt-alert lt-alert-info hidden" id="media-note"></div>
-
-    <!-- Stock volume warning -->
-    <div class="lt-alert hidden" id="stock-warning"></div>
-
-    <!-- Export row -->
-    <div class="action-row">
-      <button class="lt-btn lt-btn-ghost" onclick="copyResults('full')">📋 Copy All Results</button>
-      <button class="lt-btn lt-btn-ghost" onclick="downloadCsv('full')">⬇️ Export All CSV</button>
-    </div>
-    <div class="export-note" id="export-note-s2"></div>
-
-    <!-- Back / Reset row -->
-    <div class="dil-reset-row">
-      <button class="lt-btn lt-btn-ghost" onclick="goToStep1()">← Back</button>
-      <button class="lt-btn lt-btn-ghost" onclick="resetStep2()">↺ Reset dilution</button>
-    </div>
-
-  </div><!-- /step2 -->
-
-</div><!-- /card -->
-</div><!-- /lt-page-body -->
-
-<footer class="lt-footer">LabTools · Open source lab utilities</footer>
-
-<script>
-// ═══════════════════════════════════════════════════════════════════
-// ⟳ SYNC SECTION — adapted from tools/cell-count/index.html
-//
-//   This section (up to "END SYNC") contains a lightly adapted copy
-//   of the standalone Cell Count Calculator's logic.
-//
-//   If you fix a bug or add a feature to tools/cell-count/index.html,
-//   search this file for "⟳ SYNC" to find and apply the same changes.
-//
-//   Differences from standalone:
-//     • The calculate function is named calcStep1() instead of calculate()
-//     • calcStep1() writes step1FinalDensity for Step 2 to consume
-//     • calcStep1() also updates btn-next disabled state
-//     • Bypass mode (skip counting) is added before the main counting logic
-// ═══════════════════════════════════════════════════════════════════
-
-// ─────────────────────────────────────────────────────────────
-// State
-// (avgTwo, fmt, fmtSig, calcCellDensity, calcTotalCells, calcViabilityPct,
-//  bestVolumeDisplay, autoBestConcUnit, restrictToNumeric, makeDiagram, MODES
-//  are all from labtools-calc.js)
-// ─────────────────────────────────────────────────────────────
-
-/** Currently selected counting mode ID (1–4, matching MODES[].id). */
-let currentModeId     = 1;
-/** Final concentration (cells/mL) from Step 1, passed to the Step 2 dilution solver. */
-let step1FinalDensity = NaN;
-/** Resuspension volume (mL) from Step 1, used for stock-volume warnings in Step 2. */
-let step1TotalVolML   = NaN;
-
-// ─────────────────────────────────────────────────────────────
-// Mode selector UI  [⟳ SYNC with cell-count/index.html]
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Render the 4-option counting mode selector from the MODES array.
- * Identical to cell-count's buildModeSelector(); called once at init.
- */
-function buildModeSelector() {
-  const container = document.getElementById('mode-selector');
-  container.innerHTML = '';
-  MODES.forEach(m => {
-    const div = document.createElement('div');
-    div.className = 'mode-option' + (m.id === currentModeId ? ' active' : '');
-    div.innerHTML = `${makeDiagram(m.largeHL, m.smallHL)}<span class="mode-tag">${m.tag.replace('\n', '<br>')}</span>`;
-    div.onclick = () => selectMode(m.id);
-    container.appendChild(div);
-  });
-}
-
-/**
- * Activate a counting mode by ID and trigger a Step 1 recalculation.
- * Identical to cell-count's selectMode(); [⟳ SYNC]
- *
- * @param {number} id  Mode ID from MODES[].id (1–4)
- */
-function selectMode(id) {
-  currentModeId = id;
-  document.querySelectorAll('.mode-option').forEach((el, i) =>
-    el.classList.toggle('active', MODES[i].id === id));
-  const m = MODES.find(x => x.id === id);
-  document.getElementById('mode-desc').innerHTML =
-    `<span class="formula-inline">${m.formulaNote}</span>${m.desc}`;
-  document.getElementById('live-hint').textContent = m.hint;
-  calcStep1();
-}
-
-// ─────────────────────────────────────────────────────────────
-// Step 1 helpers  [⟳ SYNC with cell-count/index.html]
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Parse a text input value as a plain number, accepting comma-formatted
- * values (e.g. "1,500,000") and K/M/B suffix notation (e.g. "1.5M").
- * Used for the bypass concentration input and Step 2 dilution fields.
- *
- * @param {string} id  Element ID to read
- * @returns {number} Parsed base value, or NaN if empty/unparseable
- */
-function getNumVal(id) {
-  const val = document.getElementById(id).value.trim();
-  if (!val) return NaN;
-  let clean = val.replace(/,/g, '');
-  const suffixMatch = clean.match(/^([0-9.]+)\s*(K|M|B)$/i);
-  if (suffixMatch) {
-    const num    = parseFloat(suffixMatch[1]);
-    const suffix = suffixMatch[2].toUpperCase();
-    const mult   = suffix === 'K' ? 1e3 : suffix === 'M' ? 1e6 : 1e9;
-    return num * mult;
-  }
-  if (/^[0-9.e+-]+$/i.test(clean)) {
-    const parsed = parseFloat(clean);
-    return isNaN(parsed) ? NaN : parsed;
-  }
-  return parseFloat(clean);
-}
-
-/** Strip commas when the user focuses a text input so editing is easy. */
-function setupCommaInput(id) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.addEventListener('focus', function () {
-    const n = parseFloat(this.value.replace(/,/g, ''));
-    this.value = isNaN(n) ? '' : n.toString();
-  });
-  el.addEventListener('blur', function () { applyCommaFormat(this); });
-  el.addEventListener('keydown', function (e) { if (e.key === 'Enter') this.blur(); });
-}
-
-/** Re-insert thousands commas into a text input value after editing. */
-function applyCommaFormat(el) {
-  let raw = el.value.replace(/[^0-9.]/g, '');
-  const dot = raw.indexOf('.');
-  if (dot !== -1)
-    raw = raw.slice(0, dot + 1) + raw.slice(dot + 1).replace(/\./g, '');
-  if (raw === '' || raw === '.') { el.value = raw; return; }
-  const parts  = raw.split('.');
-  const intStr = parts[0] === '' ? '0' : parts[0];
-  const intVal = parseInt(intStr, 10);
-  const decPart = parts.length > 1 ? '.' + parts[1] : '';
-  el.value = intVal.toLocaleString('en-US') + decPart;
-}
-
-/**
- * Handle the "I already have my cell concentration" bypass checkbox.
- * When enabled: shows the direct-entry block, greys the counting section,
- * and clears all counting inputs.
- * When disabled: hides the direct-entry block, re-enables counting, clears
- * the bypass concentration field.
- */
-function onBypassToggle() {
-  const bypassed = document.getElementById('bypass-toggle').checked;
-  document.getElementById('bypass-row').classList.toggle('active', bypassed);
-  document.getElementById('bypass-conc-block').classList.toggle('visible', bypassed);
-  document.getElementById('counting-section').classList.toggle('lt-disabled', bypassed);
-  if (bypassed) {
-    ['live1', 'live2', 'dead1', 'dead2'].forEach(id => document.getElementById(id).value = '');
-    document.getElementById('count-all-toggle').checked = false;
-    document.getElementById('dead-block').classList.remove('disabled');
-  } else {
-    document.getElementById('bypass-conc').value = '';
-  }
-  calcStep1();
-}
-
-/**
- * Handle the "Count all cells" checkbox in Step 1.
- * Disables the dead-cell block (greys it, clears inputs) when checked.
- * [⟳ SYNC with cell-count/index.html]
- */
-function onCountAllToggle() {
-  const isAll = document.getElementById('count-all-toggle').checked;
-  const deadBlock = document.getElementById('dead-block');
-  deadBlock.classList.toggle('disabled', isAll);
-  if (isAll) {
-    document.getElementById('dead1').value = '';
-    document.getElementById('dead2').value = '';
-  }
-  calcStep1();
-}
-
-// ─────────────────────────────────────────────────────────────
-// Bypass concentration unit
-// (defined independently from Step 2's CONC_UNITS so Step 1
-//  bypass works even before Step 2 is initialised)
-// ─────────────────────────────────────────────────────────────
-const BYPASS_CONC_UNITS = {
-  cells: { label: 'cells/mL', baseVal: 1   },
-  K:     { label: 'K/mL',     baseVal: 1e3 },
-  M:     { label: 'M/mL',     baseVal: 1e6 },
-  B:     { label: 'B/mL',     baseVal: 1e9 },
-};
-let bypassConcUnitKey = 'M';
-
-/**
- * Switch the bypass concentration display unit (cells / K / M / B).
- * Converts the currently displayed value so the underlying cells/mL
- * quantity is preserved when the user changes units.
- *
- * @param {string} unitKey  Key from BYPASS_CONC_UNITS ('cells'|'K'|'M'|'B')
- */
-function setBypassUnit(unitKey) {
-  const oldUnit = BYPASS_CONC_UNITS[bypassConcUnitKey];
-  bypassConcUnitKey = unitKey;
-  const newUnit = BYPASS_CONC_UNITS[unitKey];
-
-  document.getElementById('bypass-conc-unit').textContent = newUnit.label;
-  document.querySelectorAll('#bypass-conc-pills .lt-pill').forEach(b =>
-    b.classList.toggle('active', b.textContent.trim() === unitKey));
-
-  // Convert displayed value to the new unit
-  const el  = document.getElementById('bypass-conc');
-  const raw = parseFloat(el.value.replace(/,/g, ''));
-  if (!isNaN(raw)) el.value = String(parseFloat((raw * oldUnit.baseVal / newUnit.baseVal).toPrecision(4)));
-
-  calcStep1();
-}
-
-// ─────────────────────────────────────────────────────────────
-// Step 1 calculate  [⟳ SYNC with cell-count/index.html — calcStep1 ≈ calculate]
-// ─────────────────────────────────────────────────────────────
-function calcStep1() {
-  // ── Bypass mode: user enters known concentration directly ──
-  const bypassed = document.getElementById('bypass-toggle').checked;
-  if (bypassed) {
-    const bypassRaw = getNumVal('bypass-conc');
-    const bypassVal = isNaN(bypassRaw) ? NaN : bypassRaw * BYPASS_CONC_UNITS[bypassConcUnitKey].baseVal;
-    step1FinalDensity = (!isNaN(bypassVal) && bypassVal > 0) ? bypassVal : NaN;
-    step1TotalVolML   = NaN; // no resuspension volume in bypass mode
-
-    document.getElementById('res-avg').textContent       = '—';
-    document.getElementById('res-avg-note').textContent  = 'bypassed';
-    document.getElementById('res-via').textContent       = '—';
-    document.getElementById('res-via-note').textContent  = 'bypassed';
-    document.getElementById('via-note').textContent      = '';
-    document.getElementById('via-note').className        = 'via-note';
-    document.getElementById('res-total-label').textContent = 'Total Cells';
-    document.getElementById('res-density').textContent      = fmt(step1FinalDensity);
-    document.getElementById('res-density-note').textContent = !isNaN(step1FinalDensity) ? 'cells/mL (entered)' : 'cells/mL';
-    document.getElementById('res-total').textContent        = '—';
-    document.getElementById('res-total-note').textContent   = '—';
-    document.getElementById('btn-next').disabled = isNaN(step1FinalDensity);
-    return;
-  }
-
-  const mode  = MODES.find(m => m.id === currentModeId);
-  const isAll = document.getElementById('count-all-toggle').checked;
-  const df    = parseFloat(document.getElementById('df').value);
-  const vol   = parseFloat(document.getElementById('vol').value);
-  step1TotalVolML = (!isNaN(vol) && vol > 0) ? vol : NaN;
-
-  const live1 = parseFloat(document.getElementById('live1').value);
-  const live2 = parseFloat(document.getElementById('live2').value);
-  const dead1 = parseFloat(document.getElementById('dead1').value);
-  const dead2 = parseFloat(document.getElementById('dead2').value);
-
-  // Guard: negative counts are physically impossible  [⟳ SYNC fix]
-  if ((!isNaN(live1) && live1 < 0) || (!isNaN(live2) && live2 < 0) ||
-      (!isNaN(dead1) && dead1 < 0) || (!isNaN(dead2) && dead2 < 0)) {
-    step1FinalDensity = NaN;
-    document.getElementById('res-avg').textContent      = '—';
-    document.getElementById('res-density').textContent  = '—';
-    document.getElementById('res-total').textContent    = '—';
-    document.getElementById('via-note').textContent     = '⚠ Counts cannot be negative.';
-    document.getElementById('via-note').className       = 'via-note';
-    document.getElementById('btn-next').disabled = true;
-    return;
-  }
-
-  const liveAvg = avgTwo(live1, live2);
-  const deadAvg = avgTwo(dead1, dead2);
-  const avgLive = liveAvg.val;
-  const avgDead = deadAvg.val;
-
-  // Core calculations via shared utilities
-  const finalDensity = calcCellDensity(avgLive, mode.multiplier, df);
-  const totalCells   = calcTotalCells(finalDensity, vol);
-
-  step1FinalDensity = finalDensity; // pass to Step 2
-
-  // Viability — only when dead counts are entered (not in count-all mode)
-  const hasDeadAny = !isAll && deadAvg.n > 0;
-  const viability  = hasDeadAny ? calcViabilityPct(avgLive, avgDead) : NaN;
-
-  // avg count
-  document.getElementById('res-avg').textContent =
-    !isNaN(avgLive) ? avgLive.toFixed(1) : '—';
-  document.getElementById('res-avg-note').textContent =
-    !isNaN(avgLive) ? (liveAvg.n === 2 ? 'avg of 2 counts' : 'single count') : 'from counts';
-
-  // viability
-  if (isAll) {
-    document.getElementById('res-via').textContent      = 'N/A';
-    document.getElementById('res-via-note').textContent = 'count-all mode';
-    document.getElementById('via-note').textContent     = 'Dead cell counting disabled — all cells counted as live.';
-    document.getElementById('via-note').className       = 'via-note';
-  } else if (!isNaN(viability)) {
-    document.getElementById('res-via').textContent      = viability.toFixed(1) + '%';
-    document.getElementById('res-via-note').textContent = deadAvg.n === 2 ? 'avg of 2 dead counts' : 'from dead count';
-    document.getElementById('via-note').textContent     = `✓ Viability: ${viability.toFixed(1)}%`;
-    document.getElementById('via-note').className       = 'via-note computed';
-  } else if (hasDeadAny) {
-    document.getElementById('res-via').textContent      = '—';
-    document.getElementById('res-via-note').textContent = 'waiting for live count';
-    document.getElementById('via-note').textContent     = 'Waiting for live count to compute viability.';
-    document.getElementById('via-note').className       = 'via-note';
-  } else {
-    document.getElementById('res-via').textContent      = '—';
-    document.getElementById('res-via-note').textContent = 'enter dead counts above';
-    document.getElementById('via-note').textContent     = 'Enter dead counts above to auto-calculate viability.';
-    document.getElementById('via-note').className       = 'via-note';
-  }
-
-  // total label
-  document.getElementById('res-total-label').textContent = isAll ? 'Total Cells' : 'Total Live Cells';
-
-  // density + total
-  document.getElementById('res-density').textContent      = fmt(finalDensity);
-  document.getElementById('res-density-note').textContent = 'cells/mL';
-  document.getElementById('res-total').textContent        = fmt(totalCells);
-  document.getElementById('res-total-note').textContent   =
-    !isNaN(finalDensity) && !isNaN(vol) && vol > 0 ? `conc. × ${vol} mL`
-    : !isNaN(finalDensity) ? 'enter resuspension vol' : '—';
-
-  // enable Next button only when we have a valid density
-  document.getElementById('btn-next').disabled = isNaN(finalDensity);
-}
-
-// ═══════════════════════════════════════════════════════════════════
-// ⟳ END SYNC (tools/cell-count/index.html)
-// ═══════════════════════════════════════════════════════════════════
-
-
-// ─────────────────────────────────────────────────────────────
-// Step navigation
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Transition from Step 1 (cell count) to Step 2 (dilution).
- * Pre-fills C₁ with the Step 1 final density, selecting the best
- * display unit automatically via autoBestConcUnit(). Slides step2 in
- * from the right and updates the step-bar pip states.
- */
-function goToStep2() {
-  // Pre-fill C1 from Step 1 density — auto-select the best unit scale
-  const c1Input = document.getElementById('c1');
-  if (!isNaN(step1FinalDensity)) {
-    const u = autoBestConcUnit(step1FinalDensity);
-    dilState.c1.unitKey = u.pillText === 'cells' ? 'cells' : u.pillText;
-    document.getElementById('c1-unit').textContent = u.label;
-    document.querySelectorAll('#c1-pills .lt-pill').forEach(b =>
-      b.classList.toggle('active', b.textContent.trim() === u.pillText));
-    c1Input.value = fmt4(step1FinalDensity / u.mult);
-    document.getElementById('c1-note').style.display = '';
-  } else {
-    c1Input.value = '';
-    document.getElementById('c1-note').style.display = 'none';
-  }
-  renderDilFieldState('c1');
-  hideDilError();
-  document.getElementById('answer-box').classList.add('hidden');
-  document.getElementById('media-note').classList.add('hidden');
-  document.getElementById('stock-warning').className = 'lt-alert hidden';
-
-  document.getElementById('step1').classList.remove('active');
-  const s2 = document.getElementById('step2');
-  s2.classList.add('active');
-  s2.classList.remove('slide-back');
-  void s2.offsetWidth; // force reflow for animation
-
-  document.getElementById('pip1').classList.remove('active');
-  document.getElementById('pip1').classList.add('done');
-  document.getElementById('pip2').classList.add('active');
-  document.getElementById('connector').classList.add('done');
-}
-
-/**
- * Slide back to Step 1 from Step 2.
- * Adds .slide-back to trigger the leftward slide animation and
- * resets the step-bar pip states to reflect Step 1 being active.
- */
-function goToStep1() {
-  document.getElementById('step2').classList.remove('active');
-  const s1 = document.getElementById('step1');
-  s1.classList.remove('slide-back'); // reset so animation re-triggers
-  s1.classList.add('active');
-  void s1.offsetWidth; // force reflow
-  s1.classList.add('slide-back');
-
-  document.getElementById('pip2').classList.remove('active');
-  document.getElementById('pip1').classList.remove('done');
-  document.getElementById('pip1').classList.add('active');
-  document.getElementById('connector').classList.remove('done');
-}
-
-
-// ─────────────────────────────────────────────────────────────
-// Step 2 — Unit registry
-// Base units: concentration in cells/mL, volume in µL.
-// Formula: C1_base × V1_base = C2_base × V2_base
-// (mixed units cancel identically on both sides)
-// ─────────────────────────────────────────────────────────────
-const CONC_UNITS = {
-  cells: { label: 'cells/mL', baseVal: 1   },
-  K:     { label: 'K/mL',     baseVal: 1e3 },
-  M:     { label: 'M/mL',     baseVal: 1e6 },
-  B:     { label: 'B/mL',     baseVal: 1e9 },
-};
-const VOL_UNITS = {
-  uL: { label: 'µL', baseVal: 1    },
-  mL: { label: 'mL', baseVal: 1e3  },
-  L:  { label: 'L',  baseVal: 1e6  },
-};
-const FIELD_UNITS = {
-  c1: CONC_UNITS, c2: CONC_UNITS,
-  v1: VOL_UNITS,  v2: VOL_UNITS,
-};
-
-// Per-field state. 'from': 'inherited' | 'input' | 'calculated'
-const dilState = {
-  c1: { from: 'inherited', unitKey: 'M'  },
-  c2: { from: 'input',     unitKey: 'M'  },
-  v1: { from: 'input',     unitKey: 'mL' },
-  v2: { from: 'input',     unitKey: 'mL' },
-};
-
-/** Return the active unit object for a field. */
-function getUnit(field) {
-  return FIELD_UNITS[field][dilState[field].unitKey];
-}
-
-/**
- * Parse a field's displayed value into base units.
- * Accepts plain numbers and comma-formatted numbers.
- * Returns NaN if the field is empty or unparseable.
- */
-function getBaseVal(field) {
-  const raw = document.getElementById(field).value.replace(/,/g, '').trim();
-  if (raw === '') return NaN;
-  const n = parseFloat(raw);
-  return isNaN(n) ? NaN : n * getUnit(field).baseVal;
-}
-
-/** Format a number to at most 4 significant figures for display. */
-function fmt4(n) {
-  if (!isFinite(n) || n == null) return '—';
-  if (n === 0) return '0';
-  const abs = Math.abs(n);
-  if (abs < 1e-3) return parseFloat(n.toPrecision(4)).toExponential();
-  if (abs >= 1e4)  return parseFloat(n.toPrecision(4)).toLocaleString('en-US', { maximumFractionDigits: 0 });
-  return parseFloat(n.toPrecision(4)).toString();
-}
-
-/** Sync an input's CSS classes and readonly state to its dilState. */
-function renderDilFieldState(field) {
-  const el  = document.getElementById(field);
-  const tag = document.getElementById(field + '-tag');
-  const s   = dilState[field].from;
-  el.classList.toggle('prefilled',  s === 'inherited');
-  el.classList.toggle('solving',    s === 'calculated');
-  el.readOnly = (s === 'inherited');
-  if (tag) tag.classList.toggle('solving', s === 'calculated');
-}
-
-/** Called on every keystroke in an editable dilution field. */
-function onDilFieldInput(field) {
-  if (dilState[field].from === 'calculated') {
-    dilState[field].from = 'input';
-    renderDilFieldState(field);
-  }
-}
-
-/**
- * Switch the display unit for a field.
- * Converts the currently displayed value so the underlying quantity is preserved.
- */
-function setUnit(field, unitKey) {
-  const oldUnit = getUnit(field);
-  dilState[field].unitKey = unitKey;
-  const newUnit = getUnit(field);
-
-  // Update label and active pill
-  document.getElementById(field + '-unit').textContent = newUnit.label;
-  document.querySelectorAll('#' + field + '-pills .lt-pill').forEach(b =>
-    b.classList.toggle('active', b.textContent.trim() === unitKey ||
-      (unitKey === 'uL' && b.textContent.trim() === 'µL')));
-
-  // Convert displayed value to the new unit (preserves base quantity)
-  const el  = document.getElementById(field);
-  const raw = parseFloat(el.value.replace(/,/g, ''));
-  if (!isNaN(raw)) {
-    el.value = fmt4(raw * oldUnit.baseVal / newUnit.baseVal);
-  }
-}
-
-/** Show the dilution error strip with a message. */
-function showDilError(msg) {
-  const el = document.getElementById('dilution-error');
-  el.textContent = msg;
-  el.classList.remove('hidden');
-}
-
-/** Hide the dilution error strip and clear its message. */
-function hideDilError() {
-  const el = document.getElementById('dilution-error');
-  el.textContent = '';
-  el.classList.add('hidden');
-}
-
-
-// ─────────────────────────────────────────────────────────────
-// Step 2 — Dilution solver (C₁V₁ = C₂V₂)
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Solve the dilution equation C₁V₁ = C₂V₂ for the one empty field.
- *
- * Logic:
- * 1. Read all four fields as base-unit values (cells/mL and µL).
- * 2. If exactly one is empty, solve for it algebraically.
- * 3. If all four are filled, re-solve the previously calculated field.
- * 4. Write the result into the input, show the answer box, and compute
- *    a "media to add" note (V₂ − V₁) plus a stock-volume warning
- *    when V₁ approaches or exceeds the Step 1 resuspension volume.
- */
-function calcDilution() {
-  hideDilError();
-
-  const ansBox    = document.getElementById('answer-box');
-  const mediaNote = document.getElementById('media-note');
-
-  // Gather base-unit values; collect empty (non-C1) fields
-  const baseVals = {};
-  const emptyFields = [];
-
-  for (const id of ['c1', 'c2', 'v1', 'v2']) {
-    const val = getBaseVal(id);
-    if (isNaN(val)) {
-      emptyFields.push(id);
-    } else {
-      baseVals[id] = val;
-    }
-  }
-
-  // C1 is always locked — it should never be empty
-  if (emptyFields.includes('c1')) {
-    showDilError('C₁ is inherited from Step 1 — go back if the concentration needs updating.');
-    ansBox.classList.add('hidden');
-    mediaNote.classList.add('hidden');
-    return;
-  }
-
-  // Determine which field to solve
-  let solve = null;
-
-  if (emptyFields.length === 1) {
-    // Exactly one empty: solve for it
-    solve = emptyFields[0];
-  } else if (emptyFields.length === 0) {
-    // All filled — re-solve the previously calculated field if one exists
-    solve = ['c2', 'v1', 'v2'].find(id => dilState[id].from === 'calculated') || null;
-    if (!solve) {
-      showDilError('All fields are filled. Clear the value you want to solve for, then click Calculate.');
-      ansBox.classList.add('hidden');
-      mediaNote.classList.add('hidden');
-      return;
-    }
-    // Remove the calculated field's value from baseVals so it is re-derived
-    delete baseVals[solve];
-  } else {
-    showDilError(`${emptyFields.length} fields are empty — fill all but one, then click Calculate.`);
-    ansBox.classList.add('hidden');
-    mediaNote.classList.add('hidden');
-    return;
-  }
-
-  // Validate positive values (negative concentrations/volumes are physically impossible)
-  for (const [id, val] of Object.entries(baseVals)) {
-    if (val <= 0) {
-      showDilError(`${id.toUpperCase()} must be a positive value.`);
-      ansBox.classList.add('hidden');
-      mediaNote.classList.add('hidden');
-      return;
-    }
-  }
-
-  // Solve using base units: C1 × V1 = C2 × V2
-  const { c1, c2, v1, v2 } = baseVals;
-  let result_base;
-  if (solve === 'c2') result_base = (c1 * v1) / v2;
-  if (solve === 'v1') result_base = (c2 * v2) / c1;
-  if (solve === 'v2') result_base = (c1 * v1) / c2;
-
-  if (!isFinite(result_base) || result_base <= 0) {
-    showDilError('Invalid result — check that all inputs are positive numbers.');
-    ansBox.classList.add('hidden');
-    mediaNote.classList.add('hidden');
-    return;
-  }
-
-  const result_disp = result_base / getUnit(solve).baseVal;
-
-  // Update field state: reset any old 'calculated' field → 'input', mark new solve
-  for (const id of ['c2', 'v1', 'v2']) {
-    if (id !== solve && dilState[id].from === 'calculated') {
-      dilState[id].from = 'input';
-    }
-  }
-  dilState[solve].from = 'calculated';
-
-  // Write result into the solved input
-  document.getElementById(solve).value = fmt4(result_disp);
-
-  // Sync all field visual states
-  ['c1', 'c2', 'v1', 'v2'].forEach(renderDilFieldState);
-
-  // ── Answer box ──
-  const FIELD_LABELS = {
-    c1: 'C₁ — Stock Concentration', c2: 'C₂ — Target Concentration',
-    v1: 'V₁ — Volume from Stock',   v2: 'V₂ — Final Volume',
-  };
-  document.getElementById('ans-label').textContent = 'Solved: ' + FIELD_LABELS[solve];
-  document.getElementById('ans-value').textContent = fmt4(result_disp);
-  document.getElementById('ans-unit').textContent  = getUnit(solve).label;
-
-  // Verification equation (all values in their display units)
-  const allBase = { c1: baseVals.c1, c2: baseVals.c2, v1: baseVals.v1, v2: baseVals.v2 };
-  allBase[solve] = result_base;
-  const dc1 = fmt4(allBase.c1 / getUnit('c1').baseVal);
-  const dc2 = fmt4(allBase.c2 / getUnit('c2').baseVal);
-  const dv1 = fmt4(allBase.v1 / getUnit('v1').baseVal);
-  const dv2 = fmt4(allBase.v2 / getUnit('v2').baseVal);
-  document.getElementById('ans-sub').textContent =
-    `${dc1} ${getUnit('c1').label} × ${dv1} ${getUnit('v1').label}` +
-    ` = ${dc2} ${getUnit('c2').label} × ${dv2} ${getUnit('v2').label}`;
-
-  ansBox.classList.remove('hidden');
-
-  // ── Media-to-add note ──
-  // V base units are µL; bestVolumeDisplay() takes mL, so divide by 1000
-  const v1_uL = allBase.v1;
-  const v2_uL = allBase.v2;
-  const mediaToAdd_uL = v2_uL - v1_uL;
-
-  if (isFinite(mediaToAdd_uL) && mediaToAdd_uL >= 0) {
-    const mDisp = bestVolumeDisplay(mediaToAdd_uL / 1000);
-    const sDisp = bestVolumeDisplay(v1_uL / 1000);
-    const tDisp = bestVolumeDisplay(v2_uL / 1000);
-    const c2_disp_val = fmt4(allBase.c2 / getUnit('c2').baseVal);
-    mediaNote.innerHTML =
-      `💧 Add <strong>${fmt4(mDisp.val)} ${mDisp.unit}</strong> of media ` +
-      `to <strong>${fmt4(sDisp.val)} ${sDisp.unit}</strong> of stock ` +
-      `→ ${fmt4(tDisp.val)} ${tDisp.unit} total ` +
-      `at <strong>${c2_disp_val} ${getUnit('c2').label}</strong>`;
-    mediaNote.classList.remove('hidden');
-  } else {
-    mediaNote.classList.add('hidden');
-  }
-
-  // ── Stock volume warning ──
-  const stockWarn = document.getElementById('stock-warning');
-  const v1_mL = v1_uL / 1000;
-  if (isFinite(v1_mL) && !isNaN(step1TotalVolML)) {
-    const pct = (v1_mL / step1TotalVolML) * 100;
-    const v1Disp  = bestVolumeDisplay(v1_mL);
-    const totDisp = bestVolumeDisplay(step1TotalVolML);
-    if (pct >= 100) {
-      stockWarn.textContent =
-        `⛔ Insufficient stock: you need ${fmt4(v1Disp.val)} ${v1Disp.unit} from stock, ` +
-        `but your total resuspension volume is only ${fmt4(totDisp.val)} ${totDisp.unit}. ` +
-        `This dilution cannot be made — try resuspending in a larger volume or choosing a higher target density.`;
-      stockWarn.className = 'lt-alert lt-alert-danger';
-    } else if (pct >= 90) {
-      stockWarn.textContent =
-        `⚠ Low stock: you need ${fmt4(v1Disp.val)} ${v1Disp.unit} from stock ` +
-        `(${pct.toFixed(0)}% of your ${fmt4(totDisp.val)} ${totDisp.unit} resuspension volume). ` +
-        `You may not have enough — consider a smaller final volume or a higher target density.`;
-      stockWarn.className = 'lt-alert lt-alert-warn';
-    } else {
-      stockWarn.className = 'lt-alert hidden';
-    }
-  } else {
-    stockWarn.className = 'lt-alert hidden';
-  }
-}
-
-
-// ─────────────────────────────────────────────────────────────
-// Resets
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Reset all Step 1 inputs (counts, DF, volume, bypass) to defaults.
- * Restores the bypass unit to M/mL and triggers a recalculation.
- */
-function resetStep1() {
-  document.getElementById('bypass-toggle').checked = false;
-  document.getElementById('bypass-row').classList.remove('active');
-  document.getElementById('bypass-conc-block').classList.remove('visible');
-  document.getElementById('bypass-conc').value = '';
-  setBypassUnit('M'); // reset unit to default
-  document.getElementById('counting-section').classList.remove('lt-disabled');
-  ['live1', 'live2', 'dead1', 'dead2', 'vol'].forEach(id =>
-    document.getElementById(id).value = '');
-  document.getElementById('df').value = '20';
-  document.getElementById('count-all-toggle').checked = false;
-  document.getElementById('dead-block').classList.remove('disabled');
-  calcStep1();
-}
-
-/**
- * Clear editable Step 2 fields (C₂, V₁, V₂) and restore C₁ from the
- * Step 1 density. Hides the answer box, media note, and all warnings.
- */
-function resetStep2() {
-  // Clear editable fields and reset their state
-  for (const id of ['c2', 'v1', 'v2']) {
-    document.getElementById(id).value = '';
-    dilState[id].from = 'input';
-  }
-
-  // Restore C1 with best auto-selected unit from Step 1 density
-  const c1El = document.getElementById('c1');
-  if (!isNaN(step1FinalDensity)) {
-    const u = autoBestConcUnit(step1FinalDensity);
-    dilState.c1.unitKey = u.pillText === 'cells' ? 'cells' : u.pillText;
-    document.getElementById('c1-unit').textContent = u.label;
-    document.querySelectorAll('#c1-pills .lt-pill').forEach(b =>
-      b.classList.toggle('active', b.textContent.trim() === u.pillText));
-    c1El.value = fmt4(step1FinalDensity / u.mult);
-  } else {
-    c1El.value = '';
-  }
-
-  // Sync all visual states
-  ['c1', 'c2', 'v1', 'v2'].forEach(renderDilFieldState);
-
-  // Hide answer, media note, stock warning, and error
-  document.getElementById('answer-box').classList.add('hidden');
-  document.getElementById('media-note').classList.add('hidden');
-  document.getElementById('stock-warning').className = 'lt-alert hidden';
-  hideDilError();
-}
-
-
-// ─────────────────────────────────────────────────────────────
-// Export helpers
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Collect Step 1 (cell count) values as [field, value] rows.
- * Returns a minimal bypass summary when the bypass mode is active.
- *
- * @returns {Array<[string, string]>}
- */
-function getCellCountRows() {
-  const bypassed = document.getElementById('bypass-toggle').checked;
-  if (bypassed) {
-    return [
-      ['=== Cell Count ===', ''],
-      ['Mode',                            'Bypass — concentration entered directly'],
-      ['Known concentration (cells/mL)',  document.getElementById('res-density').textContent],
-      ['Final concentration (cells/mL)', document.getElementById('res-density').textContent],
-    ];
-  }
-  const mode  = MODES.find(m => m.id === currentModeId);
-  const isAll = document.getElementById('count-all-toggle').checked;
-  return [
-    ['=== Cell Count ===', ''],
-    ['Counting mode',                     mode.tag.replace(/\n/g, ' ')],
-    ['Formula',                           mode.formulaNote],
-    ['Count all cells (no Trypan Blue)',  isAll ? 'Yes' : 'No'],
-    ['Live count 1',                      document.getElementById('live1').value || ''],
-    ['Live count 2',                      document.getElementById('live2').value || ''],
-    ['Dead count 1',                      document.getElementById('dead1').value || ''],
-    ['Dead count 2',                      document.getElementById('dead2').value || ''],
-    ['Dilution factor',                   document.getElementById('df').value   || ''],
-    ['Resuspension volume (mL)',          document.getElementById('vol').value  || ''],
-    ['Average live count',               document.getElementById('res-avg').textContent],
-    ['Viability',                         document.getElementById('res-via').textContent],
-    ['Final concentration (cells/mL)',    document.getElementById('res-density').textContent],
-    ['Total cells',                       document.getElementById('res-total').textContent],
-  ];
-}
-
-/**
- * Collect Step 2 (dilution) values as [field, value] rows.
- * Includes the solved field, its value, and the media-to-add note.
- *
- * @returns {Array<[string, string]>}
- */
-function getDilutionRows() {
-  const ansLabel  = document.getElementById('ans-label').textContent;
-  const ansValue  = document.getElementById('ans-value').textContent;
-  const ansUnit   = document.getElementById('ans-unit').textContent;
-  const mediaText = document.getElementById('media-note').classList.contains('hidden')
-    ? '' : document.getElementById('media-note').innerText;
-  return [
-    ['=== Dilution (C₁V₁ = C₂V₂) ===', ''],
-    [`C₁ — Stock concentration (${getUnit('c1').label})`,  document.getElementById('c1').value],
-    [`V₁ — Volume from stock (${getUnit('v1').label})`,    document.getElementById('v1').value],
-    [`C₂ — Target concentration (${getUnit('c2').label})`, document.getElementById('c2').value],
-    [`V₂ — Final volume (${getUnit('v2').label})`,         document.getElementById('v2').value],
-    ['Solved for',    ansLabel.replace('Solved: ', '')],
-    ['Solved value',  ansValue + (ansUnit ? ' ' + ansUnit : '')],
-    ['Media to add',  mediaText],
-  ];
-}
-
-/**
- * Convert a rows array into an RFC-4180 CSV string.
- * All fields are double-quoted; embedded quotes are escaped by doubling.
- *
- * @param {Array<string[]>} rows
- * @returns {string}
- */
-function makeCsv(rows) {
-  return rows.map(r => r.map(cell => {
-    const text = String(cell).replace(/"/g, '""');
-    return `"${text}"`;
-  }).join(',')).join('\n');
-}
-
-/**
- * Write a status message to the export note below whichever step is
- * currently active (Step 1 or Step 2).
- *
- * @param {string} msg
- */
-function setExportNote(msg) {
-  const s1     = document.getElementById('step1');
-  const noteId = s1.classList.contains('active') ? 'export-note-s1' : 'export-note-s2';
-  document.getElementById(noteId).textContent = msg;
-}
-
-/**
- * Download results as a CSV file.
- *
- * @param {'count'|'full'} scope
- *   'count' — Step 1 data only.
- *   'full'  — Step 1 + Step 2 dilution data combined.
- */
-function downloadCsv(scope) {
-  const rows = scope === 'full'
-    ? [...getCellCountRows(), ['', ''], ...getDilutionRows()]
-    : getCellCountRows();
-  const csv  = makeCsv([['Field', 'Value'], ...rows]);
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  a.href     = url;
-  a.download = scope === 'full' ? 'seeding-calc-results.csv' : 'cell-count-results.csv';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  setExportNote('CSV file generated for download.');
-}
-
-/**
- * Copy a plain-text summary to the clipboard.
- * Falls back to the textarea execCommand technique for older browsers.
- *
- * @param {'count'|'full'} scope  Same as downloadCsv().
- */
-function copyResults(scope) {
-  const rows = scope === 'full'
-    ? [...getCellCountRows(), ['', ''], ...getDilutionRows()]
-    : getCellCountRows();
-  const text = ['Cell Seeding Calculator Results', '',
-    ...rows.map(r => `${r[0]}: ${r[1]}`)].join('\n');
-
-  if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text)
-      .then(() => setExportNote('Results copied to clipboard.'))
-      .catch(() => fallbackCopyText(text));
-  } else {
-    fallbackCopyText(text);
-  }
-}
-
-/**
- * Legacy clipboard copy via document.execCommand('copy').
- * Used when navigator.clipboard is unavailable (non-HTTPS or older browsers).
- *
- * @param {string} text
- */
-function fallbackCopyText(text) {
-  const ta = document.createElement('textarea');
-  ta.value = text;
-  ta.setAttribute('readonly', '');
-  ta.style.position = 'absolute';
-  ta.style.left = '-9999px';
-  document.body.appendChild(ta);
-  ta.select();
-  try {
-    document.execCommand('copy');
-    setExportNote('Results copied to clipboard.');
-  } catch {
-    setExportNote('Unable to copy — use Export CSV instead.');
-  }
-  document.body.removeChild(ta);
-}
-
-
-// ─────────────────────────────────────────────────────────────
-// Init
-// ─────────────────────────────────────────────────────────────
-buildModeSelector();
-selectMode(currentModeId);
-document.getElementById('c1-note').style.display = 'none';
-setupCommaInput('bypass-conc');
-// c1 is readonly (inherited from Step 1) — no comma input setup needed
-setupCommaInput('c2');
-// Apply initial visual state to all dilution fields
-['c1', 'c2', 'v1', 'v2'].forEach(renderDilFieldState);
-
-// Restrict all number inputs; text-based dilution fields handle their own parsing
-document.querySelectorAll('input[type="number"]')
-  .forEach(el => el.addEventListener('keydown', restrictToNumeric));
-
-// ─── Workbench integration ──────────────────────────────────────────────────
-const WB_TOOL = 'seeding-calc';
-const WB_PRODUCES_TYPE = 'seeding-plan';
-const WB_CONSUMES_TYPES = ['conc-data', 'sample-list'];
-
-function wbCurrentDensityCellsPerML() {
-  // Step 1 density (cells/mL) — from the bypass input or the live count result
-  const bypassEl = document.getElementById('bypass-conc');
-  const bypassOn = document.getElementById('bypass-toggle') && document.getElementById('bypass-toggle').checked;
-  if (bypassOn && bypassEl && bypassEl.value.trim()) {
-    const unit = BYPASS_CONC_UNITS[bypassConcUnitKey] || BYPASS_CONC_UNITS.M;
-    return parseFloat(bypassEl.value) * unit.baseVal;
-  }
-  return isNaN(step1FinalDensity) ? NaN : step1FinalDensity;
-}
-
-function serializeForWorkbench() {
-  const density = wbCurrentDensityCellsPerML();
-  const c1 = document.getElementById('c1');
-  const c2 = document.getElementById('c2');
-  const v1 = document.getElementById('v1');
-  const v2 = document.getElementById('v2');
-  return {
-    stockConc: isNaN(density) ? null : density,   // cells/mL
-    unit: 'cells/mL',
-    c1: c1 && c1.value.trim() ? c1.value.trim() : null,
-    c2: c2 && c2.value.trim() ? c2.value.trim() : null,
-    v1: v1 && v1.value.trim() ? v1.value.trim() : null,
-    v2: v2 && v2.value.trim() ? v2.value.trim() : null,
-    step1TotalVolML: isNaN(step1TotalVolML) ? null : step1TotalVolML,
-  };
-}
-
-function applyFromWorkbench(data, type) {
-  if (type === 'conc-data') {
-    // Pull the first sample's concentration into the bypass input
-    const results = data.results || [];
-    if (!results.length) return;
-    const r = results[0];
-    if (r.conc == null) return;
-
-    // BCA unit: µg/mL (protein) → cells/mL doesn't convert; treat as cells/mL display only.
-    // Just set the bypass field with the raw number, letting the user pick the unit.
-    const bypassEl = document.getElementById('bypass-conc');
-    const toggle = document.getElementById('bypass-toggle');
-    if (bypassEl && toggle) {
-      toggle.checked = true;
-      onBypassToggle();
-      bypassEl.value = String(r.conc);
-      calcStep1();
-      showToast('✓ Stock concentration set — pick the matching unit');
-    }
-  } else if (type === 'sample-list') {
-    const samples = data.samples || [];
-    if (!samples.length) return;
-    const s = samples[0];
-    if (s.conc == null) return;
-    const bypassEl = document.getElementById('bypass-conc');
-    const toggle = document.getElementById('bypass-toggle');
-    if (bypassEl && toggle) {
-      toggle.checked = true;
-      onBypassToggle();
-      bypassEl.value = String(s.conc);
-      calcStep1();
-    }
-  }
-}
-
-function suggestWbLabel() {
-  return 'Seeding Plan ' + new Date().toISOString().slice(0, 10);
-}
-
-document.addEventListener('DOMContentLoaded', function () {
-  const saveBtn = document.getElementById('wb-save-btn');
-  const loadBtn = document.getElementById('wb-load-btn');
-
-  if (saveBtn) saveBtn.addEventListener('click', function () {
-    const density = wbCurrentDensityCellsPerML();
-    if (isNaN(density)) { showToast('Enter a cell concentration first.'); return; }
-    const label = prompt('Name this item:', suggestWbLabel());
-    if (!label || !label.trim()) return;
-    label = label.trim();
-
-    workbench.findByName(label).then(function (existing) {
-      if (existing) {
-        if (!confirm('"' + label + '" already exists. Overwrite?')) return;
-        return workbench.remove(existing.id);
-      }
-    }).then(function () {
-      return workbench.put(WB_PRODUCES_TYPE, label, serializeForWorkbench(),
-        { unit: 'cells/mL' }, WB_TOOL);
-    }).then(function () {
-      showToast('✓ Saved "' + label + '"');
-    }).catch(function (e) { showToast('✗ ' + e.message); console.error('WB save:', e); });
-  });
-
-  if (loadBtn) loadBtn.addEventListener('click', function () {
-    const allItems = [];
-    Promise.all(WB_CONSUMES_TYPES.map(function (t) { return workbench.getByType(t); })).then(function (results) {
-      results.forEach(function (items) { items.forEach(function (item) { allItems.push(item); }); });
-      if (allItems.length === 0) { showToast('No matching data in Workbench'); return; }
-      showPicker(allItems, function (item) {
-        applyFromWorkbench(item.data, item.type);
-        showToast('✓ Applied "' + item.label + '"');
-      });
-    }).catch(function (e) { console.error('WB load:', e); });
-  });
-});
-
-labtoolsRegisterToolTypes('seeding-calc', ['seeding-plan'], ['conc-data', 'sample-list']);
-
-labtoolsRegisterTestHooks('seeding-calc', {
-  serialize: serializeForWorkbench,
-  apply: applyFromWorkbench,
-  state: function () {
-    return {
-      density: wbCurrentDensityCellsPerML(),
-      bypassOn: !!(document.getElementById('bypass-toggle') && document.getElementById('bypass-toggle').checked),
-    };
-  },
-});
-</script>
+<script src="./tool.js"></script>
 </body>
 </html>

@@ -904,6 +904,26 @@ the final test status.
   header-range drag. All were fixed.
 - **Final.** 38 unit and 20 e2e tests pass. Committed `aecbc2d`.
 
+### T1 — Cell Count, Cell Seeding, and shared hemocytometer
+- **Implementer.**
+  - Shared `assets/js/labtools-hemocytometer.js` and `assets/css/labtools-hemocytometer.css` eliminate the v1 hand-synced duplicate counting code.
+  - Rebuilt `tools/cell-count/` (split layout, scientific + compact hero, viability tones, sanity warnings, session log with CSV export, `Plan seeding →` URL hand-off, autosave) and `tools/seeding-calc/` (2-step Stock → Plan with Seed wells vessel presets + live Custom dilution, fixing the v1 ×10⁶ Workbench unit bug and comma-parsing bug). Migrated `docs/counting-modes.html` to `labtools.css` and `MODES`/`makeDiagram`.
+- **Code review.** No blockers; 6 should-fix, 1 nit:
+  - Removed duplicated `guardText()` and fixed CSV injection + uncorrupted Copy text via shared `labtoolsToCsv` / `labtoolsCsvCell`.
+  - Gated Seeding Step 2, Workbench save, and Cell Count hand-off on `density > 0` (zero live count no longer unlocks broken Step 2).
+  - Fixed Custom dilution exact-100% stock check (`> volML * (1 + 1e-9)`) and advice text.
+  - Moved `overage > 100%` to a non-blocking sanity warning (`high-overage`) per DESIGN-GUIDE §7.5.
+  - Cleared stale volume on Workbench load (`NaN`) and fixed Enter navigation in `#sc-name` when in known-concentration mode.
+  - Fixed async `labtoolsTabs.select()` race during restore and URL hand-off.
+  - Nit polish: `aria-invalid`, `countAll` guard, `Number.isFinite(viability)`, plus extra unit/e2e tests. All fixed.
+- **UI review.** No blockers; 4 should-fix, 3 nits:
+  - Stacked `.lt-hemo-counts` to 1 column on phones (<600 px) and removed 34 px stepper shrink override so steppers stay ≥40 px.
+  - Aligned "Medium per well" unit pills inline next to the input.
+  - Suppressed stacked restore banner when arriving via a valid Cell Count URL hand-off.
+  - Replaced `display: none` dock toggle with visual hiding + moved `#cc-dock` to end of `<main>` to prevent layout shift and stray dock over Session Log.
+  - Nits: non-breaking spaces in vessel tiles, non-repetitive empty callout eyebrow, full-width `#cc-stat-avg`, aligned counting-modes diagram headers. All fixed.
+- **Final.** 14 unit tests (`hemocytometer`) and 13 e2e tests (`cell-seeding` 9 + contract 4) pass; zero 390 px overflow or console errors.
+
 ### T4 — RT Calculator
 - **Implementer.**
   - Split pure logic into `tools/rt-calc/rt-core.js` (parser, calculation, master mix with % or +N reaction overage, batch totals, CSV export rows preserving v1 columns and appending `Mix (µL)`, `Reactions`, `Included`).

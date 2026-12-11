@@ -1,0 +1,96 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   LabTools — Hemocytometer component (labtools-hemocytometer.css)
+   Styles for labtoolsMountHemocytometer (assets/js/labtools-hemocytometer.js).
+   Link AFTER labtools.css. Prefix: lt-hemo-. Tokens only — no raw colors.
+   Candidate to merge into labtools.css as the "Hemocytometer" section (D-20).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.lt-hemo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+}
+
+/* ── Counting-mode tiles ─────────────────────────────────────────────────── */
+.lt-hemo-modes { margin-top: 2px; }
+.lt-hemo-mode {
+  gap: var(--sp-1);
+  min-height: 0;
+  padding: var(--sp-3) var(--sp-2) var(--sp-2);
+}
+.lt-hemo-mode .lt-tile-title { font-size: var(--fs-sm); line-height: 1.25; }
+.lt-hemo-mode .lt-tile-sub { font-family: var(--font-mono); }
+.lt-hemo-diagram { display: block; line-height: 0; }
+.lt-hemo-diagram svg { width: 64px; height: 64px; }
+
+.lt-hemo-mode-desc { margin-top: var(--sp-2); }
+.lt-hemo-mode-desc strong { color: var(--text); font-weight: 600; }
+.lt-hemo-formula {
+  display: inline-block;
+  padding: 0 var(--sp-1);
+  border-radius: var(--radius-xs);
+  background: var(--tag-bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.lt-hemo-docs {
+  color: var(--blue-dark);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+}
+
+/* ── Live / dead groups ──────────────────────────────────────────────────── */
+.lt-hemo-group {
+  min-width: 0;
+  margin: 0;
+  padding: var(--sp-4);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.lt-hemo-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  float: left;            /* keep the legend inside the padded box */
+  width: 100%;
+  margin-bottom: var(--sp-3);
+  padding: 0;
+  font-size: var(--fs-base);
+  font-weight: 700;
+  color: var(--text);
+}
+.lt-hemo-legend + * { clear: both; }
+.lt-hemo-dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--green);
+}
+.lt-hemo-group--dead .lt-hemo-dot { background: var(--red); }
+
+.lt-hemo-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  align-items: end;
+}
+.lt-hemo-number > input { font-size: var(--fs-lg); font-weight: 600; }
+.lt-hemo-hint { margin-top: var(--sp-2); }
+.lt-hemo-countall { margin-top: var(--sp-2); }
+
+.lt-hemo-group.is-off { opacity: 0.5; }
+.lt-hemo-group:disabled .lt-number { background: var(--surface-subtle); }
+
+@media (max-width: 599.98px) {
+  .lt-hemo { gap: var(--sp-4); }
+  .lt-hemo-group { padding: var(--sp-3); }
+  .lt-hemo-counts { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+  .lt-hemo-diagram svg { width: 56px; height: 56px; }
+}
