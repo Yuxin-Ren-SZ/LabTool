@@ -285,6 +285,20 @@ const DATA_TYPES = {
     },
   },
 
+  // ── Whole-tool snapshot saved by the shared-layer v2 site (Aug–Dec 2026) ──
+  // Kept so those saved entries stay visible, renamable, deletable and
+  // exportable in the drawer. No current tool produces or loads them
+  // (DESIGN-DELIVERY D-21); the payload shape is left unvalidated on purpose.
+  artifact: {
+    name: 'Tool snapshot (earlier version)',
+    icon: '🧷',
+    color: '#6b7280',
+    description: 'Whole-tool state saved by an earlier LabTools version. Read-only: export it from the Workbench to keep a copy.',
+    producers: [],
+    consumers: [],
+    schema: { type: 'any' },
+  },
+
   // ── Catch-all for ad-hoc data ──────────────────────────────────────────────
   generic: {
     name: 'Generic',

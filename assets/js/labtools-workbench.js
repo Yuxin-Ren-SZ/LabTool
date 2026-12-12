@@ -39,8 +39,14 @@
   // ───────────────────────────────────────────────────────────────────────────
 
   const DB_NAME      = 'labtools-workbench';
-  const DB_VERSION   = 1;
+  // Version 2 matches the database the shared-layer v2 site (live Aug–Dec
+  // 2026) already created in users' browsers. Opening it at a lower version
+  // fails with VersionError, so never go below the highest deployed version.
+  // Saved items live in `items`; `records` is that site's derived copy, kept
+  // so the schema stays identical but not read here (BRANCH-COMPARISON §3.1).
+  const DB_VERSION   = 2;
   const STORE_NAME   = 'items';
+  const LEGACY_RECORDS_STORE = 'records';
   const CHANNEL_NAME = 'labtools-workbench';
   const EXPORT_VERSION = 1;
   const DRAWER_ID    = 'wb-drawer';
@@ -129,20 +135,35 @@
   // 3. IndexedDB helpers
   // ───────────────────────────────────────────────────────────────────────────
 
+  function upgradeDB(db) {
+    if (!db.objectStoreNames.contains(STORE_NAME)) {
+      const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      store.createIndex('type', 'type', { unique: false });
+      store.createIndex('label', 'label', { unique: false });
+      store.createIndex('timestamp', 'timestamp', { unique: false });
+    }
+    if (!db.objectStoreNames.contains(LEGACY_RECORDS_STORE)) {
+      const records = db.createObjectStore(LEGACY_RECORDS_STORE, { keyPath: 'id' });
+      ['kind', 'tool', 'contract', 'label', 'updatedAt'].forEach(function (k) {
+        records.createIndex(k, k, { unique: false });
+      });
+    }
+  }
+
   function openDB() {
-    return new Promise(function (resolve, reject) {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
-      req.onupgradeneeded = function (e) {
-        const db = e.target.result;
-        if (!db.objectStoreNames.contains(STORE_NAME)) {
-          const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-          store.createIndex('type', 'type', { unique: false });
-          store.createIndex('label', 'label', { unique: false });
-          store.createIndex('timestamp', 'timestamp', { unique: false });
-        }
-      };
-      req.onsuccess = function (e) { resolve(e.target.result); };
-      req.onerror   = function (e) { reject(e.target.error); };
+    function attempt(version) {
+      return new Promise(function (resolve, reject) {
+        const req = version ? indexedDB.open(DB_NAME, version) : indexedDB.open(DB_NAME);
+        req.onupgradeneeded = function (e) { upgradeDB(e.target.result); };
+        req.onsuccess = function (e) { resolve(e.target.result); };
+        req.onerror   = function (e) { e.preventDefault(); reject(e.target.error); };
+      });
+    }
+    return attempt(DB_VERSION).catch(function (err) {
+      // A newer build already upgraded the database: open it at its current
+      // version instead of failing. `items` is all this build needs.
+      if (err && err.name === 'VersionError') return attempt(0);
+      throw err;
     });
   }
 
