@@ -394,6 +394,29 @@ and **Consequences**.
   Hemocytometer styles move into the component's CSS section.
 - **Why.** The shared sheet must describe the system, not one tool's history.
 
+### D-21 This redesign is LabTools v2; `dev`'s shared-layer v2 is retired
+- **Context.** `dev` already carried a parallel v2 (PR #24, live via
+  `release` since 2026-08-13) that rebuilt storage, contracts, sessions and a
+  manifest runtime but left the tool pages close to v1. This branch started
+  from `main` and never saw it. Full comparison:
+  [BRANCH-COMPARISON.md](BRANCH-COMPARISON.md).
+- **Decision (owner, 2026-12-11).** This redesign is v2. `origin/dev` is
+  merged with `-s ours` (its history recorded, its tree not taken); older
+  branches are removed gradually. What users of the live site would otherwise
+  lose is ported:
+  - Workbench opens IndexedDB at **version 2** (the live site's version) and
+    falls back to the current version on `VersionError`; `items` stays the
+    only store read, `records` is created but unused.
+  - A display-only `artifact` type keeps that site's whole-tool snapshots
+    visible, renamable and exportable. No tool produces or loads it.
+  - **qPCR Plate Planner** is rebuilt on v2 anatomy (§6.10).
+  - `?wbLoad=<id>` deep links are honoured by `labtoolsWireWorkbench`, so
+    "Open in Layout Planner →" / "Send to qPCR →" keep working.
+  - Drug Dosage stays **paused** (D-15) even though `dev` re-enabled it.
+- **Not ported.** Manifest runtime, contracts v2, `records` envelopes,
+  sessions and artifact envelopes: they reintroduce the dual data model both
+  audits flagged, and D-05/D-07/D-17 cover the same needs.
+
 ## 6. Per-tool design briefs
 
 Each brief has four parts: the problems it addresses (from the audits), the
@@ -807,6 +830,68 @@ Help prose moves into `lt-details`.
 - file names
 
 **Note:** qPCR resolves group category ids to names through `categoriesByField` on its side. The planner's serialize stays unchanged, so the round-trip identity holds.
+
+### 6.10 qPCR Plate Planner (`tools/qpcr-plate-planner`) — T8, ported from `dev`
+**Owns:** `tools/qpcr-plate-planner/**`; its registry entry and hub workflow
+in `assets/js/labtools-registry.js`; `plate-layout`/`sample-list`
+producer/consumer lists in `assets/js/labtools-types.js`; the `?wbLoad`
+deep-link handling in `labtoolsWireWorkbench` (`assets/js/labtools-workbench.js`);
+the pending-layout hand-off in `tools/qpcr-analysis/tool.js` (wiring only —
+D-16 statistics stay frozen); new unit/e2e tests and fixtures.
+
+**Source.** `origin/dev:tools/qpcr-plate-planner/`, pure functions
+`qpcrBuildSamples` / `qpcrPackPlates` / `qpcrToPlateLayout` in
+`origin/dev:assets/js/labtools-calc.js` §8, `tests/unit/qpcr-planner.test.mjs`
+and the parity fixture `qpcr-layout-neuronal-8plate.csv`.
+
+**What it does (keep):**
+- sample factors (named value lists) → every combination is a sample
+- genes marked reference or target; the first reference is the anchor on
+  band 0 of every plate and cannot be removed
+- click a combination to skip it
+- options: replicates (1–4, default 2), gene bands per plate (1–6, default 3),
+  96-well, NTC row on/off
+- genes packed into vertical bands, samples two per row × replicate columns,
+  NTC duplicate in the last row of each band; genes spill onto more plates
+- output: `plate-layout` shaped exactly like the Layout Planner's export
+  (`gene` coloured category field, `sample` and `content` literal text)
+
+**Problems to fix from the dev version:** v1 anatomy and inline styles; a
+`<span>` combo chip with no keyboard access; every keystroke re-renders twice;
+the gene role select loses focus on rebuild; stale skips survive factor edits;
+no autosave; preview is text-heavy.
+
+**Design (`lt-main--split`):**
+- **Left (inputs, in order):** Samples (factors as `labtools-rows` rows: name +
+  comma-separated values; "Load samples from Workbench" seeds a factor from a
+  `sample-list`), Genes (`labtools-rows`: name + reference/target segmented),
+  Combinations (toggle buttons with `aria-pressed`, "N of M included", select
+  all / none), Layout options (number steppers, NTC switch).
+- **Right (result):** stat grid (samples, genes, plates, wells used / free),
+  one read-only plate per tab or stacked, rendered with `labtools-plate.js`
+  geometry, wells coloured by gene from `--viz-*`, NTC wells marked, legend;
+  errors as `lt-callout` (no reference gene, nothing to place).
+- **Page header actions:** Load from Workbench → Save to Workbench →
+  "Open in Layout Planner →" and "Send to qPCR →" (each saves, then navigates
+  with `?wbLoad=<id>`), Start over.
+- Live recompute, debounced once per input; autosave
+  `labtools:qpcr-plate-planner:session:v1` with restore notice; test hooks
+  `serialize` / `apply` / `state`.
+
+**Shared `?wbLoad=<id>`:** on init `labtoolsWireWorkbench` reads the param,
+loads the item if its type is in the tool's consumes, applies it through the
+normal apply path (replace confirm when `hasData`), toasts, and strips the
+param with `history.replaceState`. Unknown id or wrong type → warning toast.
+qPCR Analysis: if no run is loaded, keep the item pending, show a callout
+naming it, and apply it right after the next import.
+
+**Contract:** produces `plate-layout`, consumes `sample-list`; output
+well-for-well identical to the dev version for the neuronal 8-plate fixture;
+Layout Planner and qPCR Analysis both load it.
+
+**Acceptance:** core unit tests incl. parity; e2e for build → save → open in
+Layout Planner and → qPCR (pending then applied after import); keyboard-only
+run; 390 px without horizontal scroll; no console errors.
 
 ## 7. Bugs found by the audit
 All 21 bugs identified in the v1 audit were resolved during the v2 refactor; see §9 for per-group review verification.

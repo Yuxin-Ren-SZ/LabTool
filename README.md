@@ -92,7 +92,7 @@ npm test
 
 ## Deployment
 
-The site is hosted on GitHub Pages from the `dev` branch. PRs should target `dev`, not `main`.
+The site is hosted on GitHub Pages from the `release` branch; `dev` is merged into `release` to publish. PRs should target `dev`, not `main`.
 
 ## Design And Data
 
