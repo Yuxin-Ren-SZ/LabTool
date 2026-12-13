@@ -1122,6 +1122,38 @@ the final test status.
   - Nits: added print legend initials key (`TA · Treatment A`), removed unused screen legend numbers + added multi-plate count hint, tightened `.mp-plate-head` wrapping, and expanded field row click/touch hit area. All fixed.
 - **Final.** 22 unit tests (`planner-core`) and 16 e2e tests (`planner` 10 + `transforms` 2 + `live-validation` 1 + `workbench` 3) pass; zero 390/1280 px overflow or console errors.
 
+### T8 — qPCR Plate Planner (ported from `dev`, D-21)
+- **Implementer.**
+  - `tools/qpcr-plate-planner/` rebuilt on the v2 split layout: factor and
+    gene rows (`labtools-rows.js`), keyboard-accessible combination toggles,
+    `labtools-plate.js` coloured plate preview with an always-visible sample
+    key, stat grid, result dock, autosave/restore.
+  - `qpp-core.js` ports dev's `qpcrBuildSamples` / `qpcrPackPlates` /
+    `qpcrToPlateLayout`; well-for-well parity with the 8-plate fixture.
+  - `labtoolsWireWorkbench`: `?wbLoad=<id>` deep links, `saveItem()`,
+    `loadById()`; "Open in Layout Planner →" / "Send to qPCR →" hand-offs.
+  - qPCR Analysis holds a layout that arrives before a run (survives reload
+    via sessionStorage) and applies it after import.
+- **Code review.** 1 blocker, 3 should-fix, 2 nits:
+  - **Blocker:** a multi-plate layout sent to qPCR Analysis mixed plates
+    (names never match file-derived plate ids, so bare well ids from every
+    plate overwrote each other). **Resolution:** a "Match plates" dialog
+    (default by name, then by order) applies one plate per run plate; e2e
+    asserts genes from two bands on the right wells.
+  - Error ping-pong at 4 replicates; silent duplicate factor values;
+    prototype-key names (`constructor`, `toString`); combination-id
+    collisions; restore notice left over after a deep-link load. All fixed.
+- **UI review.** No blockers; 5 should-fix, 7 nits:
+  - Oval wells at tablet widths; sample identity tooltip-only; result far
+    below inputs on phones (no dock); shouting pending callout lost on
+    reload; two near-identical hub workflows. All fixed (round wells capped
+    at 440 px, visible key, dock, "Layout waiting for a run", distinct
+    workflows "Gene × sample plates → qPCR" / "Custom plate map → qPCR").
+  - Nits: hand-off dialog wording, auto-lowering bands when replicates rise,
+    out-of-range message, duplicate gene row flagged, "Ctrl · 6h" chips,
+    anchor-band marker and band dividers, plain NTC checkbox. All fixed.
+- **Final.** 292 unit and 130 e2e tests pass; snapshots unchanged.
+
 ## 10. Deferred and follow-ups
 
 ### Product & scientific follow-ups

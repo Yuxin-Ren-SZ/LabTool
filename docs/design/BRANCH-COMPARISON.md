@@ -92,7 +92,7 @@ Laser user presets are migrated (D-12), and the Label Generator template key
    loadable) so dev-era snapshots are not hidden.
 4. Port qPCR Plate Planner as a new group (T8) on v2 anatomy, reusing
    `labtools-plate.js`; produces `plate-layout`, consumes `sample-list`;
-   registry, hub workflow ("Plan qPCR plate → qPCR"), tests, docs.
+   registry, hub workflow ("Gene × sample plates → qPCR"), tests, docs.
    Run the usual code + UI review.
 5. Drug Dosage: apply the decision (keep paused, or adopt dev's re-enable on
    top of our refactor, which already has the max-dose block).

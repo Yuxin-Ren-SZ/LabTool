@@ -25,6 +25,7 @@ body:
         - seeding-calc
         - stain-timer
         - rt-calc
+        - qpcr-plate-planner
         - qpcr-analysis
         - bca-assay
         - microplate-layout-planner

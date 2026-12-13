@@ -20,7 +20,7 @@ Use lowercase type, colon, space, and a brief phrase. Do not add a scope suffix.
 | `docs` | Wrong, missing, or unclear documentation | `docs: counting-modes diagram missing 5-square description` |
 | `question` | Science, formula, or expected behavior question | `question: why does 4-corner mode divide rather than multiply` |
 
-When opening an issue on GitHub, select the matching template. The templates include the current shipped tools: `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, and `drug-dosage`.
+When opening an issue on GitHub, select the matching template. The templates include the current shipped tools: `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-plate-planner`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, and `drug-dosage`.
 
 ## Pull Requests
 

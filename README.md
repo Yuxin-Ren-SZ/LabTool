@@ -11,6 +11,7 @@ Open any tool directly in a browser or use the GitHub Pages site; there is no in
 | [Cell Seeding](tools/seeding-calc/) | Two-step count-to-seeding planner: vessel presets (cells/well, cells/mL, cells/cm²) with overage plus a live `C₁V₁ = C₂V₂` custom dilution tab. |
 | [Stain Timer](tools/stain-timer/) | Step-by-step staining protocol timer with wall-clock catch-up, slide slots, pause-excluding timing, alarms, Wake Lock, and CSV import/export. |
 | [RT Calculator](tools/rt-calc/) | Reverse-transcription setup from NanoDrop exports: per-sample RNA/water volumes, purity flags, master mix with overage, and printable bench sheet. |
+| [qPCR Plate Planner](tools/qpcr-plate-planner/) | Multi-plate qPCR layouts from sample factor combinations: reference-anchored gene bands, replicate wells, NTC rows, skip exceptions, and one-click hand-off to the Layout Planner or qPCR Analysis. |
 | [qPCR Analysis](tools/qpcr-analysis/) | Five-step Agilent AriaMx/Mx analyzer: multi-plate annotation, MIQE QC with well exclusion, amplification & standard curves, ΔΔCq statistics, and reports. |
 | [BCA Assay](tools/bca-assay/) | Three-step protein quantification: SoftMax/grid/manual input, interactive 96-well plate layout, linear/quadratic curve fitting, SVG/PNG export, and gel loading sheet. |
 | [Microplate Layout Planner](tools/microplate-layout-planner/) | Design 6- to 1536-well plate maps with colored groups, custom fields, replicate/series fill, undo/redo, CSV round-trip, PNG export, and printable bench sheets. |
@@ -54,6 +55,7 @@ LabTools/
 │   ├── seeding-calc/                    # index.html, seeding-core.js, tool.js, README.md
 │   ├── stain-timer/                     # index.html, stain-core.js, tool.js, README.md
 │   ├── rt-calc/                         # index.html, rt-core.js, tool.js, README.md
+│   ├── qpcr-plate-planner/              # index.html, tool.css, qpp-core.js, tool.js, README.md
 │   ├── qpcr-analysis/                   # index.html, tool.css, qpcr-core.js, tool.js, README.md
 │   ├── bca-assay/                       # index.html, bca-core.js, tool.js, README.md
 │   ├── microplate-layout-planner/       # index.html, tool.css, planner-core.js, tool.js, README.md

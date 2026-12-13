@@ -44,6 +44,7 @@ LabTools/
 │   ├── seeding-calc/                    # Count-to-seeding planner & C1V1 solver
 │   ├── stain-timer/                     # Staining protocol timer
 │   ├── rt-calc/                         # Reverse-transcription calculator
+│   ├── qpcr-plate-planner/              # Multi-plate qPCR layout from sample factors
 │   ├── qpcr-analysis/                   # 5-step Agilent AriaMx/Mx qPCR analyzer
 │   ├── bca-assay/                       # 3-step BCA protein assay & loading calculator
 │   ├── microplate-layout-planner/       # 6–1536 well plate layout designer
