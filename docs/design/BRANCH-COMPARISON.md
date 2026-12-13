@@ -117,15 +117,15 @@ remote branch is only done after the owner confirms each step.
 
 | Branch | Last commit | State vs this branch | Proposed step |
 |---|---|---|---|
-| `doc` | 2026-05-03 | fully merged | delete now |
-| `tool/2D-Code-Generator` | 2026-05-16 | fully merged | delete now |
-| `tool/dosage-calculator` | 2026-04-19 | fully merged | delete now |
-| `tool/microwellplate_generator` | 2026-05-05 | fully merged | delete now |
-| `tool/thermal2laser` | 2026-04-18 | fully merged | delete now |
-| `feat/shared-layer-v2` | 2026-08-13 | fully merged (PR #24) | delete now |
+| ~~`doc`~~ | 2026-05-03 | fully merged | deleted 2026-12-13 |
+| ~~`tool/2D-Code-Generator`~~ | 2026-05-16 | fully merged | deleted 2026-12-13 |
+| ~~`tool/dosage-calculator`~~ | 2026-04-19 | fully merged | deleted 2026-12-13 |
+| ~~`tool/microwellplate_generator`~~ | 2026-05-05 | fully merged | deleted 2026-12-13 |
+| ~~`tool/thermal2laser`~~ | 2026-04-18 | fully merged | deleted 2026-12-13 |
+| ~~`feat/shared-layer-v2`~~ | 2026-08-13 | fully merged (PR #24) | deleted 2026-12-13 |
 | `design/claude-redesign` | 2026-06-22 | 3 unmerged commits: an earlier redesign draft + dark mode for the label tools | superseded by this redesign; delete after owner glance |
 | `UI/DarkMode` | 2026-04-27 | 2 unmerged commits: dark-mode sync across pages | v2 has no dark mode yet; keep until dark mode is planned on v2 tokens, then delete |
 | `codex/add-qpcr-workflow` | 2026-05-11 | open PR #20: a separate "RT-qPCR workflow" tool on v1 anatomy | close PR #20; if the tool is still wanted, rebuild on v2 like T8 |
 | `feat/desktop-app` | 2026-08-13 | 4 unmerged commits: Electron shell, packaging, CI matrix | separate initiative, not superseded; rebase onto v2 after PR #26 lands, or archive |
-| `main` | 2026-08-07 | behind; contained in this branch | fast-forward to `dev` after release, or retire in favour of `dev` |
-| `dev`, `release` | 2026-08-13 | live line | keep; PR #26 → `dev` → `release` publishes v2 |
+| `main` | 2026-12-13 | fast-forwarded to this branch (owner decision) | carries v2 now |
+| `dev`, `release` | 2026-08-13 | live line; `release` still serves the shared-layer v2 | keep; owner: do not update `release` yet. PR #26 → `dev` stays open |
