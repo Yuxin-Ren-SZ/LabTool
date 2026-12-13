@@ -108,7 +108,7 @@ test('hub: searching hides recent/workflows/roadmap; Escape clears; empty state 
     await page.focus('#toolSearch');
     await page.keyboard.press('Escape');
     assert.deepEqual(await page.evaluate(() => [document.getElementById('toolSearch').value,
-      document.getElementById('hubFlows').hidden, document.querySelectorAll('.hub-card:not([hidden])').length]), ['', false, 10]);
+      document.getElementById('hubFlows').hidden, document.querySelectorAll('.hub-card:not([hidden])').length]), ['', false, 11]);
 
     await typeQuery(page, '<img src=x onerror=alert(1)>');
     assert.deepEqual(await page.evaluate(() => [document.getElementById('hubEmpty').hidden,
@@ -144,8 +144,10 @@ test('hub: workflows are an open grid above All tools ≥ 600px, a collapsed dis
         count: document.querySelectorAll('.hub-flow').length,
         names: [...document.querySelectorAll('.hub-flow-name')].map((n) => n.textContent) };
     });
-    assert.deepEqual({ ...wide, names: undefined }, { before: 'hubResults', open: true, display: 'grid', count: 5, names: undefined });
+    assert.deepEqual({ ...wide, names: undefined }, { before: 'hubResults', open: true, display: 'grid', count: 6, names: undefined });
     assert.ok(wide.names.includes('Plan plate → BCA'));
+    assert.ok(wide.names.includes('Gene × sample plates → qPCR'));
+    assert.ok(wide.names.includes('Custom plate map → qPCR'));
     assert.ok(!wide.names.includes('Protein quant'));
   });
   await withHub(async (page) => {
@@ -155,7 +157,7 @@ test('hub: workflows are an open grid above All tools ≥ 600px, a collapsed dis
       summary: document.querySelector('.hub-flows-summary').textContent.replace(/\s+/g, ' ').trim(),
       scrollW: document.documentElement.scrollWidth,
     }));
-    assert.deepEqual(narrow, { prev: 'hubResults', open: false, summary: 'Workflows 5', scrollW: 360 });
+    assert.deepEqual(narrow, { prev: 'hubResults', open: false, summary: 'Workflows 6', scrollW: 360 });
     await page.click('.hub-flows-summary');
     assert.equal(await page.evaluate(() => document.getElementById('hubFlowsDetails').open), true);
   }, { width: 360, height: 800 });

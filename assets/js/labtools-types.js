@@ -118,13 +118,13 @@ function checkType(v, schema, errors, path) {
 
 const DATA_TYPES = {
 
-  // ── Microplate layout (produced by microplate-layout-planner) ─────────────
+  // ── Microplate layout (produced by microplate-layout-planner, qpcr-plate-planner)
   'plate-layout': {
     name: 'Microplate Layout',
     icon: '📋',
     color: '#5c8dff',
     description: 'One or more plates with per-well assignments (group, sample, gene, custom fields).',
-    producers: ['microplate-layout-planner'],
+    producers: ['microplate-layout-planner', 'qpcr-plate-planner'],
     consumers: ['qpcr-analysis', 'bca-assay', 'microplate-layout-planner', 'label-generator'],
     schema: {
       type: 'object',
@@ -160,7 +160,7 @@ const DATA_TYPES = {
     color: '#57a85a',
     description: 'Named samples with concentration and optional purity ratios.',
     producers: ['rt-calc', 'cell-count'],
-    consumers: ['qpcr-analysis', 'seeding-calc', 'rt-calc', 'label-generator'],
+    consumers: ['qpcr-analysis', 'seeding-calc', 'rt-calc', 'label-generator', 'qpcr-plate-planner'],
     schema: {
       type: 'object',
       props: {

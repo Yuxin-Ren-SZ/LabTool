@@ -1,0 +1,223 @@
+/*
+ * qPCR Plate Planner — tool-only styles (prefix: qpp-).
+ * Shared components come from labtools.css / labtools-rows.css; nothing here
+ * restyles an lt- class globally.
+ */
+
+.qpp-add-row { margin-top: var(--sp-3); }
+
+/* ── Gene rows ──────────────────────────────────────────────────────────── */
+.qpp-gene-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.qpp-gene-name .lt-input { flex: 1 1 auto; min-width: 0; }
+.qpp-gene-name .lt-badge { flex-shrink: 0; }
+
+/* Role: native radios drawn as a two-option segmented control */
+.qpp-role {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--tag-bg);
+}
+.qpp-role-opt {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--control-h) - 6px);
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.qpp-role-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.qpp-role-opt:hover { color: var(--text); }
+.qpp-role-opt:has(> input:checked) {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+.qpp-role-opt:has(> input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* ── Combinations ───────────────────────────────────────────────────────── */
+.qpp-combos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.qpp-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: var(--control-h-sm);
+  max-width: 100%;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--blue-dark);
+  border-radius: 999px;
+  background: var(--blue-bg);
+  color: var(--blue-dark);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.qpp-combo:hover { border-color: var(--blue); }
+.qpp-combo:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.qpp-combo[aria-pressed="false"] {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+.qpp-combo[aria-pressed="false"] .qpp-combo-label { text-decoration: line-through; }
+.qpp-combo-mark { width: 1em; text-align: center; }
+.qpp-combo-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Options ────────────────────────────────────────────────────────────── */
+.qpp-format {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h);
+  color: var(--text-secondary);
+}
+.qpp-ntc-row { min-height: var(--control-h); }
+
+/* ── Plate preview ──────────────────────────────────────────────────────── */
+.qpp-plates { min-width: 0; }
+.qpp-plate-tabs { margin-bottom: var(--sp-3); }
+.qpp-plate-panel:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+
+.qpp-plate {
+  width: 100%;
+  max-width: 440px;               /* wells stay ≤ ~30px and round at any width */
+  margin: 0 auto;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0 2px;
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+}
+.qpp-plate th,
+.qpp-plate td { padding: 0 1px; text-align: center; }
+.qpp-plate thead th { font-weight: 600; color: var(--text-muted); }
+.qpp-band {
+  overflow: hidden;
+  padding: 0 2px;
+  border-bottom: 2px solid var(--border);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.qpp-band.is-anchor { border-bottom-color: var(--text-secondary); }
+.qpp-band-anchor { margin-right: 2px; font-weight: 400; }
+.qpp-band.is-empty { color: var(--text-muted); font-weight: 500; font-style: italic; }
+/* Band divider: a line between bands, so bands read without colour. */
+.qpp-plate .is-band-start { border-left: 2px solid var(--text-muted); padding-left: 2px; }
+.qpp-rowhead { width: 1.4em; font-weight: 600; color: var(--text-muted); }
+.qpp-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 28px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: var(--qpp-well, var(--surface));
+  color: var(--qpp-well-text, var(--text));
+  font-weight: 700;
+  line-height: 1;
+}
+.qpp-well.is-empty .qpp-dot { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
+.qpp-well.is-ntc .qpp-dot {
+  background: repeating-linear-gradient(135deg, var(--tag-bg) 0 3px, var(--surface) 3px 6px);
+  box-shadow: inset 0 0 0 1px var(--text-muted);
+  color: var(--text-secondary);
+}
+.qpp-plate-meta {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* ── Legend + sample key ────────────────────────────────────────────────── */
+.qpp-legend-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  list-style: none;
+}
+.qpp-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+.qpp-legend-name { font-weight: 600; overflow-wrap: anywhere; }
+.qpp-legend-role { color: var(--text-muted); font-size: var(--fs-xs); }
+.qpp-legend-ntc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: repeating-linear-gradient(135deg, var(--tag-bg) 0 3px, var(--surface) 3px 6px);
+  box-shadow: inset 0 0 0 1px var(--text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.qpp-sample-key {
+  margin-top: var(--sp-1);
+  padding-left: var(--sp-6);
+  columns: 3 9em;
+  column-gap: var(--sp-6);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.qpp-sample-key li { overflow-wrap: anywhere; break-inside: avoid; }
+.qpp-help p { font-size: var(--fs-sm); color: var(--text-secondary); }
+
+/* ── Phone result dock (button) ─────────────────────────────────────────── */
+.qpp-dock {
+  width: calc(100% + 2 * var(--main-pad-x, var(--sp-4)));
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.qpp-dock:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
+.qpp-dock.is-bad .qpp-dock-value { color: var(--red-dark); }
+.qpp-dock-value { white-space: nowrap; }
+.lt-result-dock.qpp-dock-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+@media (max-width: 599.98px) {
+  .qpp-plate th,
+  .qpp-plate td { padding: 0; }
+  .qpp-plate .is-band-start { padding-left: 1px; }
+}

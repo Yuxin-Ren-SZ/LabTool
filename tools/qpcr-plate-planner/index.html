@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>qPCR Plate Planner · LabTools</title>
+  <link rel="stylesheet" href="../../assets/css/labtools.css" />
+  <link rel="stylesheet" href="../../assets/css/labtools-rows.css" />
+  <link rel="stylesheet" href="./tool.css" />
+  <script src="../../assets/js/labtools-common.js"></script>
+  <script src="../../assets/js/labtools-registry.js"></script>
+  <script src="../../assets/js/labtools-ui.js"></script>
+  <script src="../../assets/js/labtools-types.js"></script>
+  <script src="../../assets/js/labtools-workbench.js"></script>
+  <script src="../../assets/js/labtools-plate.js"></script>
+  <script src="../../assets/js/labtools-chart.js"></script>
+  <script src="../../assets/js/labtools-rows.js"></script>
+  <script src="./qpp-core.js"></script>
+</head>
+<body data-tool="qpcr-plate-planner">
+  <header class="lt-appbar">
+    <a class="lt-appbar-brand" href="../../index.html">🔬 LabTools</a>
+    <span class="lt-appbar-sep" aria-hidden="true">/</span>
+    <span class="lt-appbar-title">qPCR Plate Planner</span>
+    <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+  </header>
+
+  <main class="lt-main lt-main--split" id="main">
+    <header class="lt-page-header">
+      <div class="lt-page-heading">
+        <h1 class="lt-page-title"><span class="lt-page-icon" aria-hidden="true">🧩</span>qPCR Plate Planner</h1>
+        <p class="lt-page-desc">Pack every sample × gene combination into 96-well plates, with a reference gene anchored on each plate.</p>
+      </div>
+      <div class="lt-page-actions">
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-load-btn" type="button">Load from Workbench</button>
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-save-btn" type="button">Save to Workbench</button>
+        <span class="lt-page-actions-sep" aria-hidden="true"></span>
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="qpp-to-planner" type="button">Open in Layout Planner →</button>
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="qpp-to-qpcr" type="button">Send to qPCR →</button>
+        <span class="lt-page-actions-sep" aria-hidden="true"></span>
+        <button class="lt-btn lt-btn-ghost lt-btn-sm" id="qpp-reset" type="button">Start over</button>
+      </div>
+    </header>
+
+    <div id="qpp-notices"></div>
+
+    <div class="lt-split">
+      <div class="lt-split-main">
+
+        <!-- ── Samples ───────────────────────────────────────────────────── -->
+        <section class="lt-card" aria-labelledby="qpp-samples-title">
+          <div class="lt-card-header">
+            <div>
+              <h2 class="lt-card-title" id="qpp-samples-title">Samples</h2>
+              <p class="lt-card-desc">Each factor is a list of values. Every combination across factors is a sample (e.g. Treatment × Timepoint).</p>
+            </div>
+          </div>
+          <div class="lt-table-wrap lt-rows-wrap">
+            <table class="lt-table" aria-label="Sample factors">
+              <tbody id="qpp-factors"></tbody>
+            </table>
+          </div>
+          <div class="lt-row qpp-add-row">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="qpp-add-factor" type="button">＋ Add factor</button>
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="qpp-load-samples" type="button">Load samples from Workbench</button>
+          </div>
+        </section>
+
+        <!-- ── Genes ─────────────────────────────────────────────────────── -->
+        <section class="lt-card" aria-labelledby="qpp-genes-title">
+          <div class="lt-card-header">
+            <div>
+              <h2 class="lt-card-title" id="qpp-genes-title">Genes</h2>
+              <p class="lt-card-desc">The first reference gene is the <strong>anchor</strong>: it runs on band 1 of every plate so plates can be calibrated against each other.</p>
+            </div>
+          </div>
+          <div class="lt-table-wrap lt-rows-wrap">
+            <table class="lt-table" aria-label="Genes">
+              <tbody id="qpp-genes"></tbody>
+            </table>
+          </div>
+          <div class="lt-row qpp-add-row">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="qpp-add-gene" type="button">＋ Add gene</button>
+          </div>
+        </section>
+
+        <!-- ── Combinations ──────────────────────────────────────────────── -->
+        <section class="lt-card" aria-labelledby="qpp-combos-title">
+          <div class="lt-card-header">
+            <div>
+              <h2 class="lt-card-title" id="qpp-combos-title">Combinations <span class="lt-count" id="qpp-combo-count" aria-live="polite">0 of 0</span></h2>
+              <p class="lt-card-desc">Switch off combinations you are not running (e.g. a control with no late timepoint).</p>
+            </div>
+            <div class="lt-card-actions">
+              <button class="lt-btn lt-btn-ghost lt-btn-sm" id="qpp-combos-all" type="button">Select all</button>
+              <button class="lt-btn lt-btn-ghost lt-btn-sm" id="qpp-combos-none" type="button">Select none</button>
+            </div>
+          </div>
+          <div class="qpp-combos" id="qpp-combos" role="group" aria-labelledby="qpp-combos-title"></div>
+          <p class="lt-help" id="qpp-combos-empty" hidden>Add sample values to see the combinations.</p>
+        </section>
+
+        <!-- ── Layout options ────────────────────────────────────────────── -->
+        <section class="lt-card" aria-labelledby="qpp-options-title">
+          <div class="lt-card-header">
+            <h2 class="lt-card-title" id="qpp-options-title">Layout options</h2>
+          </div>
+          <div class="lt-form-grid qpp-options">
+            <div class="lt-field">
+              <label class="lt-label" for="qpp-replicates">Replicates per sample</label>
+              <div class="lt-number">
+                <button type="button" data-step="-1" aria-label="Decrease replicates">−</button>
+                <input id="qpp-replicates" type="text" inputmode="numeric" min="1" max="4" step="1" value="2" autocomplete="off" aria-describedby="qpp-replicates-help qpp-replicates-msg" />
+                <button type="button" data-step="1" aria-label="Increase replicates">+</button>
+              </div>
+              <p class="lt-help" id="qpp-replicates-help">1–4 adjacent wells</p>
+              <p class="lt-field-msg" id="qpp-replicates-msg" aria-live="polite"></p>
+            </div>
+            <div class="lt-field" id="qpp-bands-field">
+              <label class="lt-label" for="qpp-bands">Gene bands per plate</label>
+              <div class="lt-number">
+                <button type="button" data-step="-1" aria-label="Decrease gene bands per plate">−</button>
+                <input id="qpp-bands" type="text" inputmode="numeric" min="1" max="6" step="1" value="3" autocomplete="off" aria-describedby="qpp-bands-help qpp-bands-msg" />
+                <button type="button" data-step="1" aria-label="Increase gene bands per plate">+</button>
+              </div>
+              <p class="lt-help" id="qpp-bands-help">Up to 3 fit with 2 replicates</p>
+              <p class="lt-field-msg" id="qpp-bands-msg" aria-live="polite"></p>
+            </div>
+            <div class="lt-field">
+              <span class="lt-label" id="qpp-format-label">Plate</span>
+              <p class="qpp-format" aria-labelledby="qpp-format-label">96-well · 8 × 12</p>
+            </div>
+            <div class="lt-field">
+              <span class="lt-label">Controls</span>
+              <label class="lt-checkbox-row qpp-ntc-row"><input type="checkbox" id="qpp-ntc" checked /><span>NTC row in each band</span></label>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ── Result ──────────────────────────────────────────────────────── -->
+      <aside class="lt-split-aside" aria-label="Plate plan">
+        <section class="lt-card" id="qpp-result-card" aria-labelledby="qpp-result-title">
+          <div class="lt-card-header">
+            <h2 class="lt-card-title" id="qpp-result-title" tabindex="-1">Plate plan</h2>
+          </div>
+          <div class="lt-stack">
+            <div class="lt-callout is-bad" id="qpp-error" role="alert" hidden></div>
+
+            <div class="lt-stat-grid qpp-stats" id="qpp-stats" aria-live="polite">
+              <div class="lt-stat is-muted" id="qpp-stat-samples">
+                <div class="lt-stat-label">Samples</div>
+                <div class="lt-stat-value" id="qpp-n-samples">—</div>
+              </div>
+              <div class="lt-stat is-muted" id="qpp-stat-genes">
+                <div class="lt-stat-label">Genes</div>
+                <div class="lt-stat-value" id="qpp-n-genes">—</div>
+              </div>
+              <div class="lt-stat is-muted" id="qpp-stat-plates">
+                <div class="lt-stat-label">Plates</div>
+                <div class="lt-stat-value" id="qpp-n-plates">—</div>
+              </div>
+              <div class="lt-stat is-muted" id="qpp-stat-wells">
+                <div class="lt-stat-label">Wells used</div>
+                <div class="lt-stat-value" id="qpp-n-wells">—</div>
+                <div class="lt-stat-sub" id="qpp-n-free">—</div>
+              </div>
+            </div>
+
+            <div id="qpp-plates" class="qpp-plates"></div>
+
+            <div class="qpp-legend" id="qpp-legend" aria-label="Legend"></div>
+
+            <div class="qpp-sample-key-wrap" id="qpp-sample-key-wrap">
+              <h3 class="lt-section-label lt-section-label--tight" id="qpp-sample-key-title">Sample numbers</h3>
+              <ol class="qpp-sample-key" id="qpp-sample-key" aria-labelledby="qpp-sample-key-title"></ol>
+            </div>
+
+            <details class="lt-details">
+              <summary>How the plates are packed</summary>
+              <div class="lt-stack lt-stack--sm qpp-help">
+                <p>Each gene gets a vertical band of 2 × replicates columns. Samples fill the band two per row, each across its replicate columns. With the NTC row on, the last row of each band holds that gene's no-template control.</p>
+                <p>The anchor reference gene takes band 1 on every plate; the other genes fill the remaining bands in list order and spill onto more plates. Unused bands stay empty.</p>
+                <p>The saved layout has a coloured <em>Gene</em> field plus <em>Sample ID</em> and <em>Content</em> (reference / target / NTC) text fields, the same shape the Layout Planner exports.</p>
+              </div>
+            </details>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <button class="lt-result-dock qpp-dock" id="qpp-dock" type="button" aria-label="Jump to the plate plan">
+      <span class="lt-result-dock-label" id="qpp-dock-label">Plate plan</span>
+      <span class="lt-result-dock-value qpp-dock-value" id="qpp-dock-value">—</span>
+    </button>
+  </main>
+
+  <footer class="lt-footer">LabTools · runs entirely in your browser</footer>
+
+  <script src="./tool.js"></script>
+</body>
+</html>

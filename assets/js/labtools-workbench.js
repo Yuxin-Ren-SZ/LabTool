@@ -1172,7 +1172,27 @@
    * returns to the name dialog) → workbench.put → toast.
    * Load: compatible items only (by consumes) → picker → confirm when
    * hasData() is true → apply(data, type, item) → toast. Errors thrown by
-   * apply (sync or async) show a danger toast.
+   * apply (sync or async) show a danger toast. An apply that returns (or
+   * resolves to) exactly `false` has handled its own feedback (e.g. qPCR
+   * Analysis keeps a layout pending until a run is imported), so the
+   * "Loaded" toast is skipped.
+   *
+   * Deep link (D-21): when the page URL carries `?wbLoad=<item id>`, the first
+   * wired tool on the page loads that item through the same path as Load
+   * (replace confirm when hasData(), apply, toast) once the page has
+   * initialised, and the parameter is stripped with history.replaceState so a
+   * reload does not load it again. An unknown id, or an item whose type is not
+   * in `consumes`, shows a warning toast instead.
+   *
+   * After a successful deep-link load any restore notice on the page is
+   * dismissed, so its "Start fresh" cannot wipe the loaded item.
+   *
+   * The returned `saveItem(opts?)` saves like `save()` but resolves the stored
+   * item (`{ id, label, type }`) or null, so a tool can hand it to another page
+   * (`labtoolsToolHref(id) + '?wbLoad=' + item.id`). opts: `title`,
+   * `confirmText`, `message` (name dialog text) and `uniqueName` (suggest
+   * "name (2)" instead of a taken name). `loadById(id)` runs the deep-link
+   * load for an id.
    *
    * @param {{
    *   tool: string,
@@ -1187,7 +1207,9 @@
    *   apply?: function(*, string, object): (void|Promise<void>),
    *   hasData?: function(): boolean
    * }} opts
-   * @returns {{save: function(): Promise<boolean>, load: function(): Promise<boolean>}}
+   * @returns {{save: function(): Promise<boolean>, load: function(): Promise<boolean>,
+   *            saveItem: function(Object=): Promise<?{id: string, label: string, type: string}>,
+   *            loadById: function(string): Promise<boolean>}}
    */
   function labtoolsWireWorkbench(opts) {
     const o = opts || {};
@@ -1211,18 +1233,19 @@
 
     let busy = false;
 
-    function save() {
-      if (busy) return Promise.resolve(false);
+    function saveItem(saveOpts) {
+      const so = saveOpts || {};
+      if (busy) return Promise.resolve(null);
       let payload;
       try { payload = typeof o.serialize === 'function' ? o.serialize() : null; }
       catch (err) {
         console.error('Workbench serialize failed:', err);
         toast('Couldn’t prepare the data to save: ' + (err && err.message ? err.message : err), 'danger');
-        return Promise.resolve(false);
+        return Promise.resolve(null);
       }
       if (payload === null || payload === undefined) {
         toast('Nothing to save yet', 'info');
-        return Promise.resolve(false);
+        return Promise.resolve(null);
       }
       const types = resolveTypes();
       let type;
@@ -1231,14 +1254,14 @@
       if (!type) {
         console.error('labtoolsWireWorkbench: no save type for tool "' + tool + '"');
         toast('This tool can’t save to the Workbench', 'danger');
-        return Promise.resolve(false);
+        return Promise.resolve(null);
       }
       if (typeof window.validateWorkbenchType === 'function') {
         const check = window.validateWorkbenchType(type, payload);
         if (!check.valid) {
           console.warn('Workbench save blocked by schema:', check.errors);
           toast('Can’t save: ' + check.errors[0], 'danger');
-          return Promise.resolve(false);
+          return Promise.resolve(null);
         }
       }
       const typeName = typeMeta(type).name;
@@ -1264,11 +1287,11 @@
       // replacement returns to the name dialog (prefilled) instead of aborting.
       function chooseName(value) {
         return askName({
-          title: 'Save to Workbench',
+          title: so.title || 'Save to Workbench',
           label: 'Name',
           value: String(value),
-          confirmText: 'Save',
-          message: 'Saved as a ' + typeName + ' in this browser, ready to load into other tools.',
+          confirmText: so.confirmText || 'Save',
+          message: so.message || ('Saved as a ' + typeName + ' in this browser, ready to load into other tools.'),
         }).then(function (name) {
           if (!name) return null;
           return findDuplicate(name).then(function (existing) {
@@ -1285,21 +1308,68 @@
         });
       }
 
-      return chooseName(suggested).then(function (r) {
-        if (!r) return false;
+      // uniqueName: suggest "name (2)" when the name is taken, so a hand-off is
+      // one step (the replace confirm only appears for a name the user typed).
+      function freeName(name) {
+        if (!so.uniqueName) return Promise.resolve(name);
+        return workbench.getByType(type).then(function (items) {
+          const taken = {};
+          items.forEach(function (it) { taken['=' + it.label] = true; });
+          let candidate = name;
+          for (let n = 2; taken['=' + candidate]; n++) candidate = name + ' (' + n + ')';
+          return candidate;
+        }, function () { return name; });
+      }
+
+      return freeName(suggested).then(chooseName).then(function (r) {
+        if (!r) return null;
         let meta = null;
         try { meta = typeof o.metadata === 'function' ? o.metadata(payload) : null; } catch (_) { meta = null; }
-        return workbench.put(type, r.name, payload, meta, tool).then(function () {
+        let savedId = null;
+        return workbench.put(type, r.name, payload, meta, tool).then(function (id) {
+          savedId = id;
           return r.existing ? workbench.remove(r.existing.id) : null;
         }).then(function () {
           toast('Saved “' + r.name + '” to Workbench', 'success');
-          return true;
+          return { id: savedId, label: r.name, type: type };
         });
       }).catch(function (err) {
         console.error('Workbench save failed:', err);
         toast('Couldn’t save: ' + firstSchemaError(err), 'danger');
-        return false;
+        return null;
       }).then(function (result) { busy = false; return result; });
+    }
+
+    function save() {
+      return saveItem().then(function (item) { return !!item; });
+    }
+
+    // Replace confirm (when hasData) → apply → toast. Shared by Load and ?wbLoad.
+    function applyChosen(item) {
+      let needsConfirm = false;
+      try { needsConfirm = typeof o.hasData === 'function' && !!o.hasData(); } catch (_) { needsConfirm = false; }
+      const gate = needsConfirm ? askConfirm({
+        title: 'Replace current data?',
+        message: 'Loading “' + item.label + '” will replace the data on this page.',
+        confirmText: 'Load',
+      }) : Promise.resolve(true);
+      return gate.then(function (ok) {
+        if (!ok) return false;
+        return Promise.resolve()
+          .then(function () {
+            if (typeof o.apply !== 'function') throw new Error('this tool has no apply()');
+            return o.apply(item.data, item.type, item);
+          })
+          .then(function (res) {
+            if (res === false) return false;   // the tool reported the outcome itself
+            toast('Loaded “' + item.label + '”', 'success');
+            return true;
+          }, function (err) {
+            console.warn('Workbench apply failed:', err);
+            toast('Couldn’t load “' + item.label + '”: ' + (err && err.message ? err.message : err), 'danger');
+            return false;
+          });
+      });
     }
 
     function load() {
@@ -1322,33 +1392,43 @@
           }
           return openPicker(items, types.consumes).then(function (item) {
             if (!item) return false;
-            let needsConfirm = false;
-            try { needsConfirm = typeof o.hasData === 'function' && !!o.hasData(); } catch (_) { needsConfirm = false; }
-            const gate = needsConfirm ? askConfirm({
-              title: 'Replace current data?',
-              message: 'Loading “' + item.label + '” will replace the data on this page.',
-              confirmText: 'Load',
-            }) : Promise.resolve(true);
-            return gate.then(function (ok) {
-              if (!ok) return false;
-              return Promise.resolve()
-                .then(function () {
-                  if (typeof o.apply !== 'function') throw new Error('this tool has no apply()');
-                  return o.apply(item.data, item.type, item);
-                })
-                .then(function () {
-                  toast('Loaded “' + item.label + '”', 'success');
-                  return true;
-                }, function (err) {
-                  console.warn('Workbench apply failed:', err);
-                  toast('Couldn’t load “' + item.label + '”: ' + (err && err.message ? err.message : err), 'danger');
-                  return false;
-                });
-            });
+            return applyChosen(item);
           });
         })
         .catch(function (err) {
           console.error('Workbench load failed:', err);
+          toast('Couldn’t read the Workbench: ' + (err && err.message ? err.message : err), 'danger');
+          return false;
+        })
+        .then(function (result) { busy = false; return result; });
+    }
+
+    // Load one item by id (the ?wbLoad deep link): unknown id or a type this
+    // tool does not consume → warning toast; otherwise the normal apply path.
+    function loadById(id) {
+      if (busy) return Promise.resolve(false);
+      const types = resolveTypes();
+      busy = true;
+      return Promise.resolve()
+        .then(function () { return workbench.getItem(String(id)); })
+        .then(function (item) {
+          if (!item) {
+            toast('The linked Workbench item wasn’t found. It may have been deleted.', 'warn');
+            return false;
+          }
+          if (types.consumes.indexOf(item.type) === -1) {
+            toast('“' + item.label + '” is a ' + typeMeta(item.type).name + ', which this tool can’t load', 'warn');
+            return false;
+          }
+          return applyChosen(item).then(function (ok) {
+            // The linked item now replaces any restored session, so its
+            // "Start fresh" action must not be able to wipe it.
+            if (ok) dismissRestoreNotices();
+            return ok;
+          });
+        })
+        .catch(function (err) {
+          console.warn('Workbench deep link failed:', err);
           toast('Couldn’t read the Workbench: ' + (err && err.message ? err.message : err), 'danger');
           return false;
         })
@@ -1366,6 +1446,10 @@
         lb.__ltWbBound = true;
         lb.addEventListener('click', function (e) { e.preventDefault(); load(); });
       }
+      const linkId = takeDeepLinkId();
+      // Let the tool finish initialising (autosave restore, first render)
+      // before the linked item is applied over it.
+      if (linkId) setTimeout(function () { loadById(linkId); }, 0);
     }
     if (document.readyState === 'loading' || document.readyState === undefined) {
       if (typeof document.addEventListener === 'function') document.addEventListener('DOMContentLoaded', bind);
@@ -1373,7 +1457,60 @@
       bind();
     }
 
-    return { save: save, load: load };
+    return { save: save, load: load, saveItem: saveItem, loadById: loadById };
+  }
+
+  /** Dismiss any "Restored your previous session" notice on the page. */
+  function dismissRestoreNotices() {
+    try {
+      Array.prototype.forEach.call(document.querySelectorAll('.lt-restore'), function (el) {
+        const close = el.querySelector('.lt-restore-actions [aria-label="Dismiss"]');
+        if (close) close.click();
+        else if (el.parentNode) el.parentNode.removeChild(el);
+      });
+    } catch (_) { /* non-browser shim */ }
+  }
+
+  // ?wbLoad=<id> is consumed once per page, by the first wired tool.
+  let deepLinkTaken = false;
+
+  /**
+   * Read and strip `?wbLoad=<id>` from the page URL (once per page).
+   * @returns {?string}
+   */
+  function takeDeepLinkId() {
+    if (deepLinkTaken) return null;
+    let loc = null;
+    try { loc = window.location; } catch (_) { loc = null; }
+    const search = loc && typeof loc.search === 'string' ? loc.search : '';
+    if (!search) return null;
+    const parts = search.replace(/^\?/, '').split('&');
+    let id = null;
+    const rest = [];
+    parts.forEach(function (part) {
+      if (!part) return;
+      const eq = part.indexOf('=');
+      const key = eq === -1 ? part : part.slice(0, eq);
+      if (key === 'wbLoad') {
+        if (id === null) {
+          try { id = decodeURIComponent((eq === -1 ? '' : part.slice(eq + 1)).replace(/\+/g, ' ')); }
+          catch (_) { id = ''; }
+        }
+      } else {
+        rest.push(part);
+      }
+    });
+    if (id === null) return null;
+    deepLinkTaken = true;
+    try {
+      const url = (loc.pathname || '') + (rest.length ? '?' + rest.join('&') : '') + (loc.hash || '');
+      window.history.replaceState(window.history.state, '', url);
+    } catch (_) { /* file:// or a non-browser shim */ }
+    if (!id) {
+      toast('The linked Workbench item wasn’t found. It may have been deleted.', 'warn');
+      return null;
+    }
+    return id;
   }
 
   // ───────────────────────────────────────────────────────────────────────────

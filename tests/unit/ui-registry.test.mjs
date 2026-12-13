@@ -93,7 +93,7 @@ test('categories: unique ids, each used, expected membership', () => {
   }
   const members = (cat) => sorted(TOOLS.filter((t) => t.category === cat).map((t) => t.id));
   assert.equal(j(members('cell-culture')), j(sorted(['cell-count', 'seeding-calc', 'stain-timer'])));
-  assert.equal(j(members('molecular')), j(sorted(['rt-calc', 'qpcr-analysis'])));
+  assert.equal(j(members('molecular')), j(sorted(['rt-calc', 'qpcr-plate-planner', 'qpcr-analysis'])));
   assert.equal(j(members('protein')), j(['bca-assay']));
   assert.equal(j(members('plates-labels')), j(sorted(['microplate-layout-planner', 'label-generator', 'thermal-to-laser'])));
   assert.equal(j(members('animal')), j(['drug-dosage']));
@@ -120,6 +120,8 @@ test('workflows reference real tools; roadmap entries complete', () => {
   const byId = Object.fromEntries(FLOWS.map((f) => [f.id, f.steps.join('>')]));
   assert.equal(byId['count-seed'], 'cell-count>seeding-calc');
   assert.equal(byId['rna-cdna-qpcr'], 'rt-calc>qpcr-analysis');
+  assert.equal(byId['qpcr-plan-analyse'], 'qpcr-plate-planner>qpcr-analysis');
+  assert.equal(byId['plate-analyse'], 'microplate-layout-planner>qpcr-analysis');
   assert.equal(ROADMAP.length, 7);
   for (const r of ROADMAP) assert.ok(r.name && r.icon && r.summary, r.name);
 });

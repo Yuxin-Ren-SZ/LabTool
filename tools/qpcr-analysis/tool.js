@@ -51,6 +51,9 @@
 
   let tabsCtrl = null;
   let dropzoneCtrl = null;
+  // Workbench item loaded before any run exists (e.g. ?wbLoad from the qPCR
+  // Plate Planner): kept here and applied right after the next import.
+  let pendingWb = null;
   let segPlateMode = null;
   let segSumFilter = null;
   let segAmpSource = null;
@@ -372,6 +375,7 @@
     rebuildPlateContainers();
     renderAll();
     updateStepStates();
+    applyPendingWorkbench();
 
     // Auto-advance to Annotate on interactive import
     tabsCtrl.select('annotate');
@@ -1745,6 +1749,181 @@
     return n;
   }
 
+  // ── Plate matching for multi-plate layouts ────────────────────────────────
+  // A plate-layout with several plates labels the run plate-by-plate when its
+  // plate names match the run's plates (C.applyWorkbench). When they don't
+  // (e.g. "Plate 1…N" from the qPCR Plate Planner vs run plates named after
+  // files), the user pairs them first; each pair is then applied through the
+  // same C.applyWorkbench path (D-16: no change to qpcr-core.js).
+  function needsPlateMatch(data, type) {
+    if (type !== 'plate-layout' || !data || !Array.isArray(data.plates) || data.plates.length < 2) return false;
+    return !data.plates.every((p) => p && run.plates.includes(p.name));
+  }
+
+  // One layout plate → one run plate. A one-plate payload would use bare well
+  // ids (every plate of a multi-plate run), so an empty second plate keeps
+  // C.applyWorkbench on its plate-qualified path.
+  function payloadForPair(data, layoutPlate, runPlate) {
+    const plates = [Object.assign({}, layoutPlate, { name: runPlate })];
+    if (run.plates.length > 1) plates.push({ name: '', plateType: layoutPlate.plateType, cutCorners: [], assignments: {} });
+    return Object.assign({}, data, { plates });
+  }
+
+  /** Ask which layout plate labels each run plate. Resolves index per run plate (-1 = none) or null. */
+  function matchPlatesDialog(layoutPlates, label) {
+    return new Promise((resolve) => {
+      const opener = document.activeElement;
+      const dlg = document.createElement('dialog');
+      dlg.className = 'lt-dialog qp-match-dialog';
+      dlg.setAttribute('aria-labelledby', 'qpMatchTitle');
+      dlg.setAttribute('aria-describedby', 'qpMatchDesc');
+      const options = (selected) => ['<option value="-1"' + (selected === -1 ? ' selected' : '') + '>— none —</option>']
+        .concat(layoutPlates.map((p, i) => {
+          const n = Object.keys((p && p.assignments) || {}).length;
+          return `<option value="${i}"${selected === i ? ' selected' : ''}>${esc(p.name)} (${n} wells)</option>`;
+        })).join('');
+      const rows = run.plates.map((rp, ri) => {
+        let def = layoutPlates.findIndex((p) => p && p.name === rp);
+        if (def === -1) def = ri < layoutPlates.length ? ri : -1;
+        return `<div class="lt-field"><label class="lt-label" for="qpMatch${ri}">Run plate “${esc(rp)}”</label>` +
+          `<select class="lt-select" id="qpMatch${ri}" data-run-plate="${ri}">${options(def)}</select></div>`;
+      }).join('');
+      dlg.innerHTML = '<form class="lt-dialog-form" method="dialog" novalidate>' +
+        '<h2 class="lt-dialog-title" id="qpMatchTitle">Match plates</h2>' +
+        `<p class="lt-dialog-message" id="qpMatchDesc">“${esc(label)}” has ${layoutPlates.length} plates whose names don’t match this run. ` +
+        'Choose the layout plate that labels each run plate.</p>' +
+        `<div class="lt-stack lt-stack--sm">${rows}</div>` +
+        '<div class="lt-dialog-actions"><button type="button" class="lt-btn lt-btn-secondary" data-act="cancel">Cancel</button>' +
+        '<button type="submit" class="lt-btn lt-btn-primary">Apply labels</button></div></form>';
+      let result = null;
+      const form = dlg.querySelector('form');
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        result = Array.from(dlg.querySelectorAll('select[data-run-plate]')).map((sel) => Number(sel.value));
+        dlg.close();
+      });
+      dlg.querySelector('[data-act="cancel"]').addEventListener('click', () => { result = null; dlg.close(); });
+      dlg.addEventListener('close', () => {
+        dlg.remove();
+        if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
+        resolve(result);
+      }, { once: true });
+      document.body.appendChild(dlg);
+      dlg.showModal();
+      const first = dlg.querySelector('select');
+      if (first) first.focus();
+    });
+  }
+
+  /** Apply a Workbench item to the loaded run, pairing plates first when needed. */
+  function applyMatched(data, type, label) {
+    if (!needsPlateMatch(data, type)) return applyFromWorkbench(data, type);
+    return matchPlatesDialog(data.plates, label || 'This layout').then((choice) => {
+      if (!choice) {
+        labtoolsToast(`“${label || 'Layout'}” was not applied`, { tone: 'info' });
+        return false;
+      }
+      let n = 0;
+      choice.forEach((li, ri) => {
+        if (li >= 0 && data.plates[li]) n += C.applyWorkbench(run, payloadForPair(data, data.plates[li], run.plates[ri]), type);
+      });
+      C.syncDdDefaults(run);
+      labelsDirty = true;
+      renderAll();
+      return n;
+    });
+  }
+
+  // ── Pending Workbench item (layout arrives before the run) ────────────────
+  const PENDING_KEY = 'labtools:qpcr-analysis:pending-wb:v1';
+
+  function storePending() {
+    try {
+      if (pendingWb && pendingWb.id) sessionStorage.setItem(PENDING_KEY, JSON.stringify({ id: pendingWb.id, label: pendingWb.label }));
+      else sessionStorage.removeItem(PENDING_KEY);
+    } catch (_) { /* storage blocked */ }
+  }
+
+  // Workbench Load / ?wbLoad deep link. With no run yet the item is kept
+  // pending (callout on the Import step, id kept in sessionStorage across
+  // reloads) and applied after the next import; returning false tells
+  // labtoolsWireWorkbench this path reported itself.
+  function applyOrDeferFromWorkbench(data, type, item) {
+    const label = (item && item.label) || 'Workbench item';
+    if (run.records.length) {
+      return Promise.resolve(applyMatched(data, type, label)).then((n) => {
+        if (n === false) return false;
+        labtoolsToast(`Loaded “${label}” · ${n} well${n === 1 ? '' : 's'} labelled`, { tone: 'success' });
+        return false;
+      });
+    }
+    pendingWb = { id: item && item.id, data: data, type: type, label: label };
+    storePending();
+    renderPendingWorkbench();
+    labtoolsToast(`“${label}” will label the wells after you import a run`, { tone: 'info' });
+    return false;
+  }
+
+  function renderPendingWorkbench() {
+    let el = $('qpPendingWb');
+    if (!pendingWb) {
+      if (el) el.remove();
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'qpPendingWb';
+      el.className = 'lt-callout';
+      el.setAttribute('role', 'status');
+      $('importError').insertAdjacentElement('afterend', el);
+    }
+    const typeName = (window.DATA_TYPES && window.DATA_TYPES[pendingWb.type] && window.DATA_TYPES[pendingWb.type].name) || pendingWb.type;
+    el.innerHTML = '<p><strong>Layout waiting for a run</strong></p>' +
+      `<p>“${esc(pendingWb.label)}” (${esc(typeName)} from the Workbench) labels the wells as soon as you import a run.</p>` +
+      '<div class="lt-actions"><button class="lt-btn lt-btn-ghost lt-btn-sm" type="button" id="qpPendingWbDiscard">Discard</button></div>';
+    $('qpPendingWbDiscard').addEventListener('click', () => {
+      const label = pendingWb ? pendingWb.label : '';
+      pendingWb = null;
+      storePending();
+      renderPendingWorkbench();
+      labtoolsToast(`Discarded “${label}”`, { tone: 'info' });
+    });
+  }
+
+  function applyPendingWorkbench() {
+    if (!pendingWb || !run.records.length) return;
+    const p = pendingWb;
+    pendingWb = null;
+    storePending();
+    renderPendingWorkbench();
+    Promise.resolve()
+      .then(() => applyMatched(p.data, p.type, p.label))
+      .then((n) => {
+        if (n === false) return;
+        labtoolsToast(`Applied “${p.label}” to ${n} well${n === 1 ? '' : 's'}`, { tone: 'success' });
+      }, (err) => {
+        labtoolsToast(`Couldn’t apply “${p.label}”: ${err && err.message ? err.message : err}`, { tone: 'danger' });
+      });
+  }
+
+  // After a reload, bring back the pending item by id (it may have been deleted).
+  function restorePendingWorkbench() {
+    let saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem(PENDING_KEY) || 'null'); } catch (_) { saved = null; }
+    if (!saved || !saved.id || pendingWb) return;
+    window.workbench.getItem(String(saved.id)).then((item) => {
+      if (pendingWb) return;
+      if (!item || (item.type !== 'plate-layout' && item.type !== 'sample-list')) {
+        try { sessionStorage.removeItem(PENDING_KEY); } catch (_) { /* ignore */ }
+        labtoolsToast(`The layout waiting for a run (“${saved.label || 'Workbench item'}”) is no longer in the Workbench`, { tone: 'warn' });
+        return;
+      }
+      pendingWb = { id: item.id, data: item.data, type: item.type, label: item.label };
+      renderPendingWorkbench();
+      if (run.records.length) applyPendingWorkbench();
+    }).catch(() => { /* Workbench unavailable: keep the id for the next load */ });
+  }
+
   // Literal registration required by unit tests (tests/unit/types.test.mjs)
   labtoolsRegisterToolTypes('qpcr-analysis', ['qpcr-results'], ['plate-layout', 'sample-list']);
 
@@ -1806,13 +1985,14 @@
       metadata: function () {
         return { plateCount: run.plates.length, wellCount: run.records.length };
       },
-      apply: applyFromWorkbench,
+      apply: applyOrDeferFromWorkbench,
       hasData: function () {
         return run.userNamed.size > 0 || Object.keys(run.userGroup).length > 0 || Object.keys(run.targetByKey).length > 0;
       },
     });
 
     $('btnSummaryLoadWb').addEventListener('click', () => wb.load());
+    restorePendingWorkbench();
 
     // Clear run (behind confirm dialog)
     $('btnClearRun').addEventListener('click', async () => {
