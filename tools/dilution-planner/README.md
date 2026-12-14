@@ -11,6 +11,7 @@ The shared C₁V₁ = C₂V₂ calculator. The stock (source: C₁, V₁) is on 
 - **After Calculate**, editing another value turns the calculated field back into a grey preview. Typing into the calculated field makes it your own value.
 - **Clearing a different field** after Calculate solves for that field: the calculated value stays as a typed number. If you then type into the cleared field again, the kept value goes back to a grey preview.
 - **All four filled**: fine when C₁V₁ and C₂V₂ agree within 0.5 % (3-significant-figure rounding); Calculate then logs them as they are. Otherwise an amber warning shows both products and asks you to clear the value you want calculated.
+- **Changing a unit is an edit**: on a value you typed, the number stays and its meaning changes (1 µL → 1 mL), and the answer is recomputed. On the calculated field it only changes how the answer reads. The other tabs work the same way.
 - **Units**: C₁ and C₂ each have a unit picker (see Units below; molecular weight appears when one is molar and the other mass/volume). A blank target whose unit you never chose follows the stock's family. A solved field whose unit you never chose switches to a unit that reads better when the value would be below 0.1 or 10,000 and above (0.02 µM → 20 nM, 10,000 µL → 10 mL).
 - **Problems** show under Calculate and block it: a target more concentrated than the stock, V₁ larger than V₂, units that can't be converted.
 - **Options** (collapsed): available stock, diluent name and the low-volume flag.

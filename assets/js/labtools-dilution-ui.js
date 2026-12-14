@@ -22,6 +22,9 @@
  *     four-values check. Calculate makes it a typed value for good.
  *   - Four typed values that agree within LABTOOLS_DIL_BALANCE_TOL are fine
  *     (Calculate logs them as they are); otherwise a warning asks to clear one.
+ *   - Changing the unit of a typed value is an edit: the number stays and its
+ *     meaning changes (1 µL → 1 mL), like typing a new value. On the solved
+ *     field it only changes how the answer is shown.
  *   - A preview/calculated field whose unit the user never chose switches to a
  *     unit that reads better when the value would look awkward.
  *
@@ -269,25 +272,28 @@ function labtoolsMountDilutionSolver(el, opts) {
     if (a && b && a.family !== b.family) setUnitSilently(other, units[k]);
   }
 
+  /**
+   * A unit change on a typed value is an edit (owner decision, D-26): the
+   * number stays, its meaning changes ("1" µL → "1" mL), and any answer is
+   * recomputed. On the solved field (preview or calculated) it only changes
+   * how the answer is shown.
+   */
   function onUnit(k, u) {
     var old = units[k];
     unitTouched[k] = true;
-    if (CONC[k]) {
-      units[k] = u;
-      followUnit(k);
-      if (st[k] === 'calc' && calcBase !== null) {
+    units[k] = CONC[k] ? u : (LABTOOLS_DIL_VOL_UNITS[u] ? u : 'uL');
+    if (CONC[k]) followUnit(k);
+    if (st[k] === 'calc' && calcBase !== null) {
+      if (CONC[k]) {
         var cv = labtoolsDilConvert(calcBase, old, u, { mw: mwGPerMol() });
         if (cv.ok) { calcBase = cv.value; inputs[k].value = trimNum(cv.value); }
-      } else if (st[k] === 'typed' || st[k] === 'soft') {
-        // A new unit changes what the typed number means: like editing it.
-        editedOther(k);
+      } else {
+        inputs[k].value = trimNum(calcBase / LABTOOLS_DIL_VOL_UNITS[units[k]].factor);
       }
-    } else {
-      units[k] = LABTOOLS_DIL_VOL_UNITS[u] ? u : 'uL';
-      var n = num(inputs[k].value);
-      if (st[k] === 'calc' && calcBase !== null) inputs[k].value = trimNum(calcBase / LABTOOLS_DIL_VOL_UNITS[units[k]].factor);
-      // Typed volumes keep their meaning (repo convention): convert the number.
-      else if (Number.isFinite(n) && inputs[k].value.trim()) inputs[k].value = trimNum(n * LABTOOLS_DIL_VOL_UNITS[old].factor / LABTOOLS_DIL_VOL_UNITS[units[k]].factor);
+      if (lastCalc && lastCalc.key === k) { lastCalc.text = inputs[k].value; lastCalc.unit = units[k]; }
+    } else if (st[k] === 'typed' || st[k] === 'soft') {
+      if (st[k] === 'soft') { st[k] = 'typed'; softOwner = null; }   // the user takes over the kept answer
+      editedOther(k);
     }
     update();
   }

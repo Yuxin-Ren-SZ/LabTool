@@ -160,13 +160,10 @@
     return Number.isFinite(n) ? n * LABTOOLS_DIL_VOL_UNITS[volUnits[f]].factor : NaN;
   }
 
+  /** A unit change is an edit (D-26): the typed number stays, its meaning changes (1 µL → 1 mL). */
   function setVolUnit(f, v) {
-    var old = LABTOOLS_DIL_VOL_UNITS[volUnits[f]].factor;
-    var next = LABTOOLS_DIL_VOL_UNITS[v] ? v : 'uL';
-    var n = num($('dp-' + f).value);
-    volUnits[f] = next;
-    volSegs[f].set(next, { silent: true });
-    if (Number.isFinite(n)) $('dp-' + f).value = trimNum(n * old / LABTOOLS_DIL_VOL_UNITS[next].factor);
+    volUnits[f] = LABTOOLS_DIL_VOL_UNITS[v] ? v : 'uL';
+    volSegs[f].set(volUnits[f], { silent: true });
     refresh();
   }
 

@@ -756,6 +756,15 @@ and **Consequences**.
     and asks to clear the one to calculate; nothing is calculated. The
     problem checks (target above stock, V₁ > V₂, the low-volume Multi-step
     prompt) also show during the grey preview.
+  - **Changing a unit is an edit (owner, 2026-12-14).** On a typed value the
+    number stays and its meaning changes (1 µL → 1 mL, 10 mM → 10 M), exactly
+    like typing a new number: a calculated answer goes back to a grey preview
+    and is recomputed. On the solved field a unit change only changes how
+    the answer reads. This applies to every volume and concentration unit in
+    the Dilution Planner (it replaces the earlier convert-the-number
+    behaviour of the µL/mL pills) and to tools that adopt the calculator.
+    The µL/mL control is a full-height segmented control aligned with its
+    input.
   - **Units of a solved value.** Shown in the field's unit; if the user
     never picked that unit and the value would be below 0.1 or 10,000 and
     above, it switches to a unit that reads better. A blank target whose

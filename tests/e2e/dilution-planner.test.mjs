@@ -146,6 +146,43 @@ test('simple: edits after Calculate go back to grey; clearing another field solv
   });
 });
 
+test('units: changing the unit of a typed value is an edit (1 µL → 1 mL), and the answer is recomputed', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await fresh(page);
+    // 10 mM → 100 µM in 1 µL: V₁ = 0.01 µL
+    await typeInto(page, { 'dp-s-c1': '10', 'dp-s-c2': '100', 'dp-s-v2': '1' });
+    assert.equal((await field(page, 'v1')).placeholder, '0.01');
+    await click(page, '#dp-s-calc');
+    assert.equal((await field(page, 'v1')).calculated, true);
+    // V₂ 1 µL → 1 mL: the number stays, V₁ goes back to a preview of 10 µL
+    await click(page, '#dp-s-v2-unit [data-value="mL"]');
+    let v2 = await field(page, 'v2');
+    let v1 = await field(page, 'v1');
+    assert.equal(v2.value, '1');
+    assert.deepEqual([v1.value, v1.placeholder, v1.preview], ['', '10', true]);
+    assert.equal((await callHook(page, TOOL, 'state')).committed, false);
+    // On the solved field a unit change only changes how the answer reads
+    await click(page, '#dp-s-calc');
+    await click(page, '#dp-s-v1-unit [data-value="mL"]');
+    v1 = await field(page, 'v1');
+    assert.deepEqual([v1.value, v1.calculated], ['0.01', true]);
+    // A concentration unit works the same way: 10 mM → 10 M, V₁ preview 0.01 µL
+    await selectUnit(page, 'dp-s-c1-unit', 'M');
+    assert.equal((await field(page, 'c1')).value, '10');
+    v1 = await field(page, 'v1');
+    assert.deepEqual([v1.placeholder, v1.preview], ['0.00001', true]);   // shown in mL, the unit just picked
+
+    // The other tabs follow the same rule
+    await click(page, '#tab-serial');
+    await typeInto(page, { 'dp-stock': '10', 'dp-svol': '100', 'dp-sover': '0', 'dp-count': '2' });
+    await click(page, '#dp-svol-pills [data-value="mL"]');
+    assert.equal(await page.evaluate(() => document.getElementById('dp-svol').value), '100');
+    const st = await callHook(page, TOOL, 'state');
+    assert.equal(st.rows[1].finalUL, 100000);
+    assert.deepEqual(errors, []);
+  });
+});
+
 test('simple: four filled values — balanced is fine, otherwise a warning asks to clear one (scenario 4)', async () => {
   await withTool(TOOL, async (page, errors) => {
     await fresh(page);
