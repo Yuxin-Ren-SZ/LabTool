@@ -317,6 +317,7 @@
     // Solving C₁ makes the stock an output; an empty stock is only an error otherwise.
     if (m === 'single' && solve === 'c1') delete res.errors.c1;
     var stockErr = m === 'single' ? res.errors.c1 : res.errors.stock;
+    if (stockErr && Number.isNaN(stock)) stockErr = 'Enter the stock concentration.';
     return { mode: m, unit: unit, stockUnit: stockUnit, res: res, rows: rows, ok: res.ok, stockErr: stockErr };
   }
 
