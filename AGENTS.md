@@ -5,9 +5,9 @@
 LabTools is a zero-dependency static site. The root `index.html` is a registry-driven tool hub. Shared styling lives in `assets/css/labtools.css` plus modular component sheets (`labtools-hemocytometer.css`, `labtools-rows.css`, `labtools-labelsheet.css`). Shared JS modules live in `assets/js/`:
 
 - `labtools-calc.js` — pure bench math & qPCR statistics (no DOM)
-- `labtools-common.js` — HTML escaping, CSV build/parse (D-18 guard), text decode, number parsing, storage/autosave, file save/download
+- `labtools-common.js` — HTML escaping, CSV build/parse (D-18 guard), text decode, number parsing, storage/autosave, file save/download, file-list model (D-24)
 - `labtools-registry.js` — single registry driving the hub and app-bar tool menu
-- `labtools-ui.js` — app bar enhancement, tabs/steps, segmented/pill/tile radiogroups, dropzone, steppers, Enter-advance, copy button, `<dialog>` prompt/confirm, restore notice, toast
+- `labtools-ui.js` — app bar enhancement, tabs/steps, segmented/pill/tile radiogroups, dropzone (visible Select button, replace confirm) and ordered file list (D-24), steppers, Enter-advance, copy button, `<dialog>` prompt/confirm, restore notice, toast
 - `labtools-types.js` — Workbench data-contract registry and strict schema validator
 - `labtools-workbench.js` — IndexedDB store, right-side drawer, picker, `labtoolsWireWorkbench`, `labtoolsRegisterTestHooks`
 - `labtools-plate.js` & `labtools-chart.js` — 6–1536 plate selection model/binder and chart scales/ticks/SVG+PNG export

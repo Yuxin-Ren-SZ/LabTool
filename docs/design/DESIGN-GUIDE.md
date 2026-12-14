@@ -40,7 +40,7 @@ component.
 | `assets/js/labtools-calc.js` | pure | Bench math + formatting (`fmt`, `fmtSig`, stats). No DOM. |
 | `assets/js/labtools-common.js` | pure-ish | Escaping, CSV build/parse, text decode, storage, autosave, download/save, number parsing, misc utils. Must load in a Node `vm` without a DOM (no DOM access at load time). |
 | `assets/js/labtools-registry.js` | data | Tool registry, categories, workflows, roadmap |
-| `assets/js/labtools-ui.js` | DOM | App bar enhancement, tabs/steps, segmented, dropzone, number steppers, dialogs, toast, status, restore notice, copy button, Enter-advance |
+| `assets/js/labtools-ui.js` | DOM | App bar enhancement, tabs/steps, segmented, dropzone, file list, number steppers, dialogs, toast, status, restore notice, copy button, Enter-advance |
 | `assets/js/labtools-types.js` | data | Workbench data-contract registry (unchanged API) |
 | `assets/js/labtools-workbench.js` | DOM | Workbench store, drawer, picker, `labtoolsWireWorkbench` |
 | `assets/js/labtools-plate.js` | pure + DOM binding | Plate formats, well IDs, selection model, pointer/keyboard selection binding |
@@ -311,8 +311,14 @@ can carry `.is-done` (check mark replaces the number) and `aria-disabled`.
 ### 5.8 Data import
 - `.lt-dropzone` — drop target with icon, title, sub-text and a visually
   hidden `<input type="file">`; states `.is-dragover`, `.is-loaded`.
-  Paste support is a separate `.lt-textarea` under a `lt-details` "Paste
-  instead" disclosure.
+  `labtoolsDropzone` appends `.lt-dropzone-actions` with a visible
+  **Select file…** button (D-24); `.lt-dropzone--compact` is the one-row
+  variant used under file lists and in rails. Paste support is a separate
+  `.lt-textarea` under a `lt-details` "Paste instead" disclosure.
+- `.lt-filelist` — ordered file list rendered by `labtoolsFileList`: rows
+  `.lt-filelist-item` (`.is-duplicate`, `.is-error`, drag states) with order
+  number, name + meta, ✕ and optional drag handle + ↑/↓, followed by a
+  compact add zone.
 
 ### 5.9 Disclosure, actions, misc
 - `details.lt-details > summary` — collapsible help / advanced settings.
@@ -374,6 +380,12 @@ labtoolsContrastText(hex) → '#000000'|'#ffffff'     // handles #abc and #aabbc
 labtoolsRequireGlobal(name, message) → boolean      // false + console.error if window[name] missing
 labtoolsSaveFile(filename, blob, { description, accept } = {}) → Promise<'saved'|'downloaded'|'cancelled'>
   // File System Access save picker when available, else labtoolsDownloadBlob.
+labtoolsFileSignature(file) → string                // name + size: identity for "added twice"
+labtoolsFileListAdd(list, files) → { list, added, duplicates }
+labtoolsFileListRemove(list, id) → list
+labtoolsFileListMove(list, id, toIndex) → list      // index clamped
+  // Pure model behind labtoolsFileList (D-24). Entries { id, file, name, size,
+  // duplicate }; duplicate = an earlier entry has the same signature.
 
 labtoolsStore = {
   get(key, fallback), set(key, value) → boolean, remove(key), keys(prefix) → string[]
@@ -402,11 +414,24 @@ labtoolsTabs(navEl, { onChange(id, prevId), initial, canLeave(fromId, toId) → 
   // panels toggled via [hidden]; ids are the tab button ids without 'tab-' prefix.
 labtoolsSegmented(el, { value, onChange(value) } = {})
   → { get(), set(value, { silent }) }               // radiogroup semantics, arrow keys
-labtoolsDropzone(el, { input, accept, multiple = false, onFiles(files) })
-  → { reset(), setLoaded(label) }
-  // Click/keyboard opens the file input; drag-over styling; drop and input
-  // 'change' both call onFiles(FileList as Array). Tests dispatch 'change' on
-  // the input directly, so all parsing must hang off onFiles.
+labtoolsDropzone(el, { input, accept, multiple = false, onFiles(files), buttonLabel,
+                       confirmReplace = true, startIn, pickerId, pickerTypes })
+  → { reset(), setLoaded(label), open() }
+  // Injects a visible "Select file…"/"Select files…" button (the keyboard
+  // control); clicking the zone also opens the picker; drag-over styling;
+  // drop and input 'change' both call onFiles(FileList as Array). Tests
+  // dispatch 'change' on the input directly, so all parsing must hang off
+  // onFiles. Single-file zones refuse a multi-file drop (toast) and, after
+  // setLoaded(), confirm before a new file replaces the loaded one.
+  // startIn (opt-in, e.g. 'downloads') uses the File System Access picker
+  // where available: startIn first, then the last folder for pickerId.
+labtoolsFileList(el, { accept, reorderable = false, title, sub, buttonLabel, label,
+                       describe(entry) → { meta, error }, onChange(entries),
+                       startIn, pickerId, pickerTypes })
+  → { add(files), files(), remove(id), move(id, index), clear(), refresh(), open() }
+  // Ordered multi-file list (D-24): drops and Select always append; ✕ removes;
+  // reorderable adds drag + ↑/↓. Same name + size → added, flagged
+  // "Duplicate", toast. Entries come from labtoolsFileListAdd (common).
 labtoolsNumberSteppers(root)                         // enhance every .lt-number; dispatches 'input'
 labtoolsEnterAdvances(root, { onLast } = {})         // Enter in an input/select focuses the next field
 labtoolsCopyButton(button, getText)                  // copies, shows "Copied" feedback, toast on failure
@@ -584,9 +609,11 @@ same functions as the wiring.
 
 ### 7.3 File import
 `lt-dropzone` + hidden input (keep existing ids like `#fileInput`); parse in
-`onFiles`; on success show the file name and a summary chip, collapse the
-dropzone to a compact "Change file" row; on failure show an inline
-`lt-alert-danger` (never `alert()`).
+`onFiles`; on success call `setLoaded()` with the file name and a summary, so
+the zone collapses to a compact row that keeps its **Select file…** button;
+picking another file then asks before replacing (D-24). On failure show an
+inline `lt-alert-danger` (never `alert()`). Tools that combine several files
+in order use `labtoolsFileList` (always appends; ✕, optional reordering).
 
 ### 7.4 Exports
 `labtoolsToCsv` + `labtoolsDownloadText` (CSV) and `labtoolsSaveFile`

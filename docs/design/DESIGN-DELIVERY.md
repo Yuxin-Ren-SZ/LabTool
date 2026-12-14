@@ -524,6 +524,67 @@ and **Consequences**.
   than retyping them. Notes carry the end points (differentiation, development)
   that a fixed timer can't.
 
+### D-24 Thermal → Laser becomes one page; shared file selection (Select button, file list)
+- **Context.** The owner reviewed Thermal → Laser on 2026-12-13: four steps
+  (Source PDFs → Sheet → Placement → Export) took about six clicks for a
+  typical run whose sheet is auto-detected; after a PDF loaded it was unclear
+  where to click to pick again; the "Loaded N labels" alert sat against the
+  "Choose from Downloads…" button, which duplicated the drop area. The design
+  was settled in a design interview the same day.
+- **Decision (owner, 2026-12-13).**
+  - **One page.** No steps. Before any PDF: one large drop area (the whole
+    page accepts dropped PDFs). After: a rail with **Thermal PDFs** (file list)
+    and the **sheet card** (name, Auto-detected badge, label/grid/page,
+    **Change sheet…**, **Alignment test page**), and a canvas with the size
+    switcher (only with several sizes), a placement toolbar (summary, start
+    cell, Clear used cells, Remember used cells) and the clickable sheet
+    preview, scaled to the viewport height so a 16:10 laptop needs no
+    scrolling; several sheets sit side by side and only the preview scrolls.
+    Main width is `max(80vw, 1200px)`; narrow screens stack at full width.
+    The no-scroll fit is a goal, not a hard constraint — revisit if it is too
+    crowded on small laptops.
+  - **Cell clicks (owner feedback, 2026-12-13; Label Generator too).**
+    Setting the start cell is more common than skipping one, so a click now
+    sets the start cell and Shift-click marks a cell used (the reverse of
+    before). A **Click sets: Start cell | Used cell** control swaps them for
+    touchscreens; the choice is shared by both label tools
+    (`labtools:label-sheets:tap-mode:v1`). Shared helpers in
+    `labtools-labelsheet.js`: `labtoolsSheetCellAction`,
+    `labtoolsApplySheetCellClick`, `labtoolsSheetTapMode`,
+    `labtoolsSheetTapModeControl`, `labtoolsSheetTapHelp`.
+  - **Sheet dialog.** Search, the preset list, the custom-sheet editor and
+    "Advanced: preset files" move into a dialog opened from the sheet card.
+  - **No Generate step.** **Download PDF** builds and saves in one click;
+    **Preview PDF** builds and shows the PDF in a dialog with Download. Both
+    always build from the current settings. The on-page PDF iframe, the
+    Generate button and the "Loaded N labels" success alert are removed
+    (the alert area only shows reading/errors).
+  - **File list.** Dropping or selecting PDFs always appends. Each row shows
+    the name, label count and size, ✕ to remove, a drag handle and ↑/↓ (shown
+    on hover/focus, always on touch) to reorder whole files. A file with the
+    same name and size as one already listed is added, its row flagged
+    "Duplicate" until either copy is removed, with a non-blocking toast.
+    Unreadable files stay listed with an error and are left out. **Start
+    over** (confirmed, keeps sheet choices) is the only clear-all.
+  - **Kept by size.** On every list change groups are rebuilt; a size that
+    was already present keeps its sheet, start cell and used cells; a new size
+    is auto-matched; a size that disappears drops its settings.
+  - **File picker location.** "Choose from Downloads…" is removed. With the
+    opt-in `startIn` option the shared picker uses the File System Access
+    picker where available (Chromium, secure context): Downloads the first
+    time, then the last folder picked with the same id. Elsewhere the plain
+    file dialog opens (the OS remembers its own last folder).
+  - **Shared component, all tools.** `labtoolsDropzone` injects a visible
+    **Select file…/Select files…** button (the keyboard control; the zone is
+    no longer a nested `role="button"`); in single-file zones a new file
+    replaces a loaded one only after a confirm, and a drop of several files is
+    refused with a toast. New `labtoolsFileList` (ordered list, opt-in
+    reordering) with pure helpers in `labtools-common.js`. Thermal → Laser
+    uses the list; BCA, RT Calc, Microplate Layout, Label Generator and Stain
+    Timer use the single-file mode; qPCR keeps its multi-file merge.
+- **Deferred.** Multi-file input for BCA and the other single-file tools, and
+  moving qPCR's file handling onto the list, are separate decisions per tool.
+
 ## 6. Per-tool design briefs
 
 Each brief has four parts: the problems it addresses (from the audits), the
@@ -748,7 +809,7 @@ and `dose-protocol-<name>.json`.
 - Named templates (a list in `localStorage`; migrate `labtools.labelGenerator.template.v1`).
 - Workbench Load of `sample-list` / `plate-layout` into rows.
 
-**Thermal→Laser (wide layout, steps):** Source PDFs → Sheet → Placement → Export, with an inline PDF preview before download.
+**Thermal→Laser (one-page workspace, D-24; was wide layout with four steps):** file list + sheet card in the rail, size switcher + placement toolbar + sheet preview in the canvas, sheet picker in a dialog, Preview PDF (dialog) and Download PDF in the page header, both built from the current settings.
 
 **Contract:**
 - preset geometry semantics (inches, top-left origin, flip to PDF space)
@@ -1281,6 +1342,31 @@ the final test status.
   round-trip, payload note omission, duration formatting. E2E: built-ins
   seeded on a fresh browser, notes in editor, payload and run screen, delete
   survives reload, restore brings it back.
+- **Not yet done.** The independent code and UI reviews of D-19.
+
+### T11 — Thermal → Laser one-page workspace and shared file selection (D-24)
+- **Implementer.** `labtools-common.js`: `labtoolsFileSignature`,
+  `labtoolsFileListAdd/Remove/Move`. `labtools-ui.js`: `labtoolsDropzone`
+  gains the injected Select button, replace confirm, multi-drop refusal,
+  input reset and the opt-in `startIn`/`pickerId`/`pickerTypes` picker;
+  new `labtoolsFileList`. `labtools.css`: `.lt-dropzone-actions`,
+  `.lt-dropzone--compact`, `.lt-filelist-*`. Thermal → Laser rebuilt on
+  `lt-main--workspace` (rail + canvas, sheet and PDF dialogs, parse cache by
+  list entry, groups kept by size, measured preview sizing). Label
+  Generator's loaded-zone grid fits the button. Follow-up fixes: the
+  preview no longer shrinks on re-render (the space below the sheet was
+  read from `scrollHeight`, which includes the empty area under short
+  content); click / Shift-click swapped in both label tools with the shared
+  tap-mode control.
+- **Tests.** Unit: file-list helpers (duplicates by name + size, remove,
+  clamped move, no mutation) and the new globals. E2E: shared zone (button,
+  replace confirm and cancel, multi-drop refusal), file list (append,
+  duplicate badge and toast, ↑, ✕, drag), Thermal → Laser D-24 flow (empty
+  state, append + duplicate, kept placement, remove/reorder, non-PDF row,
+  blocked export, fresh preview, sheet dialog, Start over; sheet width
+  stable across cell clicks and group switches; click / Shift-click / tap
+  mode in both label tools). Unit: tap-mode action, cell-click rules, stored
+  mode.
 - **Not yet done.** The independent code and UI reviews of D-19.
 
 ## 10. Deferred and follow-ups

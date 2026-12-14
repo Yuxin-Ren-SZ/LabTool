@@ -16,7 +16,7 @@ Open any tool directly in a browser or use the GitHub Pages site; there is no in
 | [BCA Assay](tools/bca-assay/) | Three-step protein quantification: SoftMax/grid/manual input, interactive 96-well plate layout, linear/quadratic curve fitting, SVG/PNG export, and gel loading sheet. |
 | [Microplate Layout Planner](tools/microplate-layout-planner/) | Design 6- to 1536-well plate maps with colored groups, custom fields, replicate/series fill, undo/redo, CSV round-trip, PNG export, and printable bench sheets. |
 | [Label Generator](tools/label-generator/) | Design printable cryo/tube labels from CSV or Workbench items with optional DataMatrix, QR, or Code 128 barcodes for laser sheets or thermal rolls. |
-| [Thermal → Laser Labels](tools/thermal-to-laser/) | Re-flow one-label-per-page thermal-printer PDFs onto laser label sheets with shared presets, remembered used cells, and alignment test pages. |
+| [Thermal → Laser Labels](tools/thermal-to-laser/) | Re-flow one-label-per-page thermal-printer PDFs onto laser label sheets on one page: an ordered file list, auto-matched shared presets, clickable placement with remembered used cells, and alignment test pages. |
 | [Drug Dosage](tools/drug-dosage/) | Per-animal dose hints from your own protocols (weight, age, area or fixed; strict/regular modes) with locked protocols, overrides with reasons, and an audited dosing log. LabTools ships no protocols. |
 
 ## Structure
@@ -38,7 +38,7 @@ LabTools/
 │   │   ├── labtools-calc.js             # Shared pure bench math & qPCR statistics
 │   │   ├── labtools-common.js           # Escaping, CSV, decode, storage, autosave, save
 │   │   ├── labtools-registry.js         # Tool catalog, categories, workflows, roadmap
-│   │   ├── labtools-ui.js               # App bar, tabs/steps, dialogs, toast, dropzone
+│   │   ├── labtools-ui.js               # App bar, tabs/steps, dialogs, toast, dropzone, file list
 │   │   ├── labtools-types.js            # Workbench data-contract registry & validation
 │   │   ├── labtools-workbench.js        # IndexedDB store, right drawer, picker, wiring
 │   │   ├── labtools-plate.js            # Plate formats (6–1536) & pointer/keyboard binder

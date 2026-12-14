@@ -27,7 +27,7 @@ LabTools/
 │   │   ├── labtools-calc.js             # Shared pure bench math & qPCR statistics
 │   │   ├── labtools-common.js           # Escaping, CSV, decode, storage, autosave, save
 │   │   ├── labtools-registry.js         # Single source of truth for hub & app-bar menu
-│   │   ├── labtools-ui.js               # App bar, tabs/steps, segmented, dropzone, dialogs, toast
+│   │   ├── labtools-ui.js               # App bar, tabs/steps, segmented, dropzone, file list, dialogs, toast
 │   │   ├── labtools-types.js            # Data-contract registry (workbench payload schemas)
 │   │   ├── labtools-workbench.js        # IndexedDB store, right drawer, picker, labtoolsWireWorkbench
 │   │   ├── labtools-plate.js            # Plate formats (6–1536), well IDs, selection binder
@@ -52,7 +52,7 @@ LabTools/
 │   ├── bca-assay/                       # 3-step BCA protein assay & loading calculator
 │   ├── microplate-layout-planner/       # 6–1536 well plate layout designer
 │   ├── label-generator/                 # Cryo/tube label designer with optional barcodes
-│   ├── thermal-to-laser/                # Thermal PDF to laser sheet converter
+│   ├── thermal-to-laser/                # Thermal PDF to laser sheet converter (one-page workspace, D-24)
 │   └── drug-dosage/                     # Per-animal dose hints, locked protocols & audited log (D-22)
 └── docs/
     ├── counting-modes.html              # Hemocytometer mode reference (driven by MODES/makeDiagram)
@@ -65,8 +65,8 @@ LabTools/
 All shared JS files are plain browser scripts with globals (`labtools*` / `LABTOOLS_*`), loadable via relative `<script>` tags and free of DOM side effects at load time where unit-tested in `node:vm`.
 
 - **`assets/js/labtools-calc.js`**: `avgTwo`, `fmt`, `fmtSig`, `bestVolumeDisplay`, `autoBestConcUnit`, `convertBodyWeight`, `calcDoseFromBodyWeight`, `restrictToNumeric`, `calcCellDensity`, `calcTotalCells`, `calcViabilityPct`, `makeDiagram`, `MODES`, `SMALL_ALL`, `SMALL_5`, and qPCR statistics (`parseSampleAnnotation`, `tTestTwoSided`, `studentTPvalue`, `tCritical`, `stdCurveFit`, `genormM`).
-- **`assets/js/labtools-common.js`**: `labtoolsEscapeHtml`, `labtoolsCsvCell`, `labtoolsToCsv` (D-18 non-numeric formula-injection guard), `labtoolsParseCsv`, `labtoolsDecodeText`, `labtoolsParseNumber`, `labtoolsToNumber`, `labtoolsClamp`, `labtoolsSlugify`, `labtoolsDebounce`, `labtoolsRelativeTime`, `labtoolsFormatTimestamp`, `labtoolsContrastText`, `labtoolsRequireGlobal`, `labtoolsSaveFile`, `labtoolsDownloadBlob`, `labtoolsDownloadText`, `labtoolsReadFileAsArrayBuffer`, `labtoolsCopyText`, `labtoolsSafeJsonParse`, `labtoolsStore`, `labtoolsAutosave`.
-- **`assets/js/labtools-ui.js`**: `labtoolsToast`, `labtoolsSetStatus`, `labtoolsTabs`, `labtoolsSegmented`, `labtoolsDropzone`, `labtoolsNumberSteppers`, `labtoolsEnterAdvances`, `labtoolsCopyButton`, `labtoolsPromptDialog`, `labtoolsConfirmDialog`, `labtoolsRestoreNotice`, `labtoolsInitPage`.
+- **`assets/js/labtools-common.js`**: `labtoolsEscapeHtml`, `labtoolsCsvCell`, `labtoolsToCsv` (D-18 non-numeric formula-injection guard), `labtoolsParseCsv`, `labtoolsDecodeText`, `labtoolsParseNumber`, `labtoolsToNumber`, `labtoolsClamp`, `labtoolsSlugify`, `labtoolsDebounce`, `labtoolsRelativeTime`, `labtoolsFormatTimestamp`, `labtoolsContrastText`, `labtoolsRequireGlobal`, `labtoolsSaveFile`, `labtoolsDownloadBlob`, `labtoolsDownloadText`, `labtoolsReadFileAsArrayBuffer`, `labtoolsCopyText`, `labtoolsSafeJsonParse`, `labtoolsStore`, `labtoolsAutosave`, `labtoolsFileSignature`, `labtoolsFileListAdd`/`Remove`/`Move` (D-24 file-list model).
+- **`assets/js/labtools-ui.js`**: `labtoolsToast`, `labtoolsSetStatus`, `labtoolsTabs`, `labtoolsSegmented`, `labtoolsDropzone` (visible Select button, replace confirm, opt-in Downloads picker), `labtoolsFileList` (ordered multi-file list, D-24), `labtoolsNumberSteppers`, `labtoolsEnterAdvances`, `labtoolsCopyButton`, `labtoolsPromptDialog`, `labtoolsConfirmDialog`, `labtoolsRestoreNotice`, `labtoolsInitPage`.
 - **`assets/js/labtools-types.js`** & **`assets/js/labtools-workbench.js`**: `DATA_TYPES`, `validateWorkbenchType`, `labtoolsRegisterToolTypes`, `workbench`, `showPicker`, `showToast`, `labtoolsWireWorkbench`, `labtoolsRegisterTestHooks`. Load `labtools-types.js` BEFORE `labtools-workbench.js`.
 - **Domain modules**: `labtools-plate.js` (6–1536 selection model + ARIA grid binder), `labtools-chart.js` (ticks, scales, SVG/PNG export), `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js`, `labtools-export-dir.js` (optional export folders with a flat-name download fallback; prototype used by Drug Dosage).
 

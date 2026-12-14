@@ -11,7 +11,7 @@ Design printable sample labels from CSV/TSV files or Workbench items, with optio
 - **Interactive snap-grid designer** — Automatic aspect-based grid with manual steppers, pointer drag/resize, keyboard arrow-key nudge (`Shift`+arrows to resize), overlap warnings, and live sample previews.
 - **Optional barcodes** — Add DataMatrix, QR code, or Code 128 fields rendered with `bwip-js`, or design text-only labels with no barcode.
 - **Named template library** — Save, load, and delete named label templates in browser storage (automatically migrates legacy `labtools.labelGenerator.template.v1` templates).
-- **Partial-sheet placement & memory** — Tap cells to mark them already used, set a starting cell, optionally remember used cells after printing (per preset), and print a plain-paper alignment test page.
+- **Partial-sheet placement & memory** — Click a cell to start there and Shift-click cells to mark them already used (**Click sets: Used cell** swaps the two for touchscreens), or type a starting cell; optionally remember used cells after printing (per preset), and print a plain-paper alignment test page.
 - **100% scale PDF export** — Preview inline or download `labtools-labels-laser-sheet.pdf` / `labtools-labels-thermal.pdf` (optional label border outline). Runs entirely in your browser with zero external requests.
 
 ## Workflow
@@ -41,6 +41,7 @@ All spreadsheet data, Workbench imports, and PDFs stay in your browser; nothing 
 | `labtools:label-presets:user:v1` | Shared browser-saved custom label presets (migrated from `labtools:thermal-to-laser:user-presets:v1`). |
 | `labtools:label-sheets:used-cells:v1` | Remembered used cells per sheet preset. |
 | `labtools:label-sheets:remember-used:v1` | "Remember used cells after printing" toggle. |
+| `labtools:label-sheets:tap-mode:v1` | What a click on a sheet cell does (`start` or `used`), shared by the label tools. |
 
 ## Files
 
