@@ -1,1316 +1,1742 @@
 /**
- * Drug Dosage Calculator — page wiring (tool.js)
- * ==============================================
- * Pure logic lives in drug-core.js.
+ * Drug Dosage — UI wiring (tool.js)
+ * ==================================
+ * Pure logic lives in drug-core.js. Decisions: DESIGN-DELIVERY D-22.
  *
- * STRICT D-15 SAFETY GATE:
- *   Returns immediately unless running on localhost / 127.0.0.1 / ::1 / file://
- *   with `?review=1`. On all other loads, only the "Paused for safety review"
- *   panel renders and no dosing UI is mounted or initialised.
+ *   Step 1  Protocol: library (select · New · Save · Save as… · Edit as new copy ·
+ *           Revert · Delete), protocol files, details (mode, tolerance), drug cards
+ *           (labtoolsEditableRows with one custom "card" column).
+ *   Step 2  Dose & Log: animal measurements, per-drug dose hints and amounts given,
+ *           sticky summary with Save entry / Override & save…, administration log.
  *
- * Contracts preserved:
- *   - localStorage keys:
- *       labtools:drug-dosage:user-protocols:v1
- *       labtools:drug-dosage:operation-entries:v1
- *       labtools:drug-dosage:last-selected-protocol:v1
- *   - protocol-config.js global format (window.DRUG_DOSAGE_PROTOCOL_CONFIG)
- *   - 20-column log CSV order and drug-dosage-log-<slug>.csv / drug-dosage-protocols.js filenames
+ * Storage (labtoolsStore): DRUG_KEYS in drug-core.js. Exports go through
+ * labtoolsExportDir (folder when chosen, flat-named download otherwise).
  */
 (function () {
   'use strict';
 
-  // D-15: Hard safety gate — do not mount or initialise unless explicitly in local review mode.
-  if (typeof drugIsReviewAllowed !== 'function' || !drugIsReviewAllowed(window.location)) {
-    return;
+  var TOOL = DRUG_TOOL_ID;
+  var K = DRUG_KEYS;
+  var esc = labtoolsEscapeHtml;
+
+  function $(id) { return document.getElementById(id); }
+  function now() { return Date.now(); }
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+
+  // ─── State ──────────────────────────────────────────────────────────────────
+
+  function blankOp(keep) {
+    var k = keep || {};
+    return {
+      animalId: '', weight: '', age: '',
+      weightUnit: k.weightUnit || DRUG_DEFAULTS.entryWeightUnit,
+      ageUnit: k.ageUnit || '',
+      operatorName: k.operatorName || '', operatorId: k.operatorId || '',
+      quantities: {}, actuals: {},
+    };
   }
 
-  var CONFIG_PATH = window.DRUG_DOSAGE_PROTOCOL_CONFIG_PATH || DRUG_DEFAULT_CONFIG_PATH;
-  function $(id) { return document.getElementById(id); }
-
   var state = {
-    builtInProtocols: [],
-    userProtocols: [],
-    operationEntries: [],
-    selectedProtocolId: '__draft__',
-    draftMeta: { id: '', name: '', iacucProtocolId: '', notes: '' },
-    operation: {
-      animalId: '',
-      animalWeight: '',
-      animalWeightUnit: 'g',
-      operatorName: '',
-      operatorId: '',
-      actualAmounts: {},
-    },
-    showAllErrors: false,
-    touchedRows: {},
-    touchedName: false,
-    resultsSignature: '',
+    library: [],
+    log: [],
+    snapshots: {},
+    draft: drugBlankProtocol(),
+    expanded: {},
+    expandDefault: true,
+    showAll: false,
+    op: blankOp(),
+    logFilter: '',
+    doseSig: '',
   };
 
   var rows = null;
   var tabs = null;
-  var weightUnitControl = null;
+  var modeSeg = null;
+  var weightSeg = null;
+  var ageSeg = null;
+  var saver = null;
+  var restoring = false;
 
-  // ── Storage helpers (preserving exact v1 keys & formats) ──────────────────
+  // ─── Storage ────────────────────────────────────────────────────────────────
 
-  function readLastSelectedId() {
-    try {
-      var raw = window.localStorage.getItem(DRUG_LAST_SELECTED_KEY);
-      if (!raw) return '';
-      if (raw.charAt(0) === '"') {
-        var parsed = labtoolsSafeJsonParse(raw, '');
-        return typeof parsed === 'string' ? parsed : '';
-      }
-      return raw;
-    } catch (_) {
-      return '';
-    }
+  function loadStorage() {
+    DRUG_LEGACY_KEYS.forEach(function (k) { labtoolsStore.remove(k); });
+    state.library = drugSanitizeLibrary(labtoolsStore.get(K.protocols, []));
+    state.log = drugSanitizeLog(labtoolsStore.get(K.log, []));
+    var snaps = labtoolsStore.get(K.snapshots, {});
+    state.snapshots = snaps && typeof snaps === 'object' && !Array.isArray(snaps) ? snaps : {};
   }
 
-  function writeLastSelectedId(id) {
-    try {
-      if (id && id !== '__draft__') window.localStorage.setItem(DRUG_LAST_SELECTED_KEY, String(id));
-      else window.localStorage.removeItem(DRUG_LAST_SELECTED_KEY);
-    } catch (_) { /* private mode / blocked */ }
+  function persist(key, value, what) {
+    if (labtoolsStore.set(key, value)) return true;
+    labtoolsToast('Could not save ' + what + ' in this browser (storage full or blocked).', { tone: 'danger', duration: 6000 });
+    return false;
+  }
+  function saveLibrary() { return persist(K.protocols, state.library, 'the protocol library'); }
+  function saveLog() {
+    return persist(K.log, state.log, 'the administration log') &&
+      persist(K.snapshots, state.snapshots, 'protocol snapshots');
+  }
+  function scheduleSave() { if (saver && !restoring) saver.schedule(); }
+
+  // ─── Derived ────────────────────────────────────────────────────────────────
+
+  function record() {
+    var i = drugLibraryIndex(state.library, state.draft.id);
+    return i === -1 ? null : state.library[i];
+  }
+  function locked() { var r = record(); return !!(r && r.lockedAt); }
+  function savedFp() { var r = record(); return r ? drugFingerprint(r.protocol) : ''; }
+  function isDirty() { var r = record(); return !r || drugFingerprint(r.protocol) !== drugFingerprint(state.draft); }
+  function draftHasData() {
+    var p = state.draft;
+    return !!(String(p.name || '').trim() || String(p.iacucId || '').trim() || String(p.notes || '').trim() ||
+      (p.drugs || []).some(function (d) { return !drugIsDrugBlank(d); }));
+  }
+  function opHasData() {
+    var o = state.op;
+    return !!(String(o.animalId).trim() || String(o.weight).trim() || String(o.age).trim() ||
+      Object.keys(o.actuals).some(function (k) { return String(o.actuals[k] || '').trim(); }));
+  }
+  /** No protocol selected and nothing being created (D-22 acknowledgement trigger). */
+  function isInitialState() { return !record() && !draftHasData(); }
+  /** Unsaved work that loading something else would discard. */
+  function hasUnsavedWork() { return draftHasData() && isDirty() && !locked(); }
+
+  function evaluate() {
+    return drugEvaluateOperation({ protocol: state.draft, savedFingerprint: savedFp(), operation: state.op });
   }
 
-  function loadUserProtocols() {
-    var raw = labtoolsStore.get(DRUG_STORAGE_KEY, []);
-    return drugSanitizeProtocolList(raw, 'user');
+  function isExpanded(id) {
+    return Object.prototype.hasOwnProperty.call(state.expanded, id) ? !!state.expanded[id] : state.expandDefault;
   }
 
-  function persistUserProtocols() {
-    var normalized = state.userProtocols.map(drugNormalizeProtocol);
-    return labtoolsStore.set(DRUG_STORAGE_KEY, normalized);
-  }
+  // ─── Dialogs (local; promotion candidate) ───────────────────────────────────
 
-  function loadOperationEntries() {
-    var raw = labtoolsStore.get(DRUG_ENTRY_STORAGE_KEY, []);
-    return (Array.isArray(raw) ? raw : []).map(drugSanitizeEntry).filter(Boolean);
-  }
-
-  function persistOperationEntries() {
-    if (!state.operationEntries.length) {
-      labtoolsStore.remove(DRUG_ENTRY_STORAGE_KEY);
-      return true;
-    }
-    return labtoolsStore.set(DRUG_ENTRY_STORAGE_KEY, state.operationEntries);
-  }
-
-  // ── Protocol state helpers ────────────────────────────────────────────────
-
-  function blankDrug() {
-    return {
-      id: '',
-      name: '',
-      administrationRoute: '',
-      controlledSubstance: false,
-      minDose: '',
-      exactDose: '',
-      maxDose: '',
-      amountUnit: 'mg',
-      weightUnit: 'g',
-      _customUnit: false,
-      notes: '',
-    };
-  }
-
-  function allProtocols() {
-    return state.builtInProtocols.concat(state.userProtocols);
-  }
-
-  function findProtocolById(id) {
-    if (!id || id === '__draft__') return null;
-    var list = allProtocols();
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].id === id) return list[i];
-    }
-    return null;
-  }
-
-  function selectedSourceProtocol() {
-    return findProtocolById(state.selectedProtocolId);
-  }
-
-  function currentDraftProtocol() {
-    return {
-      id: state.draftMeta.id || '',
-      name: state.draftMeta.name || '',
-      iacucProtocolId: state.draftMeta.iacucProtocolId || '',
-      notes: state.draftMeta.notes || '',
-      drugs: rows ? rows.getRows() : [],
-    };
-  }
-
-  function describeOrigin(protocol) {
-    if (!protocol) return 'Unsaved draft';
-    if (protocol._origin === 'builtin') return 'Built-in (protocol-config.js)';
-    return 'Saved in this browser';
-  }
-
-  function draftDrugsFromProtocol(protocol) {
-    var sanitized = drugSanitizeProtocol(protocol, 'editor', 0);
-    if (!sanitized || !sanitized.drugs.length) return [blankDrug()];
-    return sanitized.drugs.map(function (d) {
-      var isCustom = DRUG_BUILTIN_AMOUNT_UNITS.indexOf(d.amountUnit) === -1;
-      return {
-        id: d.id || '',
-        name: d.name || '',
-        administrationRoute: d.administrationRoute || '',
-        controlledSubstance: !!d.controlledSubstance,
-        minDose: d.minDose === '' ? '' : d.minDose,
-        exactDose: d.exactDose === '' ? '' : d.exactDose,
-        maxDose: d.maxDose === '' ? '' : d.maxDose,
-        amountUnit: d.amountUnit || 'mg',
-        weightUnit: d.weightUnit || 'g',
-        _customUnit: isCustom,
-        notes: d.notes || '',
-      };
-    });
-  }
-
-  function loadDraftFromProtocol(protocol, selectedId) {
-    state.selectedProtocolId = selectedId || '__draft__';
-    state.draftMeta = protocol
-      ? {
-        id: protocol.id || '',
-        name: protocol.name || '',
-        iacucProtocolId: protocol.iacucProtocolId || '',
-        notes: protocol.notes || '',
-      }
-      : { id: '', name: '', iacucProtocolId: '', notes: '' };
-    state.touchedRows = {};
-    state.touchedName = false;
-    state.showAllErrors = false;
-    $('protocolName').value = state.draftMeta.name;
-    $('iacucProtocolId').value = state.draftMeta.iacucProtocolId;
-    $('protocolNotes').value = state.draftMeta.notes;
-    rows.setRows(protocol ? draftDrugsFromProtocol(protocol) : [blankDrug()]);
-  }
-
-  // ── Editable drug rows (labtools-rows.js) ─────────────────────────────────
-
-  function unitOptionsHtml(selected) {
-    var html = DRUG_BUILTIN_AMOUNT_UNITS.map(function (u) {
-      return '<option value="' + labtoolsEscapeHtml(u) + '"' + (selected === u ? ' selected' : '') + '>' + labtoolsEscapeHtml(u) + '</option>';
-    }).join('');
-    return html + '<option value="__custom__"' + (selected === '__custom__' ? ' selected' : '') + '>Custom</option>';
-  }
-
-  var DRUG_COLUMNS = [
-    { key: 'name', label: 'Drug', type: 'text', placeholder: 'e.g. Buprenorphine', span: 'full', maxlength: 140 },
-    { key: 'administrationRoute', label: 'Route', type: 'text', placeholder: 'IP, SC, PO', width: '6.5rem', maxlength: 40 },
-    { key: 'controlledSubstance', label: 'Controlled', type: 'checkbox', checkLabel: 'Yes', width: '5.5rem' },
-    { key: 'minDose', label: 'Min', type: 'number', align: 'end', placeholder: 'opt', width: '5.5rem' },
-    { key: 'exactDose', label: 'Exact', type: 'number', align: 'end', placeholder: 'opt', width: '5.5rem' },
-    { key: 'maxDose', label: 'Max', type: 'number', align: 'end', placeholder: 'opt', width: '5.5rem' },
-    {
-      key: 'unit',
-      label: 'Unit',
-      type: 'custom',
-      span: 'full',
-      width: '10.5rem',
-      render: function (row, ctx) {
-        var isCustom = !!row._customUnit || (row.amountUnit !== '' && DRUG_BUILTIN_AMOUNT_UNITS.indexOf(row.amountUnit) === -1);
-        var selVal = isCustom ? '__custom__' : (row.amountUnit || 'mg');
-        var customVal = isCustom ? (row.amountUnit || '') : '';
-        var wOpts = DRUG_WEIGHT_UNITS.map(function (w) {
-          return '<option value="' + w + '"' + (row.weightUnit === w ? ' selected' : '') + '>' + w + '</option>';
-        }).join('');
-        return '<div class="dd-unit-stack">' +
-          '<div class="dd-unit-inline">' +
-            '<select class="lt-select lt-rows-input" data-field="amountUnitSelect" aria-label="Amount unit, ' + ctx.esc(ctx.rowLabel) + '">' +
-              unitOptionsHtml(selVal) +
-            '</select>' +
-            '<span class="dd-unit-sep" aria-hidden="true">/</span>' +
-            '<select class="lt-select lt-rows-input" data-field="weightUnit" aria-label="Weight unit, ' + ctx.esc(ctx.rowLabel) + '">' +
-              wOpts +
-            '</select>' +
-          '</div>' +
-          '<input class="lt-input lt-rows-input" type="text" data-field="amountUnitCustom" placeholder="Custom unit" autocomplete="off" aria-label="Custom amount unit, ' +
-            ctx.esc(ctx.rowLabel) + '" value="' + ctx.esc(customVal) + '"' + (isCustom ? '' : ' hidden') + ' />' +
-        '</div>';
-      },
-      relabel: function (cell, ctx) {
-        var sel = cell.querySelector('[data-field="amountUnitSelect"]');
-        var wSel = cell.querySelector('[data-field="weightUnit"]');
-        var customInput = cell.querySelector('[data-field="amountUnitCustom"]');
-        if (sel) sel.setAttribute('aria-label', 'Amount unit, ' + ctx.rowLabel);
-        if (wSel) wSel.setAttribute('aria-label', 'Weight unit, ' + ctx.rowLabel);
-        if (customInput) customInput.setAttribute('aria-label', 'Custom amount unit, ' + ctx.rowLabel);
-      },
-      update: function (row, field, raw) {
-        if (field === 'amountUnitSelect') {
-          if (raw === '__custom__') {
-            row._customUnit = true;
-            if (DRUG_BUILTIN_AMOUNT_UNITS.indexOf(row.amountUnit) !== -1) row.amountUnit = '';
-          } else {
-            row._customUnit = false;
-            row.amountUnit = String(raw);
-          }
-        } else if (field === 'amountUnitCustom') {
-          row._customUnit = true;
-          row.amountUnit = String(raw).trim();
-        } else if (field === 'weightUnit') {
-          row.weightUnit = DRUG_WEIGHT_UNITS.indexOf(raw) !== -1 ? raw : 'g';
-        }
-      },
-      sync: function (cell, row) {
-        var isCustom = !!row._customUnit || (row.amountUnit !== '' && DRUG_BUILTIN_AMOUNT_UNITS.indexOf(row.amountUnit) === -1);
-        var sel = cell.querySelector('[data-field="amountUnitSelect"]');
-        var wSel = cell.querySelector('[data-field="weightUnit"]');
-        var customInput = cell.querySelector('[data-field="amountUnitCustom"]');
-        var targetSel = isCustom ? '__custom__' : (row.amountUnit || 'mg');
-        if (sel && sel.value !== targetSel) sel.value = targetSel;
-        if (wSel && wSel.value !== (row.weightUnit || 'g')) wSel.value = row.weightUnit || 'g';
-        if (customInput) {
-          var wasHidden = customInput.hidden;
-          customInput.hidden = !isCustom;
-          var targetVal = isCustom ? (row.amountUnit || '') : '';
-          if (customInput !== document.activeElement && customInput.value !== targetVal) {
-            customInput.value = targetVal;
-          }
-          if (wasHidden && isCustom && document.activeElement === sel) {
-            customInput.focus();
-          }
-        }
-      },
-    },
-    { key: 'notes', label: 'Notes', type: 'text', placeholder: 'Optional notes', span: 'full', maxlength: 200 },
-  ];
-
-  function onRowsChange(list, change) {
-    if (change.type === 'input') {
-      state.touchedRows[change.id] = true;
-    }
-    if (change.type === 'remove' && change.row) {
-      delete state.operation.actualAmounts[change.id];
-      var removed = change.row;
-      var at = change.index;
-      var replacedId = change.replacedId || null;
-      if (!drugIsRowBlank(removed)) {
-        labtoolsToast('Deleted drug' + (removed.name ? ' (' + removed.name + ')' : ''), {
-          action: {
-            label: 'Undo',
-            onAction: function () {
-              if (replacedId && rows.indexOf(replacedId) !== -1) {
-                rows.updateRow(replacedId, removed);
-                refreshAll();
-              } else {
-                rows.add(removed, at);
-              }
-            },
-          },
+  /**
+   * Modal dialog with custom body and buttons. Resolves with the chosen
+   * button's value (Escape → cancelValue, or blocked when cancelValue is
+   * undefined).
+   */
+  function ddDialog(opts) {
+    return new Promise(function (resolve) {
+      var dlg = document.createElement('dialog');
+      dlg.className = 'lt-dialog dd-dialog';
+      var titleId = 'dd-dlg-' + Math.random().toString(36).slice(2, 8);
+      dlg.setAttribute('aria-labelledby', titleId);
+      var form = document.createElement('form');
+      form.className = 'lt-dialog-form';
+      form.method = 'dialog';
+      form.noValidate = true;
+      form.innerHTML = '<h2 class="lt-dialog-title" id="' + titleId + '">' + esc(opts.title) + '</h2>' +
+        '<div class="dd-dialog-body">' + (opts.bodyHtml || '') + '</div>';
+      var actions = document.createElement('div');
+      actions.className = 'lt-dialog-actions dd-dialog-actions';
+      var result = opts.cancelValue;
+      var focusBtn = null;
+      opts.buttons.forEach(function (b) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'lt-btn ' + (b.cls || 'lt-btn-secondary');
+        btn.textContent = b.label;
+        btn.setAttribute('data-value', b.value);
+        btn.addEventListener('click', function () {
+          if (typeof b.validate === 'function' && !b.validate(form)) return;
+          result = typeof b.read === 'function' ? b.read(form) : b.value;
+          dlg.close();
         });
-      }
-    }
-    refreshAll();
-  }
-
-  // ── Rendering (in-place, zero focus loss) ─────────────────────────────────
-
-  function pruneActualAmounts() {
-    var valid = {};
-    (rows ? rows.getRowIds() : []).forEach(function (id) { valid[id] = true; });
-    Object.keys(state.operation.actualAmounts).forEach(function (id) {
-      if (!valid[id]) delete state.operation.actualAmounts[id];
+        if (b.focus) focusBtn = btn;
+        actions.appendChild(btn);
+      });
+      form.appendChild(actions);
+      form.addEventListener('submit', function (e) { e.preventDefault(); });
+      dlg.appendChild(form);
+      dlg.addEventListener('cancel', function (e) {
+        if (opts.cancelValue === undefined) e.preventDefault();
+        else result = opts.cancelValue;
+      });
+      dlg.addEventListener('mousedown', function (e) { if (e.target === dlg) e.preventDefault(); });
+      var opener = document.activeElement;
+      dlg.addEventListener('close', function () {
+        if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
+        if (opener && opener.isConnected && typeof opener.focus === 'function') {
+          try { opener.focus({ preventScroll: true }); } catch (_) { opener.focus(); }
+        }
+        resolve(result);
+      }, { once: true });
+      document.body.appendChild(dlg);
+      if (typeof dlg.showModal === 'function') dlg.showModal();
+      else dlg.setAttribute('open', '');
+      var initial = (opts.initialFocus && form.querySelector(opts.initialFocus)) || focusBtn;
+      if (initial) initial.focus();
     });
   }
 
-  function renderProtocolLibrary(draft, saved, isDirty) {
-    var sel = $('protocol-select');
-    var list = allProtocols();
-    var html = '<option value="">' + (list.length ? 'Choose a saved or built-in protocol…' : 'No saved protocols yet') + '</option>';
-    if (state.builtInProtocols.length) {
-      html += '<optgroup label="Built-in protocols">' + state.builtInProtocols.map(function (p) {
-        return '<option value="' + labtoolsEscapeHtml(p.id) + '">' + labtoolsEscapeHtml(p.name || 'Untitled') +
-          ' · ' + p.drugs.length + ' drug' + (p.drugs.length === 1 ? '' : 's') + '</option>';
-      }).join('') + '</optgroup>';
+  /** Three-way guard before losing entries that were never exported. */
+  function exportGuard(title, message, actionLabel) {
+    return ddDialog({
+      title: title,
+      bodyHtml: '<p class="lt-dialog-message">' + esc(message) + '</p>',
+      cancelValue: null,
+      buttons: [
+        { label: 'Cancel', value: null, cls: 'lt-btn-secondary', focus: true },
+        { label: actionLabel + ' without export', value: 'discard', cls: 'lt-btn-danger' },
+        { label: 'Export CSV & ' + actionLabel.toLowerCase(), value: 'export', cls: 'lt-btn-primary' },
+      ],
+    });
+  }
+
+  function overrideDialog(violations) {
+    var items = violations.map(function (v) {
+      return '<li><strong>' + esc(v.drugName) + '</strong>: ' + esc(v.text) + '</li>';
+    }).join('');
+    return ddDialog({
+      title: 'Override and log anyway?',
+      bodyHtml: '<p class="lt-dialog-message">These amounts break the protocol’s limits:</p>' +
+        '<ul class="dd-violation-list">' + items + '</ul>' +
+        '<div class="lt-field" data-dd-reason-field><label class="lt-label" for="dd-override-reason">Reason for the override</label>' +
+        '<textarea class="lt-textarea" id="dd-override-reason" rows="3" placeholder="e.g. Emergency re-dose after partial injection"></textarea>' +
+        '<p class="lt-field-msg" aria-live="polite"></p></div>' +
+        '<p class="lt-help">The entry is highlighted in the log and the reason is exported with it.</p>',
+      cancelValue: null,
+      initialFocus: '#dd-override-reason',
+      buttons: [
+        { label: 'Cancel', value: null, cls: 'lt-btn-secondary' },
+        {
+          label: 'Override & save', value: 'ok', cls: 'lt-btn-danger',
+          validate: function (form) {
+            var ta = form.querySelector('#dd-override-reason');
+            var ok = !!ta.value.trim();
+            var field = form.querySelector('[data-dd-reason-field]');
+            field.classList.toggle('is-invalid', !ok);
+            field.querySelector('.lt-field-msg').textContent = ok ? '' : 'Enter a reason to continue.';
+            if (!ok) ta.focus();
+            return ok;
+          },
+          read: function (form) { return form.querySelector('#dd-override-reason').value.trim(); },
+        },
+      ],
+    });
+  }
+
+  // ─── Acknowledgement (D-22) ─────────────────────────────────────────────────
+
+  function ackValid() { return drugAckValid(labtoolsStore.get(K.acknowledged, null), now()); }
+
+  function ensureAck() {
+    if (ackValid()) return Promise.resolve(true);
+    return ddDialog({
+      title: 'Before you dose',
+      bodyHtml:
+        '<p class="lt-dialog-message"><strong>LabTools provides no protocols and no dosing advice.</strong></p>' +
+        '<p class="lt-dialog-message">Amounts shown here are hints calculated from the protocol you enter. ' +
+        'You are fully responsible for the protocol, the calculation and every amount given.</p>' +
+        '<p class="lt-help">This acknowledgement lasts 2 hours in this browser.</p>',
+      cancelValue: undefined,
+      buttons: [
+        { label: 'Leave', value: 'leave', cls: 'lt-btn-secondary' },
+        { label: 'I understand', value: 'ok', cls: 'lt-btn-primary', focus: true },
+      ],
+    }).then(function (v) {
+      if (v === 'leave') {
+        window.location.href = '../../index.html';
+        return false;
+      }
+      labtoolsStore.set(K.acknowledged, now());
+      return true;
+    });
+  }
+
+  // ─── Drug cards (custom column of labtoolsEditableRows) ─────────────────────
+
+  var BASIS_OPTIONS = [
+    { value: 'weight', label: 'Per body weight' },
+    { value: 'area', label: 'Per area' },
+    { value: 'custom', label: 'Per other quantity' },
+    { value: 'fixed', label: 'Fixed per animal' },
+  ];
+  var KIND_OPTIONS = [{ value: 'range', label: 'Range (min–max)' }, { value: 'exact', label: 'Exact amount' }];
+  var MEASURE_OPTIONS = [{ value: 'precise', label: 'Precise' }, { value: 'estimated', label: 'Estimated (~)' }];
+  var TIER_BY_OPTIONS = [{ value: 'age', label: 'Age' }, { value: 'weight', label: 'Body weight' }];
+  var WEIGHT_UNIT_OPTIONS = [{ value: 'g', label: 'g' }, { value: 'kg', label: 'kg' }];
+  var AREA_UNIT_OPTIONS = [{ value: 'mm2', label: 'mm²' }, { value: 'cm2', label: 'cm²' }, { value: 'm2', label: 'm²' }];
+  var AGE_UNIT_OPTIONS = [{ value: 'd', label: 'days' }, { value: 'wk', label: 'weeks' }, { value: 'mo', label: 'months' }];
+
+  function ctlId(drugId, field) { return 'dd-' + drugId + '-' + field.replace(/\./g, '-'); }
+
+  function selectHtml(drugId, field, options, value, isDefault, disabled) {
+    return '<select class="lt-select' + (isDefault ? ' dd-is-default' : '') + '" id="' + esc(ctlId(drugId, field)) +
+      '" data-field="' + esc(field) + '"' + (disabled ? ' disabled' : '') + '>' +
+      options.map(function (o) {
+        return '<option value="' + esc(o.value) + '"' + (o.value === value ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+      }).join('') + '</select>';
+  }
+
+  function inputHtml(drugId, field, value, extra, disabled) {
+    var e = extra || {};
+    return '<input class="lt-input' + (e.cls ? ' ' + e.cls : '') + '" id="' + esc(ctlId(drugId, field)) + '" type="text" autocomplete="off"' +
+      ' data-field="' + esc(field) + '" value="' + esc(value === undefined || value === null ? '' : value) + '"' +
+      (e.placeholder ? ' placeholder="' + esc(e.placeholder) + '"' : '') +
+      (e.list ? ' list="' + esc(e.list) + '"' : '') +
+      (e.numeric ? ' inputmode="decimal"' : '') +
+      (disabled ? ' disabled' : '') + '>';
+  }
+
+  function fieldHtml(drugId, field, label, control, opt) {
+    return '<div class="lt-field dd-f' + (opt && opt.cls ? ' ' + opt.cls : '') + '" data-dd-f="' + esc(field) + '">' +
+      '<label class="lt-label" for="' + esc(ctlId(drugId, field)) + '">' + label + '</label>' + control +
+      '<p class="lt-field-msg" aria-live="polite"></p></div>';
+  }
+
+  function valueFieldHtml(drug, eff, ti, key, label, ro) {
+    var t = drug.tiers[ti] || {};
+    var field = 'tier.' + ti + '.' + key;
+    var control = '<div class="lt-input-group">' +
+      inputHtml(drug.id, field, t[key], { numeric: true, cls: 'dd-num' }, ro) +
+      '<span class="lt-input-addon" data-dd-unit>' + esc(drugDoseUnitLabel(eff)) + '</span></div>';
+    return fieldHtml(drug.id, field, label, control, { cls: 'dd-f-value' });
+  }
+
+  function valuesHtml(drug, eff, ti, ro) {
+    if (eff.kind === 'exact') {
+      return '<div class="dd-values dd-values--exact">' +
+        valueFieldHtml(drug, eff, ti, 'target', eff.measurement === 'estimated' ? 'Amount (~)' : 'Exact amount', ro) + '</div>';
     }
-    if (state.userProtocols.length) {
-      html += '<optgroup label="Saved in this browser">' + state.userProtocols.map(function (p) {
-        return '<option value="' + labtoolsEscapeHtml(p.id) + '">' + labtoolsEscapeHtml(p.name || 'Untitled') +
-          ' · ' + p.drugs.length + ' drug' + (p.drugs.length === 1 ? '' : 's') + '</option>';
-      }).join('') + '</optgroup>';
+    return '<div class="dd-values">' +
+      valueFieldHtml(drug, eff, ti, 'min', 'Min', ro) +
+      valueFieldHtml(drug, eff, ti, 'target', 'Target' + (eff.measurement === 'estimated' ? ' <span class="lt-opt">optional</span>' : ''), ro) +
+      valueFieldHtml(drug, eff, ti, 'max', 'Max', ro) + '</div>';
+  }
+
+  function cardSig(drug) {
+    var eff = drugEffectiveDrug(drug);
+    return [isExpanded(drug.id) ? 1 : 0, locked() ? 1 : 0, eff.basis, eff.kind, eff.measurement,
+      eff.tierBy, drug.tiers.length].join('|');
+  }
+
+  function renderCard(drug) {
+    var eff = drugEffectiveDrug(drug);
+    var defs = drugDefaultedFields(drug);
+    var ro = locked();
+    var open = isExpanded(drug.id);
+    var id = drug.id;
+    var html = '<div class="dd-card' + (open ? '' : ' is-collapsed') + '" data-sig="' + esc(cardSig(drug)) + '">';
+    html += '<div class="dd-card-head">' +
+      '<button type="button" class="dd-card-toggle" data-dd-action="toggle" aria-expanded="' + (open ? 'true' : 'false') +
+      '" aria-controls="' + esc(ctlId(id, 'body')) + '">' +
+      '<span class="dd-card-chevron" aria-hidden="true">▸</span>' +
+      '<span class="dd-card-name" data-dd-name>' + esc(drug.name || 'New drug') + '</span>' +
+      '<span class="dd-card-summary" data-dd-summary>' + esc(drugSummary(drug)) + '</span></button>' +
+      '<span class="lt-badge lt-badge-red dd-card-badge" data-dd-badge hidden></span></div>';
+    html += '<div class="dd-card-body" id="' + esc(ctlId(id, 'body')) + '"' + (open ? '' : ' hidden') + '>';
+
+    // Identity
+    html += '<div class="dd-grid dd-grid--identity">' +
+      fieldHtml(id, 'name', 'Drug name', inputHtml(id, 'name', drug.name, { placeholder: 'e.g. Meloxicam' }, ro)) +
+      fieldHtml(id, 'route', 'Route <span class="lt-opt">optional</span>',
+        inputHtml(id, 'route', drug.route, { list: 'dd-route-list', placeholder: 'Type to filter, e.g. SC' }, ro)) +
+      '<div class="lt-field dd-f dd-f-check" data-dd-f="controlled"><span class="lt-label" aria-hidden="true">&nbsp;</span>' +
+      '<label class="lt-checkbox-row"><input type="checkbox" data-field="controlled"' + (drug.controlled ? ' checked' : '') +
+      (ro ? ' disabled' : '') + '> Controlled substance</label></div>' +
+      '</div>';
+
+    // Basis
+    html += '<div class="dd-grid dd-grid--basis">' +
+      fieldHtml(id, 'basis', 'Dose basis', selectHtml(id, 'basis', BASIS_OPTIONS, eff.basis, defs.basis, ro));
+    if (eff.basis === 'weight') {
+      html += fieldHtml(id, 'perUnit', 'Per', selectHtml(id, 'perUnit', WEIGHT_UNIT_OPTIONS, eff.perUnit, defs.perUnit, ro));
+    } else if (eff.basis === 'area') {
+      html += fieldHtml(id, 'perUnit', 'Per', selectHtml(id, 'perUnit', AREA_UNIT_OPTIONS, eff.perUnit, defs.perUnit, ro));
+    } else if (eff.basis === 'custom') {
+      html += fieldHtml(id, 'quantityName', 'Quantity', inputHtml(id, 'quantityName', drug.quantityName, { placeholder: 'e.g. lesion length' }, ro));
+      html += fieldHtml(id, 'perUnit', 'Per unit', inputHtml(id, 'perUnit', drug.perUnit, { placeholder: 'e.g. cm' }, ro));
     }
-    if (sel.innerHTML !== html) sel.innerHTML = html;
-    sel.disabled = !list.length;
-    sel.value = saved ? saved.id : '';
+    html += fieldHtml(id, 'amountUnit', 'Amount unit',
+      inputHtml(id, 'amountUnit', drug.amountUnit, { list: 'dd-unit-list', placeholder: eff.amountUnit }, ro));
+    html += '</div>';
+
+    // Kind & measurement
+    html += '<div class="dd-grid dd-grid--kind">' +
+      fieldHtml(id, 'kind', 'Kind', selectHtml(id, 'kind', KIND_OPTIONS, eff.kind, defs.kind, ro)) +
+      fieldHtml(id, 'measurement', 'Measurement', selectHtml(id, 'measurement', MEASURE_OPTIONS, eff.measurement, defs.measurement, ro)) +
+      '</div>';
+
+    // Values / tiers
+    if (drug.tiers.length < 2) {
+      html += valuesHtml(drug, eff, 0, ro);
+      if (!ro) {
+        html += '<button type="button" class="lt-btn lt-btn-ghost lt-btn-sm dd-tier-add" data-dd-action="split">' +
+          'Split into tiers (by age or weight)…</button>';
+      }
+    } else {
+      var unitOpts = eff.tierBy === 'weight' ? WEIGHT_UNIT_OPTIONS : AGE_UNIT_OPTIONS;
+      html += '<div class="dd-tiers">' +
+        '<div class="dd-grid dd-grid--tierby">' +
+        fieldHtml(id, 'tierBy', 'Tiers by', selectHtml(id, 'tierBy', TIER_BY_OPTIONS, eff.tierBy, defs.tierBy, ro)) +
+        fieldHtml(id, 'tierUnit', 'Unit', selectHtml(id, 'tierUnit', unitOpts, eff.tierUnit, defs.tierUnit, ro)) +
+        '</div>';
+      drug.tiers.forEach(function (t, ti) {
+        var last = ti === drug.tiers.length - 1;
+        html += '<fieldset class="dd-tier" data-tier="' + ti + '">' +
+          '<legend class="dd-tier-legend"><span data-dd-tier-label="' + ti + '">' + esc(drugTierLabel(eff, ti)) + '</span>' +
+          (ro ? '' : '<button type="button" class="lt-btn lt-btn-ghost lt-btn-sm dd-tier-remove" data-dd-action="remove-tier" data-tier="' + ti +
+            '" aria-label="Remove tier ' + (ti + 1) + '">Remove</button>') + '</legend>';
+        html += '<div class="dd-tier-row">';
+        if (!last) {
+          html += fieldHtml(id, 'tier.' + ti + '.upTo', 'Up to (not incl.)',
+            '<div class="lt-input-group">' + inputHtml(id, 'tier.' + ti + '.upTo', t.upTo, { numeric: true, cls: 'dd-num' }, ro) +
+            '<span class="lt-input-addon" data-dd-tier-unit>' + esc(drugUnitLabel(eff.tierUnit)) + '</span></div>', { cls: 'dd-f-upto' });
+        } else {
+          html += '<div class="lt-field dd-f-upto"><span class="lt-label">Up to</span><p class="dd-tier-open">and above</p></div>';
+        }
+        html += valuesHtml(drug, eff, ti, ro) + '</div></fieldset>';
+      });
+      if (!ro) html += '<button type="button" class="lt-btn lt-btn-ghost lt-btn-sm dd-tier-add" data-dd-action="add-tier">＋ Add tier</button>';
+      html += '</div>';
+    }
+
+    html += '<div class="dd-grid dd-grid--notes">' +
+      fieldHtml(id, 'notes', 'Notes <span class="lt-opt">optional</span>', inputHtml(id, 'notes', drug.notes, { placeholder: 'Stock, timing, site…' }, ro)) +
+      '</div>';
+    html += '</div></div>';
+    return html;
+  }
+
+  function updateCard(drug, field, raw) {
+    var m = /^tier\.(\d+)\.(upTo|min|target|max)$/.exec(field);
+    if (m) {
+      var ti = Number(m[1]);
+      drug.tiers = drug.tiers.map(function (t) { return Object.assign({}, t); });
+      if (drug.tiers[ti]) drug.tiers[ti][m[2]] = raw;
+      return;
+    }
+    if (field === 'controlled') { drug.controlled = !!raw; return; }
+    if (field === 'basis') { drug.basis = raw; drug.perUnit = ''; return; }
+    if (field === 'tierBy') { drug.tierBy = raw; drug.tierUnit = ''; return; }
+    drug[field] = raw;
+  }
+
+  function syncCard(cell, drug) {
+    var card = cell.querySelector('.dd-card');
+    var sig = cardSig(drug);
+    if (!card || card.getAttribute('data-sig') !== sig) {
+      var active = document.activeElement;
+      var focusKey = null;
+      if (active && cell.contains(active)) {
+        focusKey = active.getAttribute('data-field') ? '[data-field="' + active.getAttribute('data-field') + '"]'
+          : (active.getAttribute('data-dd-action') ? '[data-dd-action="' + active.getAttribute('data-dd-action') + '"]' : null);
+      }
+      var msg = cell.querySelector('.lt-rows-msg');
+      cell.innerHTML = renderCard(drug) + (msg ? msg.outerHTML : '<p class="lt-rows-msg" aria-live="polite"></p>');
+      if (focusKey) {
+        var target = cell.querySelector(focusKey);
+        if (target) target.focus();
+      }
+      return;
+    }
+    var eff = drugEffectiveDrug(drug);
+    var defs = drugDefaultedFields(drug);
+    card.querySelector('[data-dd-name]').textContent = drug.name || 'New drug';
+    card.querySelector('[data-dd-summary]').textContent = drugSummary(drug);
+    Array.prototype.forEach.call(card.querySelectorAll('[data-dd-unit]'), function (el) { el.textContent = drugDoseUnitLabel(eff); });
+    Array.prototype.forEach.call(card.querySelectorAll('[data-dd-tier-unit]'), function (el) { el.textContent = drugUnitLabel(eff.tierUnit); });
+    Array.prototype.forEach.call(card.querySelectorAll('[data-dd-tier-label]'), function (el) {
+      el.textContent = drugTierLabel(eff, Number(el.getAttribute('data-dd-tier-label')));
+    });
+    Array.prototype.forEach.call(card.querySelectorAll('[data-field]'), function (ctl) {
+      var f = ctl.getAttribute('data-field');
+      if (ctl.tagName === 'SELECT') {
+        var v = eff[f] !== undefined ? eff[f] : drug[f];
+        if (ctl !== document.activeElement && ctl.value !== v) ctl.value = v;
+        ctl.classList.toggle('dd-is-default', !!defs[f]);
+        return;
+      }
+      if (ctl.type === 'checkbox') { ctl.checked = !!drug[f]; return; }
+      if (f === 'amountUnit') ctl.placeholder = eff.amountUnit;
+      if (ctl === document.activeElement) return;
+      var m = /^tier\.(\d+)\.(\w+)$/.exec(f);
+      var val = m ? (drug.tiers[Number(m[1])] || {})[m[2]] : drug[f];
+      val = val === undefined || val === null ? '' : String(val);
+      if (ctl.value !== val) ctl.value = val;
+    });
+  }
+
+  function onCardAction(e) {
+    var btn = e.target.closest('[data-dd-action]');
+    if (!btn || !$('dd-drug-body').contains(btn)) return;
+    var tr = btn.closest('tr[data-row-id]');
+    if (!tr) return;
+    var id = tr.getAttribute('data-row-id');
+    var drug = rows.getRow(id);
+    if (!drug) return;
+    var action = btn.getAttribute('data-dd-action');
+    if (action === 'toggle') {
+      state.expanded[id] = !isExpanded(id);
+      rows.updateRow(id, {});
+      scheduleSave();
+      refreshToggleAll();
+      return;
+    }
+    if (locked()) return;
+    var tiers = drug.tiers.map(function (t) { return Object.assign({}, t); });
+    var patch = {};
+    if (action === 'split') {
+      tiers.push(drugBlankTier());
+      patch.tiers = tiers;
+    } else if (action === 'add-tier') {
+      tiers.push(drugBlankTier());
+      patch.tiers = tiers;
+    } else if (action === 'remove-tier') {
+      tiers.splice(Number(btn.getAttribute('data-tier')), 1);
+      tiers[tiers.length - 1].upTo = '';
+      patch.tiers = tiers;
+      if (tiers.length < 2) { patch.tierBy = ''; patch.tierUnit = ''; }
+    } else return;
+    rows.updateRow(id, patch);
+    state.draft.drugs = rows.getRows();
+    onDraftChange();
+    var cell = tr.querySelector('.dd-tiers, .dd-values');
+    if (action !== 'remove-tier') {
+      var inputs = tr.querySelectorAll('.dd-tier');
+      var lastTier = inputs[inputs.length - 1];
+      var first = lastTier && lastTier.querySelector('input');
+      var upto = inputs.length > 1 ? inputs[inputs.length - 2].querySelector('.dd-f-upto input') : null;
+      (upto && !upto.value ? upto : first || cell || btn).focus();
+    }
+  }
+
+  // ─── Validation paint ───────────────────────────────────────────────────────
+
+  function setFieldState(field, message) {
+    if (!field) return;
+    field.classList.toggle('is-invalid', !!message);
+    var msg = field.querySelector('.lt-field-msg');
+    if (msg) msg.textContent = message || '';
+    Array.prototype.forEach.call(field.querySelectorAll('input, select, textarea'), function (c) {
+      if (message) c.setAttribute('aria-invalid', 'true');
+      else c.removeAttribute('aria-invalid');
+    });
+  }
+
+  function paintValidation() {
+    var v = drugValidateProtocol(state.draft);
+    var protoMsgs = {};
+    v.issues.forEach(function (i) { if (i.scope === 'protocol' && !protoMsgs[i.field]) protoMsgs[i.field] = i.message; });
+    setFieldState($('dd-field-name'), state.showAll ? protoMsgs.name : '');
+    setFieldState($('dd-field-tolerance'), protoMsgs.tolerancePct);
+
+    var ids = rows.getRowIds();
+    ids.forEach(function (id, di) {
+      var tr = $('dd-drug-body').querySelector('tr[data-row-id="' + id + '"]');
+      if (!tr) return;
+      Array.prototype.forEach.call(tr.querySelectorAll('.dd-f'), function (f) { setFieldState(f, ''); });
+      var mine = v.issues.filter(function (i) { return i.drugIndex === di; });
+      mine.forEach(function (i) {
+        var key = i.scope === 'tier' ? 'tier.' + i.tierIndex + '.' + i.field : i.field;
+        var f = tr.querySelector('[data-dd-f="' + key + '"]');
+        if (f && !f.classList.contains('is-invalid')) setFieldState(f, i.message);
+      });
+      var badge = tr.querySelector('[data-dd-badge]');
+      if (badge) {
+        badge.hidden = !mine.length;
+        badge.textContent = mine.length ? plural(mine.length, 'issue') : '';
+      }
+      var card = tr.querySelector('.dd-card');
+      if (card) card.classList.toggle('has-issues', mine.length > 0);
+    });
+
+    var setup = $('dd-setup-status');
+    var shown = state.showAll && protoMsgs.drugs;
+    setup.hidden = !shown;
+    setup.textContent = shown ? protoMsgs.drugs : '';
+    return v;
+  }
+
+  // ─── Protocol UI ────────────────────────────────────────────────────────────
+
+  function setDetailsFromDraft() {
+    var p = state.draft;
+    var eff = drugEffectiveProtocol(p);
+    if ($('dd-name') !== document.activeElement) $('dd-name').value = p.name || '';
+    if ($('dd-iacuc') !== document.activeElement) $('dd-iacuc').value = p.iacucId || '';
+    if ($('dd-notes') !== document.activeElement) $('dd-notes').value = p.notes || '';
+    if ($('dd-tolerance') !== document.activeElement) $('dd-tolerance').value = p.tolerancePct === '' ? '' : String(p.tolerancePct);
+    $('dd-tolerance').placeholder = String(DRUG_DEFAULTS.tolerancePct);
+    modeSeg.set(eff.mode, { silent: true });
+    $('dd-mode').classList.toggle('dd-is-default', !p.mode);
+  }
+
+  function renderLibrarySelect() {
+    var sel = $('dd-protocol-select');
+    var rec = record();
+    var html = '';
+    if (!rec) html += '<option value="" selected>' + esc(state.draft.name ? state.draft.name + ' (unsaved)' : 'New protocol (unsaved)') + '</option>';
+    html += '<optgroup label="Saved in this browser">';
+    var lib = drugSortLibrary(state.library);
+    if (!lib.length) html += '<option value="__none" disabled>No saved protocols yet</option>';
+    lib.forEach(function (r) {
+      var p = r.protocol;
+      html += '<option value="' + esc(p.id) + '"' + (rec && rec.protocol.id === p.id ? ' selected' : '') + '>' +
+        esc(p.name + (r.lockedAt ? ' 🔒' : '') + (r.origin === 'imported' ? ' · imported' : '')) + '</option>';
+    });
+    html += '</optgroup>';
+    sel.innerHTML = html;
+  }
+
+  function refreshToggleAll() {
+    var ids = rows.getRowIds();
+    var anyOpen = ids.some(isExpanded);
+    $('dd-toggle-all').textContent = anyOpen ? 'Collapse all' : 'Expand all';
+  }
+
+  function refreshProtocolUi() {
+    var rec = record();
+    var isLocked = locked();
+    var dirty = isDirty();
+    var eff = drugEffectiveProtocol(state.draft);
+    renderLibrarySelect();
 
     var badge = $('dd-source-badge');
-    if (!saved) {
-      badge.className = 'lt-badge lt-badge-default';
-      badge.textContent = 'Unsaved draft';
-    } else if (isDirty) {
-      badge.className = 'lt-badge lt-badge-yellow';
-      badge.textContent = 'Unsaved edits';
-    } else if (saved._origin === 'builtin') {
-      badge.className = 'lt-badge lt-badge-blue';
-      badge.textContent = 'Built-in protocol';
-    } else {
-      badge.className = 'lt-badge lt-badge-green';
-      badge.textContent = 'Saved in browser';
+    var text = 'Unsaved draft';
+    var tone = 'lt-badge-default';
+    if (isLocked) { text = 'Locked'; tone = 'lt-badge-blue'; }
+    else if (rec && dirty) { text = 'Unsaved edits'; tone = 'lt-badge-yellow'; }
+    else if (rec) { text = 'Saved'; tone = 'lt-badge-green'; }
+    badge.textContent = text;
+    badge.className = 'lt-badge ' + tone;
+
+    $('dd-save-btn').disabled = isLocked || (!!rec && !dirty);
+    $('dd-save-as-btn').disabled = !draftHasData();
+    $('dd-copy-btn').hidden = !isLocked;
+    $('dd-revert-btn').hidden = !(rec && dirty && !isLocked);
+    $('dd-delete-btn').disabled = !rec;
+    $('dd-export-file-btn').disabled = !draftHasData();
+    $('dd-locked-notice').hidden = !isLocked;
+    $('dd-dirty-notice').hidden = !(rec && dirty && !isLocked);
+
+    ['dd-name', 'dd-iacuc', 'dd-notes', 'dd-tolerance', 'dd-add-drug'].forEach(function (id) { $(id).disabled = isLocked; });
+    Array.prototype.forEach.call($('dd-mode').querySelectorAll('button'), function (b) { b.disabled = isLocked; });
+    $('dd-drugs-wrap').classList.toggle('dd-readonly', isLocked);
+    if (state.lastLocked !== isLocked) {
+      state.lastLocked = isLocked;
+      rows.getRowIds().forEach(function (id) { rows.updateRow(id, {}); });   // re-render cards read-only / editable
     }
 
-    var saveBtn = $('save-protocol-btn');
-    var saveAsNewBtn = $('save-as-new-btn');
-    var revertBtn = $('revert-protocol-btn');
-    var delBtn = $('delete-protocol-btn');
-    var isUser = !!(saved && saved._origin === 'user');
-    var isBuiltin = !!(saved && saved._origin === 'builtin');
+    var strict = eff.mode === 'strict';
+    $('dd-mode-help').textContent = strict
+      ? 'Strict: every drug needs Min and Max (and a Target unless estimated), or an exact amount.'
+      : 'Regular: fill in what you need. Any Min or Max you set is still enforced.';
+    $('dd-drugs-desc').textContent = strict
+      ? 'Strict mode — Range drugs need Min, Target and Max (Min = Max is allowed); Exact drugs need the amount.'
+      : 'Regular mode — only names are required. Values you enter become hints and limits in Step 2.';
 
-    saveBtn.textContent = isUser ? (isDirty ? 'Save changes' : 'Update saved') : 'Save protocol';
-    saveAsNewBtn.hidden = !saved;
-    revertBtn.hidden = !(saved && isDirty);
-    delBtn.disabled = !isUser;
-
-    var dirtyNotice = $('dd-dirty-notice');
-    if (saved && isDirty) {
-      $('dd-dirty-text').textContent = isBuiltin
-        ? 'You modified a built-in protocol ("' + saved.name + '"). Save as a new browser protocol before logging entries.'
-        : 'You have unsaved edits to "' + saved.name + '". Save changes or save as a new protocol before logging entries.';
-      dirtyNotice.hidden = false;
-    } else {
-      dirtyNotice.hidden = true;
-    }
-
-    $('protocol-select-note').textContent = list.length
-      ? (saved ? 'Loaded: ' + saved.name + ' (' + describeOrigin(saved) + ').' : list.length + ' protocol' + (list.length === 1 ? '' : 's') + ' available.')
-      : 'No saved protocols yet. Fill in the fields below and click Save protocol.';
-  }
-
-  function renderStep1Validation(protoEval) {
-    var nameField = $('dd-field-name');
-    var showNameErr = protoEval.protocolNameError && (state.showAllErrors || state.touchedName);
-    nameField.classList.toggle('is-invalid', !!showNameErr);
-    nameField.querySelector('.lt-field-msg').textContent = showNameErr ? 'Enter a protocol name.' : '';
-
-    rows.clearCellStates();
-    var ids = rows.getRowIds();
-    protoEval.rowStates.forEach(function (rs, i) {
-      if (rs.blank) return;
-      var id = ids[i];
-      var showRow = state.showAllErrors || !!state.touchedRows[id];
-      ['name', 'minDose', 'exactDose', 'maxDose', 'unit'].forEach(function (field) {
-        if (!rs.errors[field]) return;
-        // Always show ordering errors immediately when two bounds conflict; gentle for empty fields.
-        var isOrderingOrInvalid = rs.messages[field] && rs.messages[field] !== 'Required' && rs.messages[field] !== 'Enter a dose';
-        if (showRow || isOrderingOrInvalid) {
-          rows.setCellState(id, field, 'invalid', rs.messages[field] || '');
-        }
-      });
-    });
-
-    var alertEl = $('setup-status');
-    if (state.showAllErrors && !protoEval.ok) {
-      alertEl.textContent = protoEval.issues[0];
-      alertEl.hidden = false;
-    } else {
-      alertEl.hidden = true;
-    }
-    if (protoEval.ok) state.showAllErrors = false;
-
-    var count = protoEval.activeRows.length;
+    var v = paintValidation();
+    var count = v.activeCount;
     $('dd-drug-summary').textContent = count
-      ? count + ' drug' + (count === 1 ? '' : 's') + (protoEval.ok ? ' · ready to calculate doses' : ' · fix highlighted fields to continue')
-      : 'Add at least one drug row to calculate doses.';
-
-    if (tabs) tabs.setDone('protocol', protoEval.ok);
+      ? plural(count, 'drug') + ' · ' + (strict ? 'strict' : 'regular') + ' mode' + (v.ok ? '' : ' · ' + plural(v.issues.length, 'issue'))
+      : 'Add at least one drug.';
+    refreshToggleAll();
   }
 
-  function renderStep2Header(draft, saved, isDirty) {
-    $('dd-op-proto-name').textContent = draft.name || 'Untitled draft';
-    var iacucBadge = $('dd-op-iacuc');
-    if (draft.iacucProtocolId) {
-      iacucBadge.textContent = 'IACUC ' + draft.iacucProtocolId;
-      iacucBadge.hidden = false;
-    } else {
-      iacucBadge.hidden = true;
-    }
-    var srcBadge = $('dd-op-source');
-    if (!saved) {
-      srcBadge.className = 'lt-badge lt-badge-yellow';
-      srcBadge.textContent = 'Unsaved draft';
-    } else if (isDirty) {
-      srcBadge.className = 'lt-badge lt-badge-yellow';
-      srcBadge.textContent = 'Unsaved edits';
-    } else if (saved._origin === 'builtin') {
-      srcBadge.className = 'lt-badge lt-badge-blue';
-      srcBadge.textContent = 'Built-in';
-    } else {
-      srcBadge.className = 'lt-badge lt-badge-green';
-      srcBadge.textContent = 'Saved protocol';
-    }
+  function onDraftChange() {
+    refreshProtocolUi();
+    if (tabs && tabs.current() === 'dose') renderDose();
+    scheduleSave();
   }
 
-  function renderWeightEquiv(evalRes) {
-    var el = $('dd-weight-equiv');
-    var field = $('dd-field-weight');
-    var raw = String(state.operation.animalWeight === undefined || state.operation.animalWeight === null ? '' : state.operation.animalWeight).trim();
-    if (!raw) {
-      field.classList.remove('is-invalid');
-      field.querySelector('.lt-field-msg').textContent = '';
-      el.textContent = 'Enter a positive weight to calculate doses.';
-      return;
+  /**
+   * Replace the editor with `protocol`.
+   * @param {Object} protocol
+   * @param {{ expand?: boolean, keepExpanded?: boolean }} [opts]
+   */
+  function loadDraft(protocol, opts) {
+    var o = opts || {};
+    state.draft = drugSanitizeProtocol(clone(protocol));
+    if (!o.keepExpanded) {
+      state.expanded = {};
+      state.expandDefault = !!o.expand;
     }
-    if (!evalRes.weightValid) {
-      field.classList.add('is-invalid');
-      field.querySelector('.lt-field-msg').textContent = 'Enter a weight greater than 0.';
-      el.textContent = '—';
-      return;
-    }
-    field.classList.remove('is-invalid');
-    field.querySelector('.lt-field-msg').textContent = '';
-    el.textContent = drugFormatAmount(evalRes.weightInGrams) + ' g = ' + drugFormatAmount(evalRes.weightInKg) + ' kg';
+    state.showAll = false;
+    state.op.quantities = {};
+    state.op.actuals = {};
+    state.doseSig = '';
+    if (!state.draft.drugs.length) state.draft.drugs = [drugBlankDrug()];
+    rows.setRows(state.draft.drugs);
+    state.draft.drugs = rows.getRows();
+    setDetailsFromDraft();
+    if (record()) labtoolsStore.set(K.lastProtocol, state.draft.id);
+    onDraftChange();
   }
 
-  function buildResultsSignature(evalRes) {
-    if (!evalRes.canCalculate) return 'none:' + (evalRes.protocolEvaluation.ok ? 'w' : 'p');
-    return evalRes.resultRows.map(function (r) {
-      return [
-        r.rowId, r.drug.name, r.drug.administrationRoute, r.drug.controlledSubstance,
-        r.drug.amountUnit, r.drug.weightUnit, r.drug.notes,
-        r.minAmount, r.exactAmount, r.maxAmount,
-        r.drug.minDose, r.drug.exactDose, r.drug.maxDose,
-      ].join('|');
-    }).join('\n');
+  /** Write grey defaults into the draft (save / export / Step 2). */
+  function realizeDraft() {
+    var realized = drugRealizeDefaults(state.draft);
+    if (!realized.drugs.length) return;
+    state.draft = realized;
+    rows.setRows(realized.drugs);
+    state.draft.drugs = rows.getRows();
+    setDetailsFromDraft();
+    refreshProtocolUi();
   }
 
-  function buildDrugCardHtml(row) {
-    var d = row.drug;
-    var basisParts = [];
-    if (d.minDose !== '') basisParts.push('min ' + drugFormatAmount(d.minDose));
-    if (d.exactDose !== '') basisParts.push('exact ' + drugFormatAmount(d.exactDose));
-    if (d.maxDose !== '') basisParts.push('max ' + drugFormatAmount(d.maxDose));
-    var basis = basisParts.join(' · ') + ' ' + d.amountUnit + '/' + d.weightUnit;
-
-    var blocks = '';
-    if (row.minAmount !== '') {
-      blocks += '<div class="lt-stat"><div class="lt-stat-label">Min</div>' +
-        '<div class="dd-dose-value">' + labtoolsEscapeHtml(drugFormatAmount(row.minAmount)) +
-        '<span class="dd-dose-unit">' + labtoolsEscapeHtml(d.amountUnit) + '</span></div>' +
-        '<div class="lt-stat-sub">' + labtoolsEscapeHtml(drugFormatAmount(d.minDose) + ' ' + d.amountUnit + '/' + d.weightUnit) + '</div></div>';
-    }
-    if (row.exactAmount !== '') {
-      blocks += '<div class="lt-stat dd-stat-exact"><div class="lt-stat-label">Exact</div>' +
-        '<div class="dd-dose-value">' + labtoolsEscapeHtml(drugFormatAmount(row.exactAmount)) +
-        '<span class="dd-dose-unit">' + labtoolsEscapeHtml(d.amountUnit) + '</span></div>' +
-        '<div class="lt-stat-sub">' + labtoolsEscapeHtml(drugFormatAmount(d.exactDose) + ' ' + d.amountUnit + '/' + d.weightUnit) + '</div></div>';
-    }
-    if (row.maxAmount !== '') {
-      blocks += '<div class="lt-stat"><div class="lt-stat-label">Max cap</div>' +
-        '<div class="dd-dose-value">' + labtoolsEscapeHtml(drugFormatAmount(row.maxAmount)) +
-        '<span class="dd-dose-unit">' + labtoolsEscapeHtml(d.amountUnit) + '</span></div>' +
-        '<div class="lt-stat-sub">' + labtoolsEscapeHtml(drugFormatAmount(d.maxDose) + ' ' + d.amountUnit + '/' + d.weightUnit) + '</div></div>';
-    }
-
-    var actualRaw = state.operation.actualAmounts[row.rowId];
-    var actualVal = actualRaw === undefined || actualRaw === null ? '' : String(actualRaw);
-    var inputId = 'actual-' + row.rowId;
-
-    return '<article class="dd-drug-card" data-result-row="' + labtoolsEscapeHtml(row.rowId) + '">' +
-      '<div class="dd-drug-top">' +
-        '<h3 class="dd-drug-name">' + labtoolsEscapeHtml(d.name) + '</h3>' +
-        '<div class="dd-drug-badges">' +
-          '<span class="lt-badge lt-badge-blue">' + labtoolsEscapeHtml(d.amountUnit + '/' + d.weightUnit) + '</span>' +
-          (d.administrationRoute ? '<span class="lt-badge lt-badge-default">' + labtoolsEscapeHtml(d.administrationRoute) + '</span>' : '') +
-          (d.controlledSubstance ? '<span class="lt-badge lt-badge-red">Controlled</span>' : '') +
-        '</div>' +
-      '</div>' +
-      '<p class="dd-drug-basis">Protocol basis: ' + labtoolsEscapeHtml(basis) + '</p>' +
-      '<div class="dd-dose-grid">' + blocks + '</div>' +
-      '<div class="dd-actual-bar">' +
-        '<div class="lt-field" data-actual-field="' + labtoolsEscapeHtml(row.rowId) + '">' +
-          '<label class="lt-label" for="' + labtoolsEscapeHtml(inputId) + '">Actual amount given</label>' +
-          '<div class="lt-input-group">' +
-            '<input class="lt-input lt-input-float" id="' + labtoolsEscapeHtml(inputId) + '" type="text" inputmode="decimal" autocomplete="off" placeholder="Enter amount given" data-row-id="' + labtoolsEscapeHtml(row.rowId) + '" value="' + labtoolsEscapeHtml(actualVal) + '" />' +
-            '<span class="lt-input-addon">' + labtoolsEscapeHtml(d.amountUnit) + '</span>' +
-          '</div>' +
-          '<p class="lt-field-msg" aria-live="polite"></p>' +
-        '</div>' +
-        '<div class="dd-actual-feedback" data-actual-feedback="' + labtoolsEscapeHtml(row.rowId) + '" aria-live="polite"></div>' +
-      '</div>' +
-      (d.notes ? '<p class="dd-drug-notes">' + labtoolsEscapeHtml(d.notes) + '</p>' : '') +
-    '</article>';
+  function focusFirstInvalid() {
+    var v = drugValidateProtocol(state.draft);
+    v.issues.forEach(function (i) { if (i.drugIndex >= 0) state.expanded[rows.getRowIds()[i.drugIndex]] = true; });
+    rows.getRowIds().forEach(function (id) { rows.updateRow(id, {}); });
+    refreshProtocolUi();
+    var el = document.querySelector('#panel-protocol .is-invalid input, #panel-protocol .is-invalid select');
+    if (el) el.focus();
   }
 
-  function updateCardGuardrail(card, rowId, check) {
-    if (!card) return;
-    var field = card.querySelector('[data-actual-field]');
-    var msgEl = field ? field.querySelector('.lt-field-msg') : null;
-    var fbEl = card.querySelector('[data-actual-feedback]');
-    var input = card.querySelector('[data-row-id]');
-
-    var isBlocked = !!(check && check.blocked);
-    var hasWarn = !!(check && !check.blocked && check.warnings && check.warnings.length);
-    var isBelowMin = hasWarn && check.warnings.some(function (w) { return w.code === 'below-min'; });
-
-    card.classList.toggle('is-blocked', isBlocked);
-    card.classList.toggle('is-warned', hasWarn);
-    if (field) {
-      field.classList.toggle('is-invalid', isBlocked);
-      field.classList.toggle('is-warning', hasWarn);
-    }
-    if (input) {
-      if (isBlocked) input.setAttribute('aria-invalid', 'true');
-      else input.removeAttribute('aria-invalid');
-    }
-    if (msgEl) {
-      msgEl.textContent = isBlocked
-        ? (check.blockCode === 'exceeds-max' ? 'Exceeds maximum dose cap' : 'Enter 0 or greater')
-        : (isBelowMin
-          ? 'Outside target range — review before logging'
-          : (hasWarn ? 'Differs >10% from planned exact dose — review before logging' : ''));
-    }
-    if (fbEl) {
-      if (isBlocked) {
-        fbEl.innerHTML = '<div class="lt-alert lt-alert-danger" role="alert">' + labtoolsEscapeHtml(check.blockReason) + '</div>';
-      } else if (hasWarn) {
-        fbEl.innerHTML = '<div class="lt-alert lt-alert-warn" role="status">' +
-          check.warnings.map(function (w) { return labtoolsEscapeHtml(w.message); }).join(' ') + '</div>';
-      } else {
-        fbEl.innerHTML = '';
-      }
-    }
-  }
-
-  function renderResults(evalRes, forceRebuild) {
-    var statusEl = $('operation-status');
-    var listEl = $('results-list');
-
-    if (!evalRes.protocolEvaluation.ok) {
-      statusEl.className = 'lt-alert lt-alert-danger';
-      statusEl.textContent = evalRes.protocolEvaluation.issues[0] || 'Fix protocol errors in Step 1.';
-      statusEl.hidden = false;
-    } else if (!evalRes.weightValid) {
-      statusEl.className = 'lt-alert lt-alert-info';
-      statusEl.textContent = 'Enter a positive body weight in g or kg to calculate doses.';
-      statusEl.hidden = false;
-    } else if (evalRes.hasBlockedActual) {
-      statusEl.className = 'lt-alert lt-alert-danger';
-      statusEl.textContent = 'One or more actual amounts exceed the maximum dose cap or are invalid. Logging is blocked.';
-      statusEl.hidden = false;
-    } else {
-      statusEl.hidden = true;
-    }
-
-    var sig = buildResultsSignature(evalRes);
-    if (forceRebuild || sig !== state.resultsSignature) {
-      state.resultsSignature = sig;
-      if (!evalRes.canCalculate) {
-        listEl.innerHTML = '';
-      } else {
-        listEl.innerHTML = evalRes.resultRows.map(buildDrugCardHtml).join('');
-      }
-    }
-
-    // Always update guardrails in place (never rebuilding inputs on actual-amount typing).
-    if (evalRes.canCalculate) {
-      evalRes.resultRows.forEach(function (row) {
-        var card = listEl.querySelector('[data-result-row="' + row.rowId.replace(/["\\]/g, '\\$&') + '"]');
-        updateCardGuardrail(card, row.rowId, evalRes.actualChecks[row.rowId]);
-      });
-    }
-
-    $('save-entry-btn').disabled = evalRes.hasBlockedActual || !evalRes.canCalculate;
-  }
-
-  function currentScopedEntries(saved, isDirty) {
-    if (!saved) return [];
-    var key = drugStorageKeyForProtocol(saved);
-    return state.operationEntries
-      .filter(function (e) { return e.protocolStorageKey === key; })
-      .sort(function (a, b) { return String(b.timestamp).localeCompare(String(a.timestamp)); });
-  }
-
-  var ICON_TRASH = '<svg class="lt-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5V3h3v1.5"/>' +
-    '<path d="M4 4.5l.7 8.6a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9l.7-8.6"/></svg>';
-
-  function renderLogSection(evalRes, saved) {
-    var auditBox = $('log-save-required');
-    var saveBtn = $('save-protocol-from-log-btn');
-    var saveNewBtn = $('save-new-from-log-btn');
-    var scopeEl = $('dd-log-scope');
-
-    if (evalRes.auditBlocked) {
-      auditBox.hidden = false;
-      $('log-save-required-title').textContent = evalRes.isDirty
-        ? 'Unsaved edits — logging blocked for audit integrity'
-        : 'Save protocol before logging';
-      $('log-save-required-note').textContent = evalRes.auditBlockReason + ' Your animal weight, ID, and actual-amount inputs will be kept.';
-      if (evalRes.isDirty && saved && saved._origin === 'user') {
-        saveBtn.textContent = 'Save changes to "' + saved.name + '"';
-        saveNewBtn.hidden = false;
-      } else {
-        saveBtn.textContent = 'Save as new protocol';
-        saveNewBtn.hidden = true;
-      }
-    } else {
-      auditBox.hidden = true;
-    }
-
-    var entries = evalRes.auditBlocked && !saved ? [] : currentScopedEntries(saved, evalRes.isDirty);
-    var canExport = !evalRes.auditBlocked && entries.length > 0;
-    $('copy-entries-btn').disabled = !canExport;
-    $('export-entries-btn').disabled = !canExport;
-    $('clear-entries-btn').disabled = !canExport;
-
-    if (!saved) {
-      scopeEl.textContent = 'Save this protocol in this browser to unlock its administration log.';
-    } else if (evalRes.isDirty) {
-      scopeEl.textContent = 'Showing entries saved under "' + saved.name + '" (unmodified). Save your edits before logging new entries.';
-    } else {
-      scopeEl.textContent = entries.length + ' entr' + (entries.length === 1 ? 'y' : 'ies') + ' stored locally for "' + saved.name + '".';
-    }
-
-    var shell = $('entries-table-shell');
-    var emptyEl = $('entries-empty');
-    var tbody = $('entries-body');
-
-    if (!entries.length) {
-      tbody.innerHTML = '';
-      shell.hidden = true;
-      emptyEl.hidden = false;
-      emptyEl.textContent = saved
-        ? 'No saved entries for "' + saved.name + '" yet.'
-        : 'Save this protocol in this browser to log administrations.';
-      return;
-    }
-
-    tbody.innerHTML = entries.map(function (e) {
-      var op = drugFormatOperator(e.operatorName, e.operatorId) || '—';
-      return '<tr>' +
-        '<td>' + labtoolsEscapeHtml(drugFormatTimestamp(e.timestamp)) + '</td>' +
-        '<td>' + labtoolsEscapeHtml(e.animalId || '—') + '</td>' +
-        '<td class="num">' + labtoolsEscapeHtml(drugFormatEntryWeight(e)) + '</td>' +
-        '<td>' + labtoolsEscapeHtml(e.drugName || '—') + '</td>' +
-        '<td class="num">' + labtoolsEscapeHtml(drugFormatPlannedAmount(e)) + '</td>' +
-        '<td class="num">' + labtoolsEscapeHtml(drugFormatAmount(e.actualAmountGiven) + ' ' + (e.amountUnit || '')) + '</td>' +
-        '<td>' + labtoolsEscapeHtml(e.administrationRoute || '—') + '</td>' +
-        '<td>' + labtoolsEscapeHtml(op) + '</td>' +
-        '<td>' + (e.controlledSubstance ? '<span class="lt-badge lt-badge-red">Yes</span>' : 'No') + '</td>' +
-        '<td><button type="button" class="lt-btn lt-btn-ghost lt-btn-icon dd-log-del" data-delete-entry="' +
-          labtoolsEscapeHtml(e.id) + '" aria-label="Delete log entry for ' +
-          labtoolsEscapeHtml((e.animalId || 'animal') + ' ' + (e.drugName || 'drug')) + '" title="Delete entry">' +
-          ICON_TRASH + '</button></td>' +
-      '</tr>';
-    }).join('');
-    shell.hidden = false;
-    emptyEl.hidden = true;
-  }
-
-  function refreshAll(opts) {
-    pruneActualAmounts();
-    var draft = currentDraftProtocol();
-    var saved = selectedSourceProtocol();
-    var evalRes = drugEvaluateOperation(draft, saved, state.operation);
-    renderProtocolLibrary(draft, saved, evalRes.isDirty);
-    renderStep1Validation(evalRes.protocolEvaluation);
-    renderStep2Header(draft, saved, evalRes.isDirty);
-    renderWeightEquiv(evalRes);
-    renderResults(evalRes, !!(opts && opts.rebuildResults));
-    renderLogSection(evalRes, saved);
-  }
-
-  function refreshActualOnly() {
-    var draft = currentDraftProtocol();
-    var saved = selectedSourceProtocol();
-    var evalRes = drugEvaluateOperation(draft, saved, state.operation);
-    renderResults(evalRes, false);
-    renderLogSection(evalRes, saved);
-  }
-
-  // ── Step 1 actions ────────────────────────────────────────────────────────
-
-  function focusFirstProtocolError(protoEval) {
-    if (protoEval.protocolNameError) { $('protocolName').focus(); return; }
-    if (!protoEval.activeRows.length) { rows.focusCell(rows.getRowIds()[0], 'name'); return; }
-    var ids = rows.getRowIds();
-    var order = ['name', 'minDose', 'exactDose', 'maxDose', 'unit'];
-    for (var i = 0; i < protoEval.rowStates.length; i++) {
-      var rs = protoEval.rowStates[i];
-      if (!rs || rs.blank) continue;
-      for (var k = 0; k < order.length; k++) {
-        if (rs.errors[order[k]]) {
-          rows.focusCell(ids[i], order[k]);
-          return;
-        }
-      }
-    }
-  }
-
-  function validateStep1OrFocus() {
-    var protoEval = drugValidateProtocol(currentDraftProtocol());
-    if (protoEval.ok) return true;
-    state.showAllErrors = true;
-    refreshAll();
-    focusFirstProtocolError(protoEval);
+  /** Validate for save/export/use; paints and focuses errors when not ok. */
+  function requireValid(what) {
+    state.showAll = true;
+    var v = drugValidateProtocol(state.draft);
+    if (v.ok) return true;
+    tabs.select('protocol', { force: true });
+    focusFirstInvalid();
+    labtoolsToast('Fix the highlighted fields before ' + what + '.', { tone: 'warn' });
     return false;
   }
 
-  function saveProtocol(opts) {
-    var o = opts || {};
-    var draft = currentDraftProtocol();
-    var protoEval = drugValidateProtocol(draft);
-    if (!protoEval.ok) {
-      state.showAllErrors = true;
-      refreshAll();
-      if (o.fromLog && tabs) tabs.select('protocol', { force: true });
-      focusFirstProtocolError(protoEval);
-      labtoolsSetStatus('#protocol-status', protoEval.issues[0], 'danger');
+  function confirmDiscard(what) {
+    if (!hasUnsavedWork()) return Promise.resolve(true);
+    return labtoolsConfirmDialog({
+      title: 'Discard unsaved changes?',
+      message: '“' + (state.draft.name || 'This protocol') + '” has changes that are not saved. ' + what,
+      confirmText: 'Discard changes',
+      danger: true,
+    });
+  }
+
+  // ─── Library actions ────────────────────────────────────────────────────────
+
+  function onLibrarySelect() {
+    var id = $('dd-protocol-select').value;
+    var idx = drugLibraryIndex(state.library, id);
+    if (idx === -1) return;
+    confirmDiscard('Open another protocol anyway?').then(function (ok) {
+      if (!ok) { renderLibrarySelect(); return; }
+      loadDraft(state.library[idx].protocol, { expand: false });
+    });
+  }
+
+  function onNew() {
+    confirmDiscard('Start a new protocol anyway?').then(function (ok) {
+      if (!ok) return;
+      loadDraft(drugBlankProtocol(), { expand: true });
+      $('dd-name').focus();
+    });
+  }
+
+  function commitToLibrary(protocol, origin) {
+    var next = drugLibraryPut(state.library, protocol, { now: now(), origin: origin });
+    if (!next) {
+      labtoolsToast('This protocol is locked and can’t be changed.', { tone: 'danger' });
       return false;
     }
-
-    var source = selectedSourceProtocol();
-    var updateExisting = !o.asNew && !!(source && source._origin === 'user');
-    var id = updateExisting
-      ? source.id
-      : 'user-' + drugSlug(draft.name || 'protocol') + '-' + Date.now();
-
-    // Preserve actual amounts by index when saving from Step 2.
-    var prevActualByIndex = null;
-    if (o.preserveOperation) {
-      var prevIds = rows.getRowIds();
-      var prevRows = rows.getRows();
-      prevActualByIndex = [];
-      prevRows.forEach(function (d, idx) {
-        if (!drugIsRowBlank(d)) {
-          prevActualByIndex.push(state.operation.actualAmounts[prevIds[idx]]);
-        }
-      });
-    }
-
-    var normalized = drugNormalizeProtocol(draft);
-    normalized.id = id;
-    var savedObj = drugSanitizeProtocol(normalized, 'user', state.userProtocols.length);
-
-    var prevProtocols = state.userProtocols.slice();
-    if (updateExisting) {
-      state.userProtocols = state.userProtocols.map(function (p) { return p.id === id ? savedObj : p; });
-    } else {
-      state.userProtocols.push(savedObj);
-    }
-
-    if (!persistUserProtocols()) {
-      state.userProtocols = prevProtocols;
-      var failMsg = 'Couldn’t save protocol — browser storage is full or blocked.';
-      labtoolsSetStatus('#protocol-status', failMsg, 'danger');
-      if (o.fromLog) labtoolsSetStatus('#log-status', failMsg, 'danger');
-      labtoolsToast(failMsg, { tone: 'danger' });
-      return false;
-    }
-    writeLastSelectedId(id);
-    loadDraftFromProtocol(savedObj, id);
-
-    if (o.preserveOperation && prevActualByIndex) {
-      var newIds = rows.getRowIds();
-      var remapped = {};
-      newIds.forEach(function (rid, idx) {
-        if (prevActualByIndex[idx] !== undefined) remapped[rid] = prevActualByIndex[idx];
-      });
-      state.operation.actualAmounts = remapped;
-    } else {
-      clearOperationForNewProtocol();
-    }
-
-    refreshAll({ rebuildResults: true });
-    var msg = updateExisting ? 'Updated "' + savedObj.name + '" in this browser.' : 'Saved "' + savedObj.name + '" in this browser.';
-    labtoolsSetStatus('#protocol-status', msg, 'success');
-    labtoolsToast(msg, { tone: 'success' });
-    if (o.fromLog) labtoolsSetStatus('#log-status', 'Protocol saved. You can now save the dosing entry.', 'success');
+    state.library = next;
+    if (!saveLibrary()) return false;
+    loadDraft(protocol, { keepExpanded: true });
     return true;
   }
 
-  function clearOperationForNewProtocol() {
-    state.operation.animalId = '';
-    state.operation.animalWeight = '';
-    state.operation.actualAmounts = {};
-    $('animalId').value = '';
-    $('animalWeight').value = '';
-    state.resultsSignature = '';
-  }
-
-  function onProtocolSelect() {
-    var id = $('protocol-select').value;
-    if (!id) return;
-    var target = findProtocolById(id);
-    if (!target) return;
-    var draft = currentDraftProtocol();
-    var saved = selectedSourceProtocol();
-    var dirty = saved ? drugIsProtocolDirty(draft, saved) : hasDraftContent(draft);
-    var gate = dirty
-      ? labtoolsConfirmDialog({
-        title: 'Switch protocol?',
-        message: 'Your current unsaved edits will be replaced by "' + target.name + '".',
-        confirmText: 'Load protocol',
-      })
-      : Promise.resolve(true);
-    gate.then(function (ok) {
-      if (!ok) { $('protocol-select').value = saved ? saved.id : ''; return; }
-      loadDraftFromProtocol(target, target.id);
-      clearOperationForNewProtocol();
-      writeLastSelectedId(target.id);
-      refreshAll({ rebuildResults: true });
-      labtoolsSetStatus('#protocol-status', 'Loaded "' + target.name + '".', 'info');
-    });
-  }
-
-  function hasDraftContent(draft) {
-    return !!String(draft.name || '').trim() ||
-      !!String(draft.iacucProtocolId || '').trim() ||
-      !!String(draft.notes || '').trim() ||
-      (draft.drugs || []).some(function (d) { return !drugIsRowBlank(d); });
-  }
-
-  function onNewBlank() {
-    var draft = currentDraftProtocol();
-    var saved = selectedSourceProtocol();
-    var dirty = saved ? drugIsProtocolDirty(draft, saved) : hasDraftContent(draft);
-    var gate = dirty
-      ? labtoolsConfirmDialog({
-        title: 'Start a new blank protocol?',
-        message: 'Your current unsaved changes will be cleared. Browser-saved protocols are kept.',
-        confirmText: 'Start blank',
-        danger: true,
-      })
-      : Promise.resolve(true);
-    gate.then(function (ok) {
-      if (!ok) return;
-      loadDraftFromProtocol(null, '__draft__');
-      clearOperationForNewProtocol();
-      writeLastSelectedId('');
-      refreshAll({ rebuildResults: true });
-      labtoolsSetStatus('#protocol-status', 'Started a new blank draft.', 'info');
-      $('protocolName').focus();
-    });
-  }
-
-  function onRevertProtocol() {
-    var saved = selectedSourceProtocol();
-    if (!saved) return;
-    labtoolsConfirmDialog({
-      title: 'Revert unsaved edits?',
-      message: 'Restore "' + saved.name + '" to its last saved state?',
-      confirmText: 'Revert',
-      danger: true,
-    }).then(function (ok) {
-      if (!ok) return;
-      loadDraftFromProtocol(saved, saved.id);
-      refreshAll({ rebuildResults: true });
-      labtoolsToast('Reverted edits to "' + saved.name + '"');
-    });
-  }
-
-  function onDeleteProtocol() {
-    var saved = selectedSourceProtocol();
-    if (!saved || saved._origin !== 'user') return;
-    var key = drugStorageKeyForProtocol(saved);
-    var count = state.operationEntries.filter(function (e) { return e.protocolStorageKey === key; }).length;
-    var extra = count ? ' Its ' + count + ' logged entr' + (count === 1 ? 'y' : 'ies') + ' will also be removed.' : '';
-    labtoolsConfirmDialog({
-      title: 'Delete "' + saved.name + '"?',
-      message: 'Remove this browser-saved protocol?' + extra,
-      confirmText: 'Delete',
-      danger: true,
-    }).then(function (ok) {
-      if (!ok) return;
-      var prevProtocols = state.userProtocols.slice();
-      var prevEntries = state.operationEntries.slice();
-      state.userProtocols = state.userProtocols.filter(function (p) { return p.id !== saved.id; });
-      state.operationEntries = state.operationEntries.filter(function (e) { return e.protocolStorageKey !== key; });
-      if (!persistUserProtocols() || !persistOperationEntries()) {
-        state.userProtocols = prevProtocols;
-        state.operationEntries = prevEntries;
-        persistUserProtocols();
-        var failMsg = 'Couldn’t update browser storage — storage may be full or blocked.';
-        labtoolsSetStatus('#protocol-status', failMsg, 'danger');
-        labtoolsToast(failMsg, { tone: 'danger' });
-        return;
-      }
-      loadDraftFromProtocol(null, '__draft__');
-      clearOperationForNewProtocol();
-      writeLastSelectedId('');
-      refreshAll({ rebuildResults: true });
-      labtoolsToast('Deleted "' + saved.name + '"');
-    });
-  }
-
-  function onClearSavedProtocols() {
-    if (!state.userProtocols.length) {
-      labtoolsToast('No browser-saved protocols to clear', { tone: 'info' });
-      return;
+  function onSave() {
+    if (locked()) return Promise.resolve(false);
+    if (!requireValid('saving')) return Promise.resolve(false);
+    var realized = drugRealizeDefaults(state.draft);
+    var clash = drugLibraryFindByName(state.library, realized.name, realized.id);
+    if (clash) {
+      labtoolsToast('A protocol named “' + realized.name + '” already exists. Use Save as… with another name.', { tone: 'warn', duration: 5000 });
+      return Promise.resolve(false);
     }
-    labtoolsConfirmDialog({
-      title: 'Clear all browser-saved protocols?',
-      message: 'This removes ' + state.userProtocols.length + ' saved protocol(s) and their browser-local logs. Built-in entries in ' + CONFIG_PATH + ' are unchanged.',
-      confirmText: 'Clear all',
-      danger: true,
-    }).then(function (ok) {
-      if (!ok) return;
-      var prevProtocols = state.userProtocols.slice();
-      var prevEntries = state.operationEntries.slice();
-      var removedIds = {};
-      state.userProtocols.forEach(function (p) { removedIds[p.id] = true; });
-      state.userProtocols = [];
-      state.operationEntries = state.operationEntries.filter(function (e) {
-        return !(e.protocolOrigin === 'user' && removedIds[e.protocolId]);
+    var ok = commitToLibrary(realized, record() ? undefined : 'created');
+    if (ok) labtoolsToast('Saved “' + realized.name + '”', { tone: 'success' });
+    return Promise.resolve(ok);
+  }
+
+  function onSaveAs() {
+    if (!requireValid('saving')) return Promise.resolve(false);
+    function ask(value) {
+      return labtoolsPromptDialog({ title: 'Save protocol as', label: 'Protocol name', value: value, confirmText: 'Save' })
+        .then(function (name) {
+          if (!name) return false;
+          var clash = drugLibraryFindByName(state.library, name, null);
+          if (clash && clash.lockedAt) {
+            labtoolsToast('“' + name + '” is locked. Choose another name.', { tone: 'warn' });
+            return ask(name);
+          }
+          var gate = clash ? labtoolsConfirmDialog({
+            title: 'Replace “' + name + '”?',
+            message: 'A protocol with this name is already in the library. Replace it with this one?',
+            confirmText: 'Replace', danger: true,
+          }) : Promise.resolve(true);
+          return gate.then(function (yes) {
+            if (!yes) return ask(name);
+            if (clash) {
+              state.library = state.library.filter(function (r) { return r !== clash; });
+            }
+            var copy = drugRealizeDefaults(state.draft);
+            copy.id = drugNewId('p');
+            copy.name = name;
+            copy.drugs.forEach(function (d) { d.id = drugNewId('d'); });
+            var ok = commitToLibrary(copy, 'created');
+            if (ok) labtoolsToast('Saved “' + name + '”', { tone: 'success' });
+            return ok;
+          });
+        });
+    }
+    return ask(state.draft.name || '');
+  }
+
+  function onCopy() {
+    var rec = record();
+    if (!rec) return;
+    var copy = drugCopyProtocol(rec.protocol, now(), state.library);
+    loadDraft(copy, { expand: true });
+    labtoolsToast('Created “' + copy.name + '”. Edit it, then Save.', { tone: 'info', duration: 4000 });
+  }
+
+  function onRevert() {
+    var rec = record();
+    if (!rec) return;
+    loadDraft(rec.protocol, { keepExpanded: true });
+    labtoolsToast('Reverted to the saved version', { tone: 'info' });
+  }
+
+  function entriesOf(protocolId) { return drugFilterLog(state.log, protocolId); }
+
+  function onDelete() {
+    var rec = record();
+    if (!rec) return;
+    var name = rec.protocol.name;
+    var unexported = drugCountUnexported(entriesOf(rec.protocol.id));
+    var gate = unexported
+      ? exportGuard('Delete “' + name + '”?',
+        plural(unexported, 'log entry') + ' for this protocol ' + (unexported === 1 ? 'has' : 'have') +
+        ' not been exported. Log entries are kept either way (they store a snapshot of the protocol).', 'Delete')
+      : labtoolsConfirmDialog({
+        title: 'Delete “' + name + '”?',
+        message: 'It is removed from this browser’s library. Log entries are kept (they store a snapshot of the protocol).',
+        confirmText: 'Delete', danger: true,
+      }).then(function (ok) { return ok ? 'discard' : null; });
+    gate.then(function (choice) {
+      if (!choice) return null;
+      var step = choice === 'export' ? exportLog(entriesOf(rec.protocol.id), name) : Promise.resolve(true);
+      return step.then(function (done) {
+        if (!done) return;
+        state.library = state.library.filter(function (r) { return r.protocol.id !== rec.protocol.id; });
+        saveLibrary();
+        loadDraft(drugBlankProtocol(), { expand: true });
+        labtoolsToast('Deleted “' + name + '”', { tone: 'success' });
       });
-      if (!persistOperationEntries()) {
-        state.userProtocols = prevProtocols;
-        state.operationEntries = prevEntries;
-        var failMsg = 'Couldn’t update browser storage — storage may be full or blocked.';
-        labtoolsSetStatus('#protocol-status', failMsg, 'danger');
-        labtoolsToast(failMsg, { tone: 'danger' });
-        return;
-      }
-      labtoolsStore.remove(DRUG_STORAGE_KEY);
-      if (removedIds[state.selectedProtocolId]) {
-        loadDraftFromProtocol(null, '__draft__');
-        clearOperationForNewProtocol();
-        writeLastSelectedId('');
-      }
-      refreshAll({ rebuildResults: true });
-      labtoolsToast('Cleared browser-saved protocols', { tone: 'success' });
     });
   }
 
-  function onExportAllProtocols() {
-    var protocols = allProtocols().map(drugNormalizeProtocol);
-    var content = drugBuildConfigFileContent(protocols, CONFIG_PATH);
-    labtoolsDownloadText('drug-dosage-protocols.js', content, 'application/javascript;charset=utf-8');
-    labtoolsToast('Exported drug-dosage-protocols.js', { tone: 'success' });
+  // ─── Import (file / Workbench) ──────────────────────────────────────────────
+
+  /**
+   * Bring protocols into the library (D-22 rules) and open the last one.
+   * @param {Object[]} protocols
+   * @param {{ skipConfirm?: boolean, source?: string }} [opts]
+   */
+  function importProtocols(protocols, opts) {
+    var o = opts || {};
+    var gate = o.skipConfirm ? Promise.resolve(true) : confirmDiscard('Open the imported protocol anyway?');
+    return gate.then(function (ok) {
+      if (!ok) return false;
+      var opened = null;
+      var messages = [];
+      var chain = Promise.resolve();
+      protocols.forEach(function (raw) {
+        chain = chain.then(function () {
+          var t = now();
+          var plan = drugPlanImport(state.library, raw, t);
+          if (plan.action === 'unchanged') {
+            opened = plan.targetId;
+            messages.push('“' + plan.protocol.name + '” is already in your library');
+            return null;
+          }
+          if (plan.action === 'confirm-replace') {
+            return labtoolsConfirmDialog({
+              title: 'Replace “' + plan.protocol.name + '”?',
+              message: 'The file’s version differs from the copy in your library (nothing has been logged under it yet). Replace it?',
+              confirmText: 'Replace', danger: true,
+            }).then(function (yes) {
+              if (!yes) return;
+              state.library = drugLibraryPut(state.library, plan.protocol, { now: t, origin: 'imported' }) || state.library;
+              opened = plan.targetId;
+              messages.push('Replaced “' + plan.protocol.name + '”');
+            });
+          }
+          state.library = state.library.concat([{ protocol: plan.protocol, savedAt: t, lastUsedAt: t, lockedAt: null, origin: 'imported' }]);
+          opened = plan.targetId;
+          messages.push(plan.action === 'added-copy'
+            ? 'Added as “' + plan.protocol.name + '” (the original is locked or the name is taken)'
+            : 'Added “' + plan.protocol.name + '” to your library');
+          return null;
+        });
+      });
+      return chain.then(function () {
+        saveLibrary();
+        var idx = drugLibraryIndex(state.library, opened);
+        if (idx !== -1) loadDraft(state.library[idx].protocol, { expand: false });
+        if (messages.length) labtoolsToast(messages.join(' · '), { tone: 'success', duration: 4500 });
+        return idx !== -1;
+      });
+    });
   }
 
-  // ── Step 2 actions ────────────────────────────────────────────────────────
+  function readFileText(file) {
+    if (file && typeof file.text === 'function') return file.text();
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(String(r.result)); };
+      r.onerror = function () { reject(r.error); };
+      r.readAsText(file);
+    });
+  }
+
+  function importFile(file) {
+    if (!file) return;
+    readFileText(file).then(function (text) {
+      var parsed = drugParseProtocolFile(text);
+      if (parsed.error) { labtoolsToast(parsed.error, { tone: 'danger' }); return; }
+      importProtocols(parsed.protocols, { source: file.name });
+    }).catch(function () { labtoolsToast('Could not read that file.', { tone: 'danger' }); });
+  }
+
+  function onOpenFile() {
+    var input = $('dd-file-input');
+    var w = window;
+    if (typeof w.showOpenFilePicker !== 'function' || !labtoolsExportDir.supported()) { input.value = ''; input.click(); return; }
+    labtoolsExportDir.directory(TOOL, 'protocols').then(function (dir) {
+      if (!dir) { input.value = ''; input.click(); return; }
+      w.showOpenFilePicker({
+        startIn: dir,
+        types: [{ description: 'Dose protocol', accept: { 'application/json': ['.json'] } }],
+      }).then(function (handles) { return handles[0].getFile(); }).then(importFile, function (err) {
+        if (!err || err.name !== 'AbortError') { input.value = ''; input.click(); }
+      });
+    });
+  }
+
+  // ─── Exports ────────────────────────────────────────────────────────────────
+
+  function exportToast(result, what) {
+    if (result.how === 'folder') labtoolsToast(what + ' saved to ' + result.path, { tone: 'success', duration: 4500 });
+    else if (result.how === 'skipped') labtoolsToast('Already saved: ' + result.path, { tone: 'info', duration: 4500 });
+    else {
+      var why = result.reason === 'permission' ? ' (folder access was refused)'
+        : result.reason === 'error' ? ' (the export folder is unavailable)' : '';
+      labtoolsToast('Downloaded ' + result.path + why, { tone: result.reason === 'permission' || result.reason === 'error' ? 'warn' : 'success', duration: 5000 });
+    }
+  }
+
+  function onExportFile() {
+    if (!requireValid('exporting')) return;
+    realizeDraft();
+    var t = now();
+    var p = drugRealizeDefaults(state.draft);
+    var blob = new Blob([drugBuildProtocolFile(p, t)], { type: 'application/json;charset=utf-8' });
+    labtoolsExportDir.write(TOOL, 'protocols', drugProtocolFilename(p.name), blob, {
+      skipIfIdentical: true, conflictSuffix: '-' + drugFileStamp(t),
+    }).then(function (r) { exportToast(r, 'Protocol'); });
+  }
+
+  /**
+   * Export entries as CSV and mark them exported.
+   * @returns {Promise<boolean>}
+   */
+  function exportLog(entries, protocolName) {
+    if (!entries.length) return Promise.resolve(false);
+    var t = now();
+    var blob = new Blob([drugBuildLogCsv(entries)], { type: 'text/csv;charset=utf-8' });
+    return labtoolsExportDir.write(TOOL, 'logs', drugLogFilename(protocolName, t), blob, {}).then(function (r) {
+      var ids = {};
+      entries.forEach(function (e) { ids[e.id] = true; });
+      state.log.forEach(function (e) { if (ids[e.id]) e.exportedAt = t; });
+      saveLog();
+      renderLog();
+      exportToast(r, 'Log');
+      return true;
+    });
+  }
+
+  // ─── Export folder rows ─────────────────────────────────────────────────────
+
+  var SCRIPT_LINKS = '<a href="../../assets/scripts/labtools-sort.command" download>macOS / Linux</a> · ' +
+    '<a href="../../assets/scripts/labtools-sort.ps1" download>Windows</a>';
+
+  function renderFolders() {
+    labtoolsExportDir.status(TOOL).then(function (s) {
+      var html;
+      if (!s.supported) {
+        html = '<p class="lt-help">Your browser can’t write into folders. Files download named with their folder path ' +
+          '(<code>LabTools__drug-dosage__…</code>); run the sorting script in your Downloads folder to file them: ' + SCRIPT_LINKS + '.</p>';
+      } else {
+        html = '<div class="dd-folder-row"><span class="dd-folder-label">Export folder</span>' +
+          '<strong class="dd-folder-name">' + esc(s.label) + '</strong>' +
+          '<button class="lt-btn lt-btn-ghost lt-btn-sm" type="button" data-folder-act="root">Choose LabTools folder…</button>' +
+          '<button class="lt-btn lt-btn-ghost lt-btn-sm" type="button" data-folder-act="tool">Other folder for this tool…</button>' +
+          (s.mode === 'custom' ? '<button class="lt-btn lt-btn-ghost lt-btn-sm" type="button" data-folder-act="reset">Use LabTools folder</button>' : '') +
+          '</div>' +
+          (s.mode === 'none' ? '<p class="lt-help">Until a folder is chosen, files download named with their folder path; the sorting script files them: ' + SCRIPT_LINKS + '.</p>' : '');
+      }
+      Array.prototype.forEach.call(document.querySelectorAll('[data-dd-folder]'), function (el) {
+        el.innerHTML = html;
+        el.hidden = false;
+      });
+    });
+  }
+
+  function onFolderAction(e) {
+    var btn = e.target.closest('[data-folder-act]');
+    if (!btn) return;
+    var act = btn.getAttribute('data-folder-act');
+    var p = act === 'root' ? labtoolsExportDir.chooseRoot()
+      : act === 'tool' ? labtoolsExportDir.chooseToolFolder(TOOL)
+        : labtoolsExportDir.resetToolFolder(TOOL).then(function () { return true; });
+    p.then(function (changed) {
+      if (changed) labtoolsToast('Export folder updated', { tone: 'success' });
+      renderFolders();
+    }, function () {
+      labtoolsToast('Could not use that folder.', { tone: 'danger' });
+    });
+  }
+
+  // ─── Step 2: dose ───────────────────────────────────────────────────────────
+
+  function fmtAmt(v, approx) { return v === null || v === '' ? '—' : (approx ? '~' : '') + drugFormatAmount(v); }
+
+  function stat(label, value, unit, cls) {
+    return '<div class="lt-stat' + (cls ? ' ' + cls : '') + '"><div class="lt-stat-label">' + esc(label) + '</div>' +
+      '<div class="lt-stat-value dd-dose-value">' + esc(value) + (value !== '—' ? '<span class="lt-stat-unit">' + esc(unit) + '</span>' : '') + '</div></div>';
+  }
+
+  function doseCardHtml(d) {
+    var badges = [];
+    if (d.route) badges.push('<span class="lt-badge lt-badge-default">' + esc(d.route) + '</span>');
+    if (d.controlled) badges.push('<span class="lt-badge lt-badge-yellow">Controlled</span>');
+    badges.push('<span class="lt-badge lt-badge-default">' + (d.kind === 'exact' ? 'Exact' : 'Range') + '</span>');
+    if (d.measurement === 'estimated') badges.push('<span class="lt-badge lt-badge-default">Estimated</span>');
+    var q = '';
+    if (d.basis === 'area' || d.basis === 'custom') {
+      var qid = 'dd-q-' + d.id;
+      var unitCtl = d.basis === 'area'
+        ? '<select class="lt-select dd-q-unit" data-q-unit="' + esc(d.id) + '" aria-label="Area unit">' +
+          AREA_UNIT_OPTIONS.map(function (o) { return '<option value="' + o.value + '">' + esc(o.label) + '</option>'; }).join('') + '</select>'
+        : '<span class="lt-input-addon">' + esc(d.perUnit) + '</span>';
+      q = '<div class="lt-field dd-dose-q"><label class="lt-label" for="' + esc(qid) + '">' +
+        esc(d.basis === 'area' ? 'Area' : (d.quantityName || 'Quantity')) + '</label>' +
+        '<div class="dd-measure"><input class="lt-input" id="' + esc(qid) + '" type="text" inputmode="decimal" autocomplete="off" data-q-value="' +
+        esc(d.id) + '" placeholder="e.g. 2">' + unitCtl + '</div></div>';
+    }
+    var aid = 'dd-actual-' + d.id;
+    return '<article class="dd-dose" data-drug="' + esc(d.id) + '">' +
+      '<div class="dd-dose-top"><h3 class="dd-dose-name">' + esc(d.name) + '</h3><div class="dd-dose-badges">' + badges.join('') + '</div></div>' +
+      '<p class="dd-dose-basis" data-dd-basis></p>' + q +
+      '<div class="dd-dose-grid" data-dd-stats></div>' +
+      '<div class="dd-dose-actual"><div class="lt-field"><label class="lt-label" for="' + esc(aid) + '">Amount given</label>' +
+      '<div class="lt-input-group"><input class="lt-input dd-actual-input" id="' + esc(aid) + '" type="text" inputmode="decimal" autocomplete="off" data-actual="' +
+      esc(d.id) + '"><span class="lt-input-addon">' + esc(d.amountUnit) + '</span></div></div>' +
+      '<div class="dd-dose-feedback" data-dd-feedback aria-live="polite"></div></div>' +
+      (d.notes ? '<p class="dd-dose-notes">' + esc(d.notes) + '</p>' : '') +
+      '</article>';
+  }
+
+  function basisText(r, ev) {
+    var d = r.drug;
+    var c = r.calc;
+    var parts = [];
+    var tierBit = c.tierLabel ? 'Tier ' + c.tierLabel : '';
+    if (c.status === 'missing') {
+      var need = c.missing.map(function (m) {
+        return m === 'weight' ? 'body weight' : m === 'age' ? 'age' : (d.basis === 'area' ? 'area' : (d.quantityName || 'quantity'));
+      });
+      return 'Enter ' + need.join(' and ') + ' to calculate.';
+    }
+    if (c.status === 'invalid') return 'Check the measurements above.';
+    if (d.basis === 'fixed') parts.push('Fixed amount per animal');
+    else if (d.basis === 'weight') {
+      parts.push('Dose (' + drugDoseUnitLabel(d) + ') × ' + drugFormatAmount(c.multiplier) + ' ' + drugUnitLabel(d.perUnit) + ' body weight');
+    } else if (d.basis === 'area') {
+      parts.push('Dose (' + drugDoseUnitLabel(d) + ') × ' + drugFormatAmount(c.multiplier) + ' ' + drugUnitLabel(d.perUnit));
+    } else {
+      parts.push('Dose (' + drugDoseUnitLabel(d) + ') × ' + drugFormatAmount(c.multiplier) + ' ' + d.perUnit);
+    }
+    if (tierBit) parts.push(tierBit + (d.tierBy === 'age' && c.ageInTierUnit !== '' && ev.needs.ageUnit !== d.tierUnit
+      ? ' (age ' + drugFormatAmount(c.ageInTierUnit) + ' ' + drugUnitLabel(d.tierUnit) + ')' : ''));
+    return parts.join(' · ');
+  }
+
+  function statsHtml(r, tol) {
+    var c = r.calc;
+    var d = r.drug;
+    var approx = c.approx;
+    var ok = c.status === 'ok';
+    if (d.kind === 'exact') {
+      var t = ok ? c.target : null;
+      var band = '';
+      if (ok && t !== null && d.measurement === 'precise') {
+        band = '<p class="dd-dose-band">±' + esc(drugFormatAmount(tol)) + '%: ' + esc(drugFormatAmount(t * (1 - tol / 100))) + '–' +
+          esc(drugFormatAmount(t * (1 + tol / 100))) + ' ' + esc(c.unit) + '</p>';
+      }
+      return stat('Exact', fmtAmt(t, approx), c.unit, 'dd-stat-target') + band;
+    }
+    var hasTarget = drugIsSet((d.tiers[c.tierIndex] || {}).target);
+    return stat('Min', fmtAmt(ok ? c.min : null, approx), c.unit) +
+      (hasTarget || !approx ? stat('Target', fmtAmt(ok ? c.target : null, approx), c.unit, 'dd-stat-target') : '') +
+      stat('Max', fmtAmt(ok ? c.max : null, approx), c.unit);
+  }
+
+  function feedbackHtml(r) {
+    var ch = r.check;
+    if (ch.state === 'empty') return '';
+    if (ch.state === 'invalid') return '<p class="dd-fb dd-fb--bad">Enter a number (0 or more).</p>';
+    if (ch.state === 'violation') {
+      return '<div class="lt-alert lt-alert-danger dd-fb-alert">' + ch.violations.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') +
+        '<p class="dd-fb-note">Saving needs an override with a reason.</p></div>';
+    }
+    if (ch.warnings.length) {
+      return '<div class="lt-alert lt-alert-warn dd-fb-alert"><p>Far from target: ' + esc(ch.warnings.join('; ')) + '</p>' +
+        '<p class="dd-fb-note">Not blocked (no limit is set). Check the amount before saving.</p></div>';
+    }
+    if (r.calc.status !== 'ok') return '<p class="dd-fb">Recorded as given.</p>';
+    var dev = ch.deviationPct;
+    var devBit = dev !== null && dev !== 0 ? (dev > 0 ? '+' : '') + drugFormatAmount(dev) + '% vs target' : '';
+    if (!ch.checked) {
+      return '<p class="dd-fb">' + esc(['No limits set in this protocol', devBit].filter(Boolean).join(' · ')) + '</p>';
+    }
+    return '<p class="dd-fb dd-fb--ok">' + esc(['Within limits', devBit].filter(Boolean).join(' · ')) + '</p>';
+  }
+
+  function setFieldMsg(fieldEl, message) {
+    fieldEl.classList.toggle('is-invalid', !!message);
+    var msg = fieldEl.querySelector('.lt-field-msg');
+    if (msg) msg.textContent = message || '';
+  }
+
+  function ageHint(ev) {
+    var o = state.op;
+    var age = drugNum(o.age);
+    if (!drugIsNum(age) || age < 0) return 'Tiers use ' + ev.needs.ageUnits.map(function (u) { return DRUG_AGE_LABELS[u]; }).join(' and ') + '.';
+    var unit = o.ageUnit || ev.needs.ageUnit;
+    var out = [];
+    ev.needs.ageUnits.forEach(function (u) {
+      if (u === unit) return;
+      out.push(drugFormatAmount(age) + ' ' + unit + ' → ' + drugFormatAmount(drugConvertAge(age, unit, u)) + ' ' + u);
+    });
+    return out.length ? out.join(' · ') + ' (30 d = 1 mo, 7 d = 1 wk)' : '';
+  }
+
+  function renderDose() {
+    var ev = evaluate();
+    var p = ev.protocol;
+    var rec = record();
+
+    $('dd-op-name').textContent = p.name || 'Untitled protocol';
+    $('dd-op-mode').textContent = p.mode === 'strict' ? 'Strict' : 'Regular';
+    $('dd-op-mode').className = 'lt-badge ' + (p.mode === 'strict' ? 'lt-badge-blue' : 'lt-badge-default');
+    $('dd-op-iacuc').hidden = !p.iacucId;
+    $('dd-op-iacuc').textContent = p.iacucId ? 'IACUC ' + p.iacucId : '';
+    var st = $('dd-op-state');
+    if (!rec) { st.textContent = 'Not saved'; st.className = 'lt-badge lt-badge-yellow'; }
+    else if (ev.dirty) { st.textContent = 'Unsaved edits'; st.className = 'lt-badge lt-badge-yellow'; }
+    else if (rec.lockedAt) { st.textContent = 'Locked'; st.className = 'lt-badge lt-badge-blue'; }
+    else { st.textContent = 'Saved'; st.className = 'lt-badge lt-badge-green'; }
+
+    // Measurements
+    $('dd-field-weight').hidden = !ev.needs.weight;
+    $('dd-field-age').hidden = !ev.needs.age;
+    if (ev.needs.age && !state.op.ageUnit) state.op.ageUnit = ev.needs.ageUnit;
+    weightSeg.set(state.op.weightUnit, { silent: true });
+    ageSeg.set(state.op.ageUnit || ev.needs.ageUnit, { silent: true });
+    $('dd-age-hint').textContent = ev.needs.age ? ageHint(ev) : '';
+    var w = drugNum(state.op.weight);
+    setFieldMsg($('dd-field-weight'), String(state.op.weight).trim() && !(drugIsNum(w) && w > 0) ? 'Enter a positive weight.' : '');
+    var a = drugNum(state.op.age);
+    setFieldMsg($('dd-field-age'), String(state.op.age).trim() && !(drugIsNum(a) && a >= 0) ? 'Enter an age (0 or more).' : '');
+
+    // Dose cards (structure once per protocol content)
+    var list = $('dd-dose-list');
+    var sig = ev.fingerprint + '|' + p.drugs.map(function (d) { return d.id; }).join(',');
+    if (state.doseSig !== sig) {
+      state.doseSig = sig;
+      list.innerHTML = p.drugs.length ? p.drugs.map(doseCardHtml).join('')
+        : '<p class="lt-help">This protocol has no drugs yet.</p>';
+      Array.prototype.forEach.call(list.querySelectorAll('[data-actual]'), function (inp) {
+        inp.value = state.op.actuals[inp.getAttribute('data-actual')] || '';
+      });
+      Array.prototype.forEach.call(list.querySelectorAll('[data-q-value]'), function (inp) {
+        var q = state.op.quantities[inp.getAttribute('data-q-value')] || {};
+        inp.value = q.value || '';
+      });
+      Array.prototype.forEach.call(list.querySelectorAll('[data-q-unit]'), function (sel) {
+        var id = sel.getAttribute('data-q-unit');
+        var d = p.drugs.filter(function (x) { return x.id === id; })[0];
+        var q = state.op.quantities[id] || {};
+        sel.value = q.unit || (d ? d.perUnit : 'mm2');
+      });
+    }
+    ev.results.forEach(function (r) {
+      var card = list.querySelector('[data-drug="' + r.drug.id + '"]');
+      if (!card) return;
+      card.querySelector('[data-dd-basis]').textContent = basisText(r, ev);
+      card.querySelector('[data-dd-stats]').innerHTML = statsHtml(r, p.tolerancePct);
+      card.querySelector('[data-dd-feedback]').innerHTML = feedbackHtml(r);
+      card.classList.toggle('is-violation', r.check.state === 'violation');
+      card.classList.toggle('is-warned', r.check.state === 'ok' && r.check.warnings.length > 0);
+      card.classList.toggle('is-given', r.check.state === 'ok' && !r.check.warnings.length && r.check.checked);
+      var actualField = card.querySelector('.dd-dose-actual .lt-field');
+      actualField.classList.toggle('is-invalid', r.check.state === 'invalid' || r.check.state === 'violation');
+    });
+
+    renderSummary(ev);
+    renderLog();
+  }
+
+  function renderSummary(ev) {
+    var o = state.op;
+    var items = [['Animal', String(o.animalId).trim() || '—']];
+    if (ev.needs.weight) {
+      var w = drugNum(o.weight);
+      items.push(['Body weight', drugIsNum(w) && w > 0 ? drugFormatAmount(w) + ' ' + o.weightUnit : '—']);
+    }
+    if (ev.needs.age) {
+      var a = drugNum(o.age);
+      items.push(['Age', drugIsNum(a) && a >= 0 ? drugFormatAmount(a) + ' ' + (o.ageUnit || ev.needs.ageUnit) : '—']);
+    }
+    var given = ev.results.filter(function (r) { return r.check.state === 'ok' || r.check.state === 'violation'; }).length;
+    items.push(['Drugs given', given + ' of ' + ev.results.length]);
+    $('dd-summary-list').innerHTML = items.map(function (it) {
+      return '<div><dt>' + esc(it[0]) + '</dt><dd>' + esc(it[1]) + '</dd></div>';
+    }).join('');
+
+    var stateEl = $('dd-summary-state');
+    if (ev.violations.length) {
+      stateEl.innerHTML = '<div class="lt-alert lt-alert-danger"><div class="lt-alert-title">' +
+        esc(plural(ev.violations.length, 'limit') + ' exceeded') + '</div><ul class="dd-violation-list">' +
+        ev.violations.map(function (v) { return '<li><strong>' + esc(v.drugName) + '</strong>: ' + esc(v.text) + '</li>'; }).join('') +
+        '</ul></div>';
+    } else if (ev.warnings.length) {
+      stateEl.innerHTML = '<div class="lt-alert lt-alert-warn"><div class="lt-alert-title">' +
+        esc(plural(ev.warnings.length, 'amount') + ' far from target') + '</div><ul class="dd-violation-list">' +
+        ev.warnings.map(function (v) { return '<li><strong>' + esc(v.drugName) + '</strong>: ' + esc(v.text) + '</li>'; }).join('') +
+        '</ul><p class="dd-fb-note">Not blocked: no limit is set. Check before saving.</p></div>';
+    } else if (ev.canSave) {
+      stateEl.innerHTML = '<p class="dd-ready">Ready to log.</p>';
+    } else stateEl.innerHTML = '';
+
+    var needSave = ev.validation.ok && (!ev.saved || ev.dirty);
+    $('dd-save-required').hidden = !needSave;
+    $('dd-save-required-text').textContent = !ev.saved
+      ? 'This protocol is not in your library yet. Save it before logging.'
+      : 'This protocol has unsaved edits. Save them before logging.';
+
+    var btn = $('dd-save-entry');
+    btn.disabled = !ev.canSave;
+    btn.textContent = ev.canSave && ev.needsOverride ? 'Override & save…' : 'Save entry';
+    btn.classList.toggle('lt-btn-danger', ev.canSave && ev.needsOverride);
+    btn.classList.toggle('lt-btn-primary', !(ev.canSave && ev.needsOverride));
+    var hint = ev.issues.filter(function (t) { return !needSave || !/^(Save this protocol|This protocol has unsaved)/.test(t); })[0] || '';
+    $('dd-save-hint').textContent = ev.canSave ? '' : hint;
+
+    var rec = record();
+    var recent = rec ? entriesOf(rec.protocol.id).slice(-5).reverse() : [];
+    $('dd-recent').innerHTML = recent.length ? recent.map(function (e) {
+      return '<li class="' + (e.override ? 'is-override' : '') + '"><span class="dd-recent-time">' + esc(drugLocalStamp(e.timestamp).slice(11)) +
+        '</span> <strong>' + esc(e.animalId) + '</strong> · ' + esc(plural(e.items.length, 'drug')) +
+        (e.override ? ' <span class="lt-badge lt-badge-red">Override</span>' : '') + '</li>';
+    }).join('') : '<li class="dd-recent-empty">None yet for this protocol.</li>';
+  }
+
+  function onDoseInput(e) {
+    var t = e.target;
+    if (t.hasAttribute('data-actual')) state.op.actuals[t.getAttribute('data-actual')] = t.value;
+    else if (t.hasAttribute('data-q-value')) {
+      var id = t.getAttribute('data-q-value');
+      state.op.quantities[id] = Object.assign({}, state.op.quantities[id], { value: t.value });
+    } else if (t.hasAttribute('data-q-unit')) {
+      var qid = t.getAttribute('data-q-unit');
+      state.op.quantities[qid] = Object.assign({}, state.op.quantities[qid], { unit: t.value });
+    } else return;
+    renderDose();
+  }
 
   function nextAnimal(opts) {
-    state.operation.animalId = '';
-    state.operation.animalWeight = '';
-    state.operation.actualAmounts = {};
-    // Preserve animalWeightUnit, operatorName, and operatorId per §6.4!
-    $('animalId').value = '';
-    $('animalWeight').value = '';
-    $('dd-field-animal-id').classList.remove('is-invalid');
-    $('dd-field-animal-id').querySelector('.lt-field-msg').textContent = '';
-    state.resultsSignature = '';
-    refreshAll({ rebuildResults: true });
-    if (!(opts && opts.silent)) {
-      labtoolsSetStatus('#log-status', 'Ready for next animal (weight unit and operator kept).', 'info');
-      $('animalWeight').focus();
-    }
+    state.op = blankOp(state.op);
+    ['dd-animal-id', 'dd-weight', 'dd-age'].forEach(function (id) { $(id).value = ''; });
+    state.doseSig = '';
+    renderDose();
+    scheduleSave();
+    if (!(opts && opts.noFocus)) $('dd-animal-id').focus();
   }
 
   function onSaveEntry() {
-    var draft = currentDraftProtocol();
-    var saved = selectedSourceProtocol();
-    var evalRes = drugEvaluateOperation(draft, saved, state.operation);
-
-    // 1. Guardrails check first (exceeds max / invalid actual amount).
-    if (evalRes.hasBlockedActual) {
-      var firstBlockedId = Object.keys(evalRes.actualChecks).filter(function (id) {
-        return evalRes.actualChecks[id] && evalRes.actualChecks[id].blocked;
-      })[0];
-      var msg = firstBlockedId ? evalRes.actualChecks[firstBlockedId].blockReason : evalRes.saveIssues[0];
-      labtoolsSetStatus('#log-status', msg, 'danger');
-      if (firstBlockedId) {
-        var inp = $('results-list').querySelector('[data-row-id="' + firstBlockedId.replace(/["\\]/g, '\\$&') + '"]');
-        if (inp) inp.focus();
-      }
-      return;
-    }
-
-    // 2. Audit integrity: never log modified/unsaved draft under an unmodified saved protocol's key/ID.
-    if (evalRes.auditBlocked) {
-      labtoolsSetStatus('#log-status', evalRes.auditBlockReason, 'warn');
-      refreshAll();
-      $('save-protocol-from-log-btn').focus();
-      return;
-    }
-
-    // 3. Required operation fields (weight, animal ID, at least one actual amount).
-    if (!evalRes.canSaveEntries) {
-      var issue = evalRes.saveIssues[0] || 'Check inputs before saving.';
-      labtoolsSetStatus('#log-status', issue, 'danger');
-      if (!evalRes.weightValid) { $('animalWeight').focus(); return; }
-      if (!String(state.operation.animalId || '').trim()) {
-        $('dd-field-animal-id').classList.add('is-invalid');
-        $('dd-field-animal-id').querySelector('.lt-field-msg').textContent = 'Enter an Animal ID.';
-        $('animalId').focus();
-        return;
-      }
-      var firstActual = $('results-list').querySelector('[data-row-id]');
-      if (firstActual) firstActual.focus();
-      return;
-    }
-
-    var ts = new Date().toISOString();
-    var newEntries = evalRes.entryDrafts.map(function (entry, i) {
-      return drugSanitizeEntry(Object.assign({}, entry, {
-        id: 'entry-' + Date.now() + '-' + (i + 1) + '-' + Math.random().toString(36).slice(2, 6),
-        timestamp: ts,
-      }));
+    var ev = evaluate();
+    if (!ev.canSave) return;
+    var gate = ev.needsOverride ? overrideDialog(ev.violations) : Promise.resolve('');
+    gate.then(function (reason) {
+      if (reason === null || reason === undefined) return;
+      var fresh = evaluate();
+      if (!fresh.canSave) return;
+      var t = now();
+      var entry = drugBuildEntry(fresh, state.op, { now: t, tzOffsetMin: -new Date(t).getTimezoneOffset(), overrideReason: reason });
+      state.log.push(entry);
+      state.snapshots[fresh.fingerprint] = fresh.protocol;
+      var rec = record();
+      var newlyLocked = !rec.lockedAt;
+      rec.lockedAt = rec.lockedAt || t;
+      rec.lastUsedAt = t;
+      saveLog();
+      saveLibrary();
+      nextAnimal();
+      refreshProtocolUi();
+      labtoolsToast('Logged ' + entry.animalId + ' · ' + plural(entry.items.length, 'drug') +
+        (entry.override ? ' · override' : '') + (newlyLocked ? ' · protocol locked' : ''), {
+        tone: entry.override ? 'warn' : 'success',
+        action: {
+          label: 'Undo',
+          onAction: function () {
+            state.log = state.log.filter(function (e) { return e.id !== entry.id; });
+            saveLog();
+            renderDose();
+            labtoolsToast('Entry removed (the protocol stays locked)', { tone: 'info' });
+          },
+        },
+      });
     });
-
-    var prevEntries = state.operationEntries.slice();
-    state.operationEntries = newEntries.concat(state.operationEntries);
-    if (!persistOperationEntries()) {
-      state.operationEntries = prevEntries;
-      var failMsg = 'Couldn’t save entry — browser storage is full or blocked. Entry was not logged.';
-      labtoolsSetStatus('#log-status', failMsg, 'danger');
-      labtoolsToast(failMsg, { tone: 'danger' });
-      return;
-    }
-    nextAnimal({ silent: true });
-    var savedMsg = 'Logged ' + newEntries.length + ' entr' + (newEntries.length === 1 ? 'y' : 'ies') + ' for ' + newEntries[0].animalId + '.';
-    labtoolsSetStatus('#log-status', savedMsg, 'success');
-    labtoolsToast(savedMsg, { tone: 'success' });
   }
 
-  function onDeleteEntry(entryId) {
+  // ─── Log ────────────────────────────────────────────────────────────────────
+
+  function effectiveFilter() {
+    var f = state.logFilter;
+    var rec = record();
+    if (!f) f = rec ? rec.protocol.id : '*';
+    if (f !== '*' && !(rec && rec.protocol.id === f) && !state.log.some(function (e) { return e.protocolId === f; })) f = '*';
+    return f;
+  }
+
+  function filterName(f) {
+    if (f === '*') return '';
+    var idx = drugLibraryIndex(state.library, f);
+    if (idx !== -1) return state.library[idx].protocol.name;
+    var e = state.log.filter(function (x) { return x.protocolId === f; })[0];
+    return e ? e.protocolName : '';
+  }
+
+  function renderLogFilter(f) {
+    var seen = {};
+    var opts = [];
+    var rec = record();
+    if (rec) { seen[rec.protocol.id] = true; opts.push({ id: rec.protocol.id, label: rec.protocol.name + ' (open)' }); }
+    state.log.slice().reverse().forEach(function (e) {
+      if (seen[e.protocolId]) return;
+      seen[e.protocolId] = true;
+      var inLib = drugLibraryIndex(state.library, e.protocolId) !== -1;
+      opts.push({ id: e.protocolId, label: e.protocolName + (inLib ? '' : ' (deleted)') });
+    });
+    var html = '<option value="*"' + (f === '*' ? ' selected' : '') + '>All protocols</option>' +
+      opts.map(function (o) {
+        return '<option value="' + esc(o.id) + '"' + (o.id === f ? ' selected' : '') + '>' + esc(o.label) + '</option>';
+      }).join('');
+    $('dd-log-filter').innerHTML = html;
+  }
+
+  function plannedText(it) {
+    var approx = it.measurement === 'estimated' ? '~' : '';
+    if (it.kind === 'exact') return it.plannedTarget === '' ? '—' : approx + drugFormatAmount(it.plannedTarget);
+    var lo = it.plannedMin === '' ? '' : drugFormatAmount(it.plannedMin);
+    var hi = it.plannedMax === '' ? '' : drugFormatAmount(it.plannedMax);
+    var range = lo && hi ? lo + '–' + hi : (lo ? '≥ ' + lo : (hi ? '≤ ' + hi : ''));
+    var target = it.plannedTarget === '' ? '' : drugFormatAmount(it.plannedTarget);
+    if (!range && !target) return '—';
+    return approx + (range && target ? range + ' (' + target + ')' : range || target);
+  }
+
+  function renderLog() {
+    var f = effectiveFilter();
+    renderLogFilter(f);
+    var entries = drugFilterLog(state.log, f);
+    var unexported = drugCountUnexported(entries);
+    var badge = $('dd-unexported');
+    badge.hidden = !unexported;
+    badge.textContent = unexported ? unexported + ' not exported' : '';
+    $('dd-export-log').disabled = !entries.length;
+    $('dd-clear-log').disabled = !entries.length;
+    $('dd-copy-log').disabled = !entries.length;
+    $('dd-log-shell').hidden = !entries.length;
+    $('dd-log-empty').hidden = !!entries.length;
+    $('dd-log-empty').textContent = state.log.length ? 'No entries for this protocol yet.' : 'No entries yet.';
+    var html = '';
+    entries.slice().sort(function (a, b) { return b.timestamp - a.timestamp; }).forEach(function (e) {
+      var animal = e.animalId + (e.weightEntered !== '' ? ' · ' + drugFormatAmount(e.weightEntered) + ' ' + e.weightUnit : '') +
+        (e.ageEntered !== '' ? ' · ' + drugFormatAmount(e.ageEntered) + ' ' + e.ageUnit : '');
+      var operator = [e.operatorName, e.operatorId].filter(Boolean).join(' · ');
+      e.items.forEach(function (it, i) {
+        html += '<tr class="' + (it.override ? 'is-bad' : '') + (i === 0 ? ' dd-log-first' : '') + '">' +
+          '<td>' + (i === 0 ? esc(drugLocalStamp(e.timestamp)) + (f === '*' ? '<div class="dd-log-proto">' + esc(e.protocolName) + '</div>' : '') : '') + '</td>' +
+          '<td>' + (i === 0 ? esc(animal) : '') + '</td>' +
+          '<td>' + esc(it.name) + (it.tier ? '<div class="dd-log-tier">' + esc(it.tier) + '</div>' : '') + '</td>' +
+          '<td class="num">' + esc(plannedText(it)) + '</td>' +
+          '<td class="num">' + esc((it.measurement === 'estimated' ? '~' : '') + drugFormatAmount(it.actual) + ' ' + it.amountUnit) +
+          (it.override ? ' <span class="lt-badge lt-badge-red" title="' + esc(it.violation) + '">Override</span>' : '') + '</td>' +
+          '<td>' + esc(it.route || '') + '</td>' +
+          '<td>' + (i === 0 ? esc(operator) : '') + '</td>' +
+          '<td class="dd-log-actions">' + (i === 0 ? '<button class="lt-btn lt-btn-ghost lt-btn-icon lt-btn-sm dd-log-del" type="button" data-delete-entry="' +
+            esc(e.id) + '" aria-label="Delete entry for ' + esc(e.animalId) + '" title="Delete entry">✕</button>' : '') + '</td></tr>';
+        if (it.override) {
+          html += '<tr class="is-bad dd-log-violation"><td></td><td colspan="7">' + esc(it.violation) + '</td></tr>';
+        }
+      });
+      if (e.override && e.overrideReason) {
+        html += '<tr class="is-bad dd-log-reason"><td></td><td colspan="7"><strong>Override reason:</strong> ' + esc(e.overrideReason) + '</td></tr>';
+      }
+    });
+    $('dd-log-body').innerHTML = html;
+  }
+
+  function onLogClick(e) {
+    var btn = e.target.closest('[data-delete-entry]');
+    if (!btn) return;
+    var id = btn.getAttribute('data-delete-entry');
     var idx = -1;
-    for (var i = 0; i < state.operationEntries.length; i++) {
-      if (state.operationEntries[i].id === entryId) { idx = i; break; }
-    }
+    state.log.forEach(function (x, i) { if (x.id === id) idx = i; });
     if (idx === -1) return;
-    var prevEntries = state.operationEntries.slice();
-    var removed = state.operationEntries.splice(idx, 1)[0];
-    if (!persistOperationEntries()) {
-      state.operationEntries = prevEntries;
-      var failMsg = 'Couldn’t delete entry — browser storage is full or blocked.';
-      labtoolsSetStatus('#log-status', failMsg, 'danger');
-      labtoolsToast(failMsg, { tone: 'danger' });
-      return;
-    }
-    refreshAll();
-    labtoolsToast('Deleted entry for ' + (removed.animalId || 'animal') + ' (' + (removed.drugName || 'drug') + ')', {
+    var removed = state.log.splice(idx, 1)[0];
+    saveLog();
+    renderDose();
+    labtoolsToast('Deleted the entry for ' + removed.animalId, {
+      tone: 'info',
       action: {
         label: 'Undo',
         onAction: function () {
-          var beforeUndo = state.operationEntries.slice();
-          state.operationEntries.splice(idx, 0, removed);
-          if (!persistOperationEntries()) {
-            state.operationEntries = beforeUndo;
-            var undoFailMsg = 'Couldn’t restore entry — browser storage is full or blocked.';
-            labtoolsSetStatus('#log-status', undoFailMsg, 'danger');
-            labtoolsToast(undoFailMsg, { tone: 'danger' });
-            return;
-          }
-          refreshAll();
+          state.log.splice(Math.min(idx, state.log.length), 0, removed);
+          saveLog();
+          renderDose();
         },
       },
     });
   }
 
-  function onExportLogCsv() {
-    var draft = currentDraftProtocol();
-    var saved = selectedSourceProtocol();
-    var evalRes = drugEvaluateOperation(draft, saved, state.operation);
-    if (evalRes.auditBlocked) {
-      labtoolsSetStatus('#log-status', evalRes.auditBlockReason, 'warn');
-      return;
-    }
-    var entries = currentScopedEntries(saved, false);
-    if (!entries.length) {
-      labtoolsToast('No saved entries to export', { tone: 'info' });
-      return;
-    }
-    var csv = drugBuildLogCsv(entries);
-    var filename = drugLogFilename(saved.name || draft.name);
-    labtoolsDownloadText(filename, csv, 'text/csv;charset=utf-8');
-    labtoolsToast('Exported ' + filename, { tone: 'success' });
+  function onExportLog() {
+    var f = effectiveFilter();
+    exportLog(drugFilterLog(state.log, f), filterName(f));
   }
 
   function onClearLog() {
-    var draft = currentDraftProtocol();
-    var saved = selectedSourceProtocol();
-    var evalRes = drugEvaluateOperation(draft, saved, state.operation);
-    if (evalRes.auditBlocked || !saved) return;
-    var entries = currentScopedEntries(saved, false);
+    var f = effectiveFilter();
+    var entries = drugFilterLog(state.log, f);
     if (!entries.length) return;
-    labtoolsConfirmDialog({
-      title: 'Clear administration log?',
-      message: 'Remove all ' + entries.length + ' logged entr' + (entries.length === 1 ? 'y' : 'ies') + ' for "' + saved.name + '"?',
-      confirmText: 'Clear log',
-      danger: true,
-    }).then(function (ok) {
-      if (!ok) return;
-      var prevEntries = state.operationEntries.slice();
-      var key = drugStorageKeyForProtocol(saved);
-      state.operationEntries = state.operationEntries.filter(function (e) { return e.protocolStorageKey !== key; });
-      if (!persistOperationEntries()) {
-        state.operationEntries = prevEntries;
-        var failMsg = 'Couldn’t clear log — browser storage is full or blocked.';
-        labtoolsSetStatus('#log-status', failMsg, 'danger');
-        labtoolsToast(failMsg, { tone: 'danger' });
-        return;
-      }
-      refreshAll();
-      labtoolsToast('Cleared log for "' + saved.name + '"');
+    var name = filterName(f);
+    var scope = name ? 'for “' + name + '”' : 'for all protocols';
+    var unexported = drugCountUnexported(entries);
+    var gate = unexported
+      ? exportGuard('Clear the log ' + scope + '?', plural(unexported, 'entry') + ' ' + (unexported === 1 ? 'has' : 'have') +
+        ' not been exported. Locked protocols stay locked.', 'Clear')
+      : labtoolsConfirmDialog({
+        title: 'Clear the log ' + scope + '?',
+        message: plural(entries.length, 'entry') + ' will be removed from this browser. Locked protocols stay locked.',
+        confirmText: 'Clear log', danger: true,
+      }).then(function (ok) { return ok ? 'discard' : null; });
+    gate.then(function (choice) {
+      if (!choice) return null;
+      return (choice === 'export' ? exportLog(entries, name) : Promise.resolve(true)).then(function (done) {
+        if (!done) return;
+        var ids = {};
+        entries.forEach(function (x) { ids[x.id] = true; });
+        state.log = state.log.filter(function (x) { return !ids[x.id]; });
+        saveLog();
+        renderDose();
+        labtoolsToast('Cleared ' + plural(entries.length, 'entry'), { tone: 'success' });
+      });
     });
   }
 
-  // ── Init (review mode only) ───────────────────────────────────────────────
+  // ─── Session (autosave) ─────────────────────────────────────────────────────
 
-  function initReview() {
-    $('dd-paused-panel').hidden = true;
-    var badge = $('dd-paused-badge');
-    badge.className = 'lt-badge lt-badge-red';
-    badge.textContent = 'Review preview';
-    $('dd-review-root').hidden = false;
+  function getSession() {
+    if (isInitialState() && !state.op.operatorName && !state.op.operatorId) return null;
+    return {
+      draft: state.draft,
+      expanded: state.expanded,
+      expandDefault: state.expandDefault,
+      view: tabs ? tabs.current() : 'protocol',
+      weightUnit: state.op.weightUnit,
+      ageUnit: state.op.ageUnit,
+      operatorName: state.op.operatorName,
+      operatorId: state.op.operatorId,
+      logFilter: state.logFilter,
+    };
+  }
 
-    state.builtInProtocols = drugSanitizeProtocolList(
-      (window.DRUG_DOSAGE_PROTOCOL_CONFIG && window.DRUG_DOSAGE_PROTOCOL_CONFIG.protocols) || [],
-      'builtin'
-    );
-    state.userProtocols = loadUserProtocols();
-    state.operationEntries = loadOperationEntries();
-
-    rows = labtoolsEditableRows('#proto-body', {
-      columns: DRUG_COLUMNS,
-      rows: [blankDrug()],
-      minRows: 1,
-      blankRow: blankDrug,
-      rowLabel: function (i) { return 'Drug ' + (i + 1); },
-      onChange: onRowsChange,
+  function applySession(s) {
+    if (!s || typeof s !== 'object') return;
+    if (s.draft) {
+      state.expanded = s.expanded && typeof s.expanded === 'object' ? s.expanded : {};
+      state.expandDefault = s.expandDefault !== false;
+      loadDraft(s.draft, { keepExpanded: true });
+    }
+    state.op = blankOp({
+      weightUnit: s.weightUnit === 'kg' ? 'kg' : 'g',
+      ageUnit: DRUG_AGE_UNITS[s.ageUnit] ? s.ageUnit : '',
+      operatorName: typeof s.operatorName === 'string' ? s.operatorName : '',
+      operatorId: typeof s.operatorId === 'string' ? s.operatorId : '',
     });
+    $('dd-operator-name').value = state.op.operatorName;
+    $('dd-operator-id').value = state.op.operatorId;
+    state.logFilter = typeof s.logFilter === 'string' ? s.logFilter : '';
+    if (s.view === 'dose' && drugValidateProtocol(state.draft).ok) {
+      tabs.select('dose', { force: true });
+      renderDose();
+    }
+  }
+
+  function resetAll() {
+    state.op = blankOp();
+    ['dd-animal-id', 'dd-weight', 'dd-age', 'dd-operator-name', 'dd-operator-id'].forEach(function (id) { $(id).value = ''; });
+    state.logFilter = '';
+    loadDraft(drugBlankProtocol(), { expand: true });
+    tabs.select('protocol', { force: true });
+    if (saver) saver.clear();
+  }
+
+  function onStartOver() {
+    var gate = draftHasData() || opHasData()
+      ? labtoolsConfirmDialog({
+        title: 'Start over?',
+        message: 'This clears the protocol editor and the animal fields. Your saved library and the log are kept.',
+        confirmText: 'Start over', danger: true,
+      })
+      : Promise.resolve(true);
+    gate.then(function (ok) {
+      if (!ok) return;
+      var notice = document.querySelector('#main .lt-restore');
+      if (notice && notice.parentNode) notice.parentNode.removeChild(notice);
+      resetAll();
+      ensureAck();
+    });
+  }
+
+  // ─── Workbench ──────────────────────────────────────────────────────────────
+
+  function serializeForWorkbench() {
+    if (!draftHasData()) return null;
+    var p = drugRealizeDefaults(state.draft);
+    if (!p.name) throw new Error('give the protocol a name first');
+    if (!p.drugs.length) throw new Error('add at least one drug first');
+    realizeDraft();
+    return p;
+  }
+
+  function applyFromWorkbench(data) {
+    return importProtocols([data], { skipConfirm: true, source: 'Workbench' }).then(function (ok) {
+      if (!ok) throw new Error('the protocol was not imported');
+    });
+  }
+
+  // ─── Init ───────────────────────────────────────────────────────────────────
+
+  function fillDatalists() {
+    $('dd-route-list').innerHTML = DRUG_ROUTES.map(function (r) {
+      return '<option value="' + esc(r.code) + '">' + esc(r.label) + '</option>';
+    }).join('');
+    $('dd-unit-list').innerHTML = DRUG_AMOUNT_UNITS.map(function (u) { return '<option value="' + esc(u) + '"></option>'; }).join('');
+  }
+
+  function bindDetails() {
+    function bind(id, key) {
+      $(id).addEventListener('input', function (e) { state.draft[key] = e.target.value; onDraftChange(); });
+    }
+    bind('dd-name', 'name');
+    bind('dd-iacuc', 'iacucId');
+    bind('dd-notes', 'notes');
+    bind('dd-tolerance', 'tolerancePct');
+    $('dd-name').addEventListener('blur', function () { if (String(state.draft.name).trim()) paintValidation(); });
+  }
+
+  function init() {
+    loadStorage();
+    fillDatalists();
+
+    modeSeg = labtoolsSegmented('#dd-mode', {
+      value: DRUG_DEFAULTS.mode,
+      onChange: function (v) { if (locked()) return; state.draft.mode = v; $('dd-mode').classList.remove('dd-is-default'); onDraftChange(); },
+    });
+    weightSeg = labtoolsSegmented('#dd-weight-unit', {
+      value: DRUG_DEFAULTS.entryWeightUnit,
+      onChange: function (v) { state.op.weightUnit = v; renderDose(); scheduleSave(); },
+    });
+    ageSeg = labtoolsSegmented('#dd-age-unit', {
+      value: DRUG_DEFAULTS.tierUnit.age,
+      onChange: function (v) { state.op.ageUnit = v; renderDose(); scheduleSave(); },
+    });
+
+    rows = labtoolsEditableRows('#dd-drug-body', {
+      columns: [{
+        key: 'card', label: 'Drug', type: 'custom', span: 'full',
+        render: function (row) { return renderCard(row); },
+        update: updateCard,
+        sync: syncCard,
+      }],
+      rows: state.draft.drugs,
+      rowId: 'id',
+      minRows: 1,
+      blankRow: drugBlankDrug,
+      removeLabel: 'Remove',
+      rowLabel: function (i, row) { return 'Drug ' + (i + 1) + (row && row.name ? ' (' + row.name + ')' : ''); },
+      onChange: function (list, change) {
+        if (restoring && change.type === 'set') return;
+        state.draft.drugs = list;
+        if (change.type === 'add' && change.id) state.expanded[change.id] = true;
+        onDraftChange();
+      },
+    });
+    state.draft.drugs = rows.getRows();
 
     tabs = labtoolsTabs('#dd-flow', {
       canLeave: function (from, to) {
         if (from === 'protocol' && to === 'dose') {
-          return validateStep1OrFocus();
+          if (!requireValid('dosing')) return false;
+          realizeDraft();
         }
         return true;
       },
       onChange: function (id) {
-        if (id === 'dose') {
-          refreshAll({ rebuildResults: true });
-          $('animalWeight').focus({ preventScroll: true });
-        }
+        if (id === 'dose') renderDose();
+        // Start each step at its top (the Continue button sits at the bottom of Step 1).
+        var nav = $('dd-flow');
+        if (nav.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
+        scheduleSave();
       },
     });
 
-    weightUnitControl = labtoolsSegmented('#animalWeightUnit', {
-      value: state.operation.animalWeightUnit,
-      onChange: function (unit) {
-        state.operation.animalWeightUnit = unit === 'kg' ? 'kg' : 'g';
-        refreshAll({ rebuildResults: true });
-      },
+    bindDetails();
+    $('dd-drug-body').addEventListener('click', onCardAction);
+    $('dd-drug-body').addEventListener('focusout', function (e) {
+      var tr = e.target.closest && e.target.closest('tr[data-row-id]');
+      if (tr) setTimeout(function () { if (!tr.contains(document.activeElement)) rows.updateRow(tr.getAttribute('data-row-id'), {}); }, 0);
     });
-
-    // Restore last selected protocol if present.
-    var lastId = readLastSelectedId();
-    var initial = findProtocolById(lastId);
-    if (initial) {
-      loadDraftFromProtocol(initial, initial.id);
-    } else {
-      if (lastId) writeLastSelectedId('');
-      loadDraftFromProtocol(null, '__draft__');
-    }
-
-    // Bind Step 1 events
-    $('protocol-select').addEventListener('change', onProtocolSelect);
-    $('protocolName').addEventListener('input', function (e) {
-      state.draftMeta.name = e.target.value;
-      state.touchedName = true;
-      refreshAll();
-    });
-    $('iacucProtocolId').addEventListener('input', function (e) {
-      state.draftMeta.iacucProtocolId = e.target.value;
-      refreshAll();
-    });
-    $('protocolNotes').addEventListener('input', function (e) {
-      state.draftMeta.notes = e.target.value;
-      refreshAll();
-    });
-    $('new-draft-btn').addEventListener('click', onNewBlank);
-    $('save-protocol-btn').addEventListener('click', function () { saveProtocol({ asNew: false }); });
-    $('save-as-new-btn').addEventListener('click', function () { saveProtocol({ asNew: true }); });
-    $('revert-protocol-btn').addEventListener('click', onRevertProtocol);
-    $('delete-protocol-btn').addEventListener('click', onDeleteProtocol);
-    $('add-drug-btn').addEventListener('click', function () {
+    $('dd-add-drug').addEventListener('click', function () {
       var id = rows.add();
-      rows.focusCell(id, 'name');
+      state.expanded[id] = true;
+      rows.updateRow(id, {});
+      var inp = $('dd-drug-body').querySelector('tr[data-row-id="' + id + '"] [data-field="name"]');
+      if (inp) inp.focus();
     });
-    $('btn-to-operation').addEventListener('click', function () { tabs.select('dose'); });
-    $('export-all-btn').addEventListener('click', onExportAllProtocols);
-    $('clear-saved-btn').addEventListener('click', onClearSavedProtocols);
+    $('dd-toggle-all').addEventListener('click', function () {
+      var ids = rows.getRowIds();
+      var open = !ids.some(isExpanded);
+      ids.forEach(function (id) { state.expanded[id] = open; rows.updateRow(id, {}); });
+      refreshToggleAll();
+      scheduleSave();
+    });
+    $('dd-continue').addEventListener('click', function () { tabs.select('dose'); });
+    $('dd-back').addEventListener('click', function () { tabs.select('protocol'); });
 
-    labtoolsCopyButton('#copy-current-btn', function () {
-      var draft = currentDraftProtocol();
-      var protoEval = drugValidateProtocol(draft);
-      if (!protoEval.ok) {
-        state.showAllErrors = true;
-        refreshAll();
-        return '';
-      }
-      var normalized = drugNormalizeProtocol(Object.assign({}, draft, {
-        id: state.selectedProtocolId && state.selectedProtocolId !== '__draft__'
-          ? state.selectedProtocolId
-          : 'custom-' + drugSlug(draft.name || 'protocol'),
-      }));
-      return drugBuildProtocolSnippet(normalized, false);
-    });
+    $('dd-protocol-select').addEventListener('change', onLibrarySelect);
+    $('dd-new-btn').addEventListener('click', onNew);
+    $('dd-save-btn').addEventListener('click', onSave);
+    $('dd-save-as-btn').addEventListener('click', onSaveAs);
+    $('dd-copy-btn').addEventListener('click', onCopy);
+    $('dd-revert-btn').addEventListener('click', onRevert);
+    $('dd-delete-btn').addEventListener('click', onDelete);
+    $('dd-open-file-btn').addEventListener('click', onOpenFile);
+    $('dd-file-input').addEventListener('change', function (e) { importFile(e.target.files && e.target.files[0]); });
+    $('dd-export-file-btn').addEventListener('click', onExportFile);
+    $('dd-start-over').addEventListener('click', onStartOver);
+    document.addEventListener('click', onFolderAction);
 
-    // Bind Step 2 events
-    $('btn-back-to-setup').addEventListener('click', function () { tabs.select('protocol', { force: true }); });
-    $('animalWeight').addEventListener('input', function (e) {
-      state.operation.animalWeight = e.target.value;
-      refreshAll();
+    // Step 2
+    $('dd-animal-id').addEventListener('input', function (e) { state.op.animalId = e.target.value; renderDose(); });
+    $('dd-weight').addEventListener('input', function (e) { state.op.weight = e.target.value; renderDose(); });
+    $('dd-age').addEventListener('input', function (e) { state.op.age = e.target.value; renderDose(); });
+    $('dd-operator-name').addEventListener('input', function (e) { state.op.operatorName = e.target.value; scheduleSave(); });
+    $('dd-operator-id').addEventListener('input', function (e) { state.op.operatorId = e.target.value; scheduleSave(); });
+    $('dd-dose-list').addEventListener('input', onDoseInput);
+    $('dd-dose-list').addEventListener('change', function (e) { if (e.target.hasAttribute('data-q-unit')) onDoseInput(e); });
+    $('dd-save-entry').addEventListener('click', onSaveEntry);
+    $('dd-next-animal').addEventListener('click', function () { nextAnimal(); });
+    $('dd-save-from-dose').addEventListener('click', function () {
+      (record() ? onSave() : onSaveAs()).then(function () { renderDose(); });
     });
-    $('animalId').addEventListener('input', function (e) {
-      state.operation.animalId = e.target.value;
-      if (String(e.target.value || '').trim()) {
-        $('dd-field-animal-id').classList.remove('is-invalid');
-        $('dd-field-animal-id').querySelector('.lt-field-msg').textContent = '';
-      }
-    });
-    $('operatorName').addEventListener('input', function (e) { state.operation.operatorName = e.target.value; });
-    $('operatorId').addEventListener('input', function (e) { state.operation.operatorId = e.target.value; });
-    $('next-animal-btn').addEventListener('click', function () { nextAnimal(); });
-    $('next-animal-btn-2').addEventListener('click', function () { nextAnimal(); });
+    $('dd-log-body').addEventListener('click', onLogClick);
+    $('dd-log-filter').addEventListener('change', function (e) { state.logFilter = e.target.value; renderLog(); scheduleSave(); });
+    $('dd-export-log').addEventListener('click', onExportLog);
+    $('dd-clear-log').addEventListener('click', onClearLog);
+    labtoolsCopyButton('#dd-copy-log', function () { return drugFormatEntriesNotebook(drugFilterLog(state.log, effectiveFilter())); });
+    labtoolsEnterAdvances('#dd-animal-card');
 
-    $('results-list').addEventListener('input', function (e) {
-      var input = e.target && e.target.closest ? e.target.closest('[data-row-id]') : null;
-      if (!input) return;
-      var rowId = input.getAttribute('data-row-id');
-      state.operation.actualAmounts[rowId] = input.value;
-      refreshActualOnly();
-    });
+    setDetailsFromDraft();
+    refreshProtocolUi();
+    renderLog();
+    renderFolders();
 
-    $('save-entry-btn').addEventListener('click', onSaveEntry);
-    $('save-protocol-from-log-btn').addEventListener('click', function () {
-      var saved = selectedSourceProtocol();
-      var asNew = !(saved && saved._origin === 'user');
-      saveProtocol({ asNew: asNew, preserveOperation: true, fromLog: true });
-    });
-    $('save-new-from-log-btn').addEventListener('click', function () {
-      saveProtocol({ asNew: true, preserveOperation: true, fromLog: true });
-    });
-    $('export-entries-btn').addEventListener('click', onExportLogCsv);
-    $('clear-entries-btn').addEventListener('click', onClearLog);
-
-    $('entries-body').addEventListener('click', function (e) {
-      var btn = e.target && e.target.closest ? e.target.closest('[data-delete-entry]') : null;
-      if (!btn) return;
-      onDeleteEntry(btn.getAttribute('data-delete-entry'));
-    });
-
-    labtoolsCopyButton('#copy-entries-btn', function () {
-      var draft = currentDraftProtocol();
-      var saved = selectedSourceProtocol();
-      var evalRes = drugEvaluateOperation(draft, saved, state.operation);
-      if (evalRes.auditBlocked) return '';
-      var entries = currentScopedEntries(saved, false);
-      if (!entries.length) return '';
-      return drugFormatEntriesNotebook(entries);
-    });
-
-    labtoolsEnterAdvances('#dd-drugs-wrap', {
-      onLast: function () { rows.focusCell(rows.add(), 'name'); },
-    });
-
-    refreshAll({ rebuildResults: true });
+    saver = labtoolsAutosave({ key: K.session, getState: getSession, applyState: applySession });
   }
 
-  initReview();
+  /** After the acknowledgement: restore the previous session (D-22 order). */
+  function restoreSession() {
+    restoring = true;
+    var r = saver.restore();
+    restoring = false;
+    if (r.restored && !isInitialState()) {
+      labtoolsRestoreNotice($('main'), {
+        savedAt: r.savedAt,
+        message: 'Restored your previous session.',
+        onStartFresh: function () { resetAll(); },
+      });
+    }
+    refreshProtocolUi();
+    // TODO(demo): the shared Demo button (planned for every tool) loads a demo protocol here.
+  }
+
+  labtoolsRegisterToolTypes('drug-dosage', ['dose-protocol'], ['dose-protocol']);
+
+  init();
+
+  labtoolsWireWorkbench({
+    tool: TOOL,
+    saveButton: '#wb-save-btn',
+    loadButton: '#wb-load-btn',
+    serialize: serializeForWorkbench,
+    suggestLabel: function () { return String(state.draft.name || '').trim() || 'Dose protocol'; },
+    metadata: function (p) { return { drugCount: p.drugs.length, mode: p.mode, fingerprint: drugFingerprint(p) }; },
+    apply: applyFromWorkbench,
+    hasData: hasUnsavedWork,
+  });
+
+  labtoolsRegisterTestHooks(TOOL, {
+    serialize: serializeForWorkbench,
+    apply: applyFromWorkbench,
+    state: function () {
+      var ev = evaluate();
+      var rec = record();
+      return {
+        protocolName: state.draft.name,
+        protocolId: state.draft.id,
+        mode: drugEffectiveProtocol(state.draft).mode,
+        drugCount: drugRealizeDefaults(state.draft).drugs.length,
+        saved: !!rec,
+        dirty: isDirty(),
+        locked: locked(),
+        libraryCount: state.library.length,
+        logCount: state.log.length,
+        unexported: drugCountUnexported(state.log),
+        view: tabs.current(),
+        canSave: ev.canSave,
+        needsOverride: ev.needsOverride,
+        issues: ev.issues,
+      };
+    },
+    // Additive, test-only hooks.
+    library: function () { return clone(state.library); },
+    log: function () { return clone(state.log); },
+    csv: function () { return drugBuildLogCsv(drugFilterLog(state.log, effectiveFilter())); },
+  });
+
+  ensureAck().then(function (ok) { if (ok) restoreSession(); });
 })();

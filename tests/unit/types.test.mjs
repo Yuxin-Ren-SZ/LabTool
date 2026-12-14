@@ -130,6 +130,22 @@ test('conc-data schema: results/sample required, conc nullable', () => {
   assert.ok(!noSample.valid && noSample.errors.some((e) => e.includes('required')));
 });
 
+test('dose-protocol schema: mode/kind/basis enums, drugs and tiers required', () => {
+  const good = {
+    id: 'p1', name: 'Analgesia', iacucId: '', notes: '', mode: 'strict', tolerancePct: 10,
+    drugs: [{
+      id: 'd1', name: 'Meloxicam', route: 'SC', controlled: false, notes: '', basis: 'weight', perUnit: 'g',
+      quantityName: '', amountUnit: 'mg', kind: 'range', measurement: 'precise', tierBy: '', tierUnit: '',
+      tiers: [{ upTo: '', min: 0.001, target: 0.002, max: 0.005 }],
+    }],
+  };
+  assert.ok(validateWorkbenchType('dose-protocol', good).valid);
+  const bad = validateWorkbenchType('dose-protocol', { ...good, mode: 'lenient', drugs: [{ name: 'x' }] });
+  assert.equal(bad.valid, false);
+  assert.ok(bad.errors.some((e) => /mode/.test(e)));
+  assert.ok(bad.errors.some((e) => /tiers: required/.test(e)));
+});
+
 test('protocol schema: steps required, each with solution + durations + slot', () => {
   assert.ok(validateWorkbenchType('protocol', {
     steps: [{ solution: 'Fix', durationMin: 10, durationSec: 0, slot: '1' }],

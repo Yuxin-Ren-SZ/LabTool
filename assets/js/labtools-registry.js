@@ -218,13 +218,12 @@ var LABTOOLS_REGISTRY = [
     icon: '💊',
     category: 'animal',
     path: 'tools/drug-dosage/',
-    summary: 'Per-animal dose amounts from body weight with saved multi-drug protocols and a dosing log.',
+    summary: 'Per-animal dose hints from weight, age or area, with locked protocols and an audited dosing log.',
     keywords: ['dose', 'dosage', 'mg/kg', 'body weight', 'mouse', 'rat', 'injection', 'anesthesia',
-               'analgesia', 'in vivo'],
-    status: 'paused',
-    statusNote: 'Paused for safety review',
-    produces: [],
-    consumes: [],
+               'analgesia', 'in vivo', 'eye drops', 'topical', 'protocol', 'iacuc'],
+    status: 'live',
+    produces: ['dose-protocol'],
+    consumes: ['dose-protocol'],
   },
 ];
 

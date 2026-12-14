@@ -6,6 +6,7 @@
   <title>Drug Dosage · LabTools</title>
   <link rel="stylesheet" href="../../assets/css/labtools.css" />
   <link rel="stylesheet" href="../../assets/css/labtools-rows.css" />
+  <link rel="stylesheet" href="./tool.css" />
   <script src="../../assets/js/labtools-calc.js"></script>
   <script src="../../assets/js/labtools-common.js"></script>
   <script src="../../assets/js/labtools-registry.js"></script>
@@ -13,103 +14,8 @@
   <script src="../../assets/js/labtools-types.js"></script>
   <script src="../../assets/js/labtools-workbench.js"></script>
   <script src="../../assets/js/labtools-rows.js"></script>
-  <script src="./protocol-config.js"></script>
+  <script src="../../assets/js/labtools-export-dir.js"></script>
   <script src="./drug-core.js"></script>
-  <style>
-    /* Drug Dosage only (prefix: dd-) */
-    .dd-review-banner { font-weight: 600; }
-    .dd-library-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); }
-    .dd-library-bar .lt-field { flex: 1 1 260px; }
-    .dd-meta-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); margin-top: var(--sp-4); }
-    .dd-meta-full { grid-column: 1 / -1; }
-    .dd-dirty-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
-
-    /* Unit custom cell inside labtoolsEditableRows */
-    .dd-unit-stack { display: grid; gap: var(--sp-1); min-width: 152px; }
-    .dd-unit-inline { display: grid; grid-template-columns: minmax(76px, 1fr) auto 64px; gap: var(--sp-1); align-items: center; }
-    .dd-unit-sep { color: var(--text-muted); font-weight: 700; text-align: center; }
-    .dd-add-row { margin-top: var(--sp-3); }
-
-    .dd-step-footer {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sp-3);
-      margin-top: var(--sp-4);
-      padding-top: var(--sp-4);
-      border-top: 1px solid var(--border-subtle);
-    }
-
-    /* Step 2: Protocol strip */
-    .dd-proto-strip {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sp-3);
-    }
-    .dd-proto-strip-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-    .dd-proto-strip-name { font-size: var(--fs-lg); font-weight: 700; color: var(--text); }
-
-    /* Step 2: Weight-first animal panel */
-    .dd-weight-lead {
-      display: grid;
-      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-      gap: var(--sp-4);
-      align-items: start;
-    }
-    .dd-weight-control { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-    .dd-weight-control .lt-segmented { align-self: center; }
-    .dd-weight-control .lt-segmented-btn { min-height: var(--control-h); }
-    .dd-weight-input { flex: 1 1 140px; min-height: var(--control-h-lg); font-size: var(--fs-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
-    .dd-weight-equiv { margin-top: var(--sp-1); font-size: var(--fs-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-    .dd-animal-subgrid { margin-top: var(--sp-4); }
-
-    /* Step 2: Per-drug result cards */
-    .dd-results-list { display: grid; gap: var(--sp-4); }
-    .dd-drug-card {
-      padding: var(--sp-4);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      background: var(--surface);
-      display: grid;
-      gap: var(--sp-3);
-    }
-    .dd-drug-card.is-blocked { border-color: var(--red-border-input); background: var(--red-bg); }
-    .dd-drug-card.is-warned { border-color: var(--yellow-border); }
-    .dd-drug-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
-    .dd-drug-name { font-size: var(--fs-lg); font-weight: 700; color: var(--text); }
-    .dd-drug-badges { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
-    .dd-drug-basis { font-size: var(--fs-sm); color: var(--text-secondary); }
-    .dd-dose-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-2); }
-    .dd-stat-exact { background: var(--blue-bg); border-color: var(--blue-border); }
-    .dd-stat-exact .lt-stat-label,
-    .dd-stat-exact .lt-stat-value { color: var(--blue-dark); }
-    .dd-dose-value { font-size: var(--fs-2xl); font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
-    .dd-dose-unit { margin-left: var(--sp-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); }
-
-    .dd-actual-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      gap: var(--sp-3);
-      padding-top: var(--sp-2);
-      border-top: 1px solid var(--border-subtle);
-    }
-    .dd-actual-bar .lt-field { flex: 0 1 260px; min-width: 180px; }
-    .dd-actual-feedback { flex: 1 1 240px; }
-    .dd-drug-notes { font-size: var(--fs-sm); color: var(--text-secondary); }
-
-    .dd-log-del { color: var(--text-muted); }
-    .dd-log-del:hover { background: var(--red-bg); color: var(--red-dark); }
-
-    @media (max-width: 600px) {
-      .dd-meta-grid,
-      .dd-weight-lead { grid-template-columns: 1fr; }
-      .dd-unit-stack { min-width: 0; }
-    }
-  </style>
 </head>
 <body data-tool="drug-dosage">
 
@@ -120,264 +26,287 @@
     <div class="lt-appbar-actions" data-lt-appbar-actions></div>
   </header>
 
-  <main class="lt-main lt-main--wide" id="main">
+  <main class="lt-main lt-main--split" id="main">
     <header class="lt-page-header">
       <div class="lt-page-heading">
         <h1 class="lt-page-title"><span class="lt-page-icon" aria-hidden="true">💊</span>Drug Dosage</h1>
-        <p class="lt-page-desc">Per-animal dose amounts from body weight with saved multi-drug protocols and a dosing log.</p>
+        <p class="lt-page-desc">Per-animal dose hints from your own protocols, with an audited dosing log.</p>
       </div>
       <div class="lt-page-actions">
-        <span class="lt-badge lt-badge-yellow" id="dd-paused-badge">Paused for safety review</span>
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-load-btn" type="button">Load from Workbench</button>
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-save-btn" type="button">Save to Workbench</button>
+        <span class="lt-page-actions-sep" aria-hidden="true"></span>
+        <button class="lt-btn lt-btn-ghost lt-btn-sm" id="dd-start-over" type="button">Start over</button>
       </div>
     </header>
 
-    <!-- Default state (D-15): shown to all users unless ?review=1 on localhost or file:// -->
-    <section class="lt-card" id="dd-paused-panel" aria-labelledby="dd-paused-title">
-      <div class="lt-empty">
-        <div class="lt-empty-icon" aria-hidden="true">⚠️</div>
-        <h2 class="lt-empty-title" id="dd-paused-title">Paused for safety review</h2>
-        <p class="lt-empty-text">
-          Drug Dosage is currently paused while dosing guardrails, maximum-dose caps, and audit-logging
-          integrity are reviewed by the maintainer. Calculate and verify animal doses directly against your
-          approved IACUC protocol before administration.
-        </p>
-        <a class="lt-btn lt-btn-primary" href="../../index.html">Back to LabTools</a>
-      </div>
+    <nav class="lt-steps" role="tablist" aria-label="Workflow" id="dd-flow">
+      <button class="lt-step" role="tab" type="button" id="tab-protocol" aria-controls="panel-protocol" aria-selected="true">
+        <span class="lt-step-num">1</span><span class="lt-step-label">Protocol</span>
+      </button>
+      <button class="lt-step" role="tab" type="button" id="tab-dose" aria-controls="panel-dose" aria-selected="false">
+        <span class="lt-step-num">2</span><span class="lt-step-label">Dose &amp; Log</span>
+      </button>
+    </nav>
+
+    <!-- ── Step 1: Protocol ─────────────────────────────────────────────── -->
+    <section class="lt-tabpanel lt-stack" role="tabpanel" id="panel-protocol" aria-labelledby="tab-protocol">
+
+      <section class="lt-card" aria-labelledby="dd-library-title">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title" id="dd-library-title">Protocol library</h2>
+            <p class="lt-card-desc">Protocols you saved or opened in this browser, most recently used first. LabTools ships no protocols.</p>
+          </div>
+          <span class="lt-badge lt-badge-default" id="dd-source-badge">Unsaved draft</span>
+        </div>
+
+        <div class="dd-library-bar">
+          <div class="lt-field dd-library-field">
+            <label class="lt-label" for="dd-protocol-select">Protocol</label>
+            <select class="lt-select" id="dd-protocol-select"></select>
+          </div>
+          <div class="dd-library-actions">
+            <button class="lt-btn lt-btn-secondary" id="dd-new-btn" type="button">New</button>
+            <button class="lt-btn lt-btn-primary" id="dd-save-btn" type="button">Save</button>
+            <button class="lt-btn lt-btn-secondary" id="dd-save-as-btn" type="button">Save as…</button>
+            <button class="lt-btn lt-btn-secondary" id="dd-copy-btn" type="button" hidden>Edit as new copy</button>
+            <button class="lt-btn lt-btn-ghost" id="dd-revert-btn" type="button" hidden>Revert</button>
+            <button class="lt-btn lt-btn-ghost" id="dd-delete-btn" type="button" disabled>Delete</button>
+          </div>
+        </div>
+
+        <div class="dd-file-bar">
+          <button class="lt-btn lt-btn-secondary lt-btn-sm" id="dd-open-file-btn" type="button">Open protocol file…</button>
+          <button class="lt-btn lt-btn-secondary lt-btn-sm" id="dd-export-file-btn" type="button">⬇ Export protocol file</button>
+          <input class="lt-sr-only" id="dd-file-input" type="file" accept=".json,application/json" tabindex="-1" aria-hidden="true" />
+        </div>
+        <div class="dd-folder" data-dd-folder hidden></div>
+
+        <div class="lt-alert lt-alert-info" id="dd-locked-notice" role="status" hidden>
+          <div class="lt-alert-title">Locked</div>
+          <p>Doses have been logged under this protocol, so it can no longer change. Use <strong>Edit as new copy</strong> to make a changed version.</p>
+        </div>
+        <div class="lt-alert lt-alert-warn" id="dd-dirty-notice" role="status" hidden>
+          <p id="dd-dirty-text">This protocol has unsaved edits.</p>
+        </div>
+      </section>
+
+      <section class="lt-card" aria-labelledby="dd-details-title">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title" id="dd-details-title">Protocol details</h2>
+            <p class="lt-card-desc">Grey values are defaults; they are written into the protocol when you save, export or start dosing.</p>
+          </div>
+        </div>
+        <div class="dd-details-grid">
+          <div class="lt-field" id="dd-field-name">
+            <label class="lt-label" for="dd-name">Protocol name</label>
+            <input class="lt-input" id="dd-name" type="text" placeholder="e.g. Mouse post-op analgesia" autocomplete="off" />
+            <p class="lt-field-msg" aria-live="polite"></p>
+          </div>
+          <div class="lt-field">
+            <label class="lt-label" for="dd-iacuc">IACUC protocol ID <span class="lt-opt">optional</span></label>
+            <input class="lt-input" id="dd-iacuc" type="text" placeholder="e.g. 2026-0142" autocomplete="off" />
+          </div>
+          <div class="lt-field">
+            <span class="lt-label" id="dd-mode-label">Mode</span>
+            <div class="lt-segmented" id="dd-mode" role="radiogroup" aria-labelledby="dd-mode-label">
+              <button class="lt-segmented-btn" type="button" data-value="regular">Regular</button>
+              <button class="lt-segmented-btn" type="button" data-value="strict">Strict</button>
+            </div>
+            <p class="lt-help" id="dd-mode-help"></p>
+          </div>
+          <div class="lt-field" id="dd-field-tolerance">
+            <label class="lt-label" for="dd-tolerance">Exact-dose tolerance</label>
+            <div class="lt-input-group">
+              <input class="lt-input" id="dd-tolerance" type="text" inputmode="decimal" autocomplete="off" />
+              <span class="lt-input-addon">± %</span>
+            </div>
+            <p class="lt-help">Precise Exact drugs outside this band need an override; other precise drugs get a warning when this far from their target.</p>
+            <p class="lt-field-msg" aria-live="polite"></p>
+          </div>
+          <div class="lt-field dd-details-full">
+            <label class="lt-label" for="dd-notes">Protocol notes <span class="lt-opt">optional</span></label>
+            <textarea class="lt-textarea lt-textarea--prose" id="dd-notes" rows="2" placeholder="Species, timing, approval notes…"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <section class="lt-card" aria-labelledby="dd-drugs-title">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title" id="dd-drugs-title">Drugs</h2>
+            <p class="lt-card-desc" id="dd-drugs-desc"></p>
+          </div>
+          <div class="lt-card-actions">
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="dd-toggle-all" type="button">Collapse all</button>
+          </div>
+        </div>
+
+        <div class="lt-table-wrap lt-rows-wrap dd-drugs-wrap" id="dd-drugs-wrap">
+          <table class="lt-table dd-drugs-table" aria-label="Protocol drugs">
+            <tbody id="dd-drug-body"></tbody>
+          </table>
+        </div>
+
+        <div class="lt-row dd-add-row">
+          <button class="lt-btn lt-btn-secondary" id="dd-add-drug" type="button">＋ Add drug</button>
+        </div>
+
+        <div class="lt-alert lt-alert-danger" id="dd-setup-status" role="alert" hidden></div>
+
+        <div class="dd-step-footer">
+          <p class="lt-help" id="dd-drug-summary" aria-live="polite">—</p>
+          <button class="lt-btn lt-btn-primary lt-btn-lg" id="dd-continue" type="button">Continue to Dose →</button>
+        </div>
+      </section>
+
+      <datalist id="dd-route-list"></datalist>
+      <datalist id="dd-unit-list"></datalist>
     </section>
 
-    <!-- Maintainer review preview (revealed ONLY by tool.js when ?review=1 on localhost or file://) -->
-    <div id="dd-review-root" class="lt-stack" hidden>
+    <!-- ── Step 2: Dose & Log ───────────────────────────────────────────── -->
+    <section class="lt-tabpanel lt-stack" role="tabpanel" id="panel-dose" aria-labelledby="tab-dose" hidden>
 
-      <div class="lt-alert lt-alert-danger dd-review-banner" id="dd-review-banner" role="alert">
-        <div class="lt-alert-title">Review preview — not for dosing</div>
-        <p>This preview is enabled only on localhost or <code>file://</code> with <code>?review=1</code> for safety verification. Do not use it to dose animals.</p>
+      <div class="lt-alert lt-alert-warn dd-responsibility" id="dd-responsibility" role="note">
+        <strong>LabTools provides no protocols.</strong> Amounts shown are hints; you are responsible for the protocol and every amount given.
       </div>
 
-      <nav class="lt-steps" role="tablist" aria-label="Workflow" id="dd-flow">
-        <button class="lt-step" role="tab" type="button" id="tab-protocol" aria-controls="panel-protocol" aria-selected="true">
-          <span class="lt-step-num">1</span><span class="lt-step-label">Protocol</span>
-        </button>
-        <button class="lt-step" role="tab" type="button" id="tab-dose" aria-controls="panel-dose" aria-selected="false">
-          <span class="lt-step-num">2</span><span class="lt-step-label">Dose &amp; Log</span>
-        </button>
-      </nav>
-
-      <!-- ── Step 1: Protocol ───────────────────────────────────────────── -->
-      <section class="lt-tabpanel lt-stack" role="tabpanel" id="panel-protocol" aria-labelledby="tab-protocol">
-
-        <section class="lt-card" aria-labelledby="dd-library-title">
-          <div class="lt-card-header">
-            <div>
-              <h2 class="lt-card-title" id="dd-library-title">Protocol library &amp; details</h2>
-              <p class="lt-card-desc">Load a built-in or browser-saved protocol, or build a new one below.</p>
-            </div>
-            <span class="lt-badge lt-badge-default" id="dd-source-badge">Unsaved draft</span>
+      <section class="lt-card lt-card--subtle" aria-label="Active protocol">
+        <div class="dd-proto-strip">
+          <div class="dd-proto-strip-meta">
+            <span class="dd-proto-strip-name" id="dd-op-name">—</span>
+            <span class="lt-badge lt-badge-default" id="dd-op-mode">—</span>
+            <span class="lt-badge lt-badge-default" id="dd-op-iacuc" hidden></span>
+            <span class="lt-badge lt-badge-default" id="dd-op-state">—</span>
           </div>
-
-          <div class="dd-library-bar">
-            <div class="lt-field">
-              <label class="lt-label" for="protocol-select">Load protocol</label>
-              <select class="lt-select" id="protocol-select"></select>
-            </div>
-            <button class="lt-btn lt-btn-secondary" id="new-draft-btn" type="button">New blank</button>
-            <button class="lt-btn lt-btn-secondary" id="save-protocol-btn" type="button">Save protocol</button>
-            <button class="lt-btn lt-btn-ghost" id="save-as-new-btn" type="button" hidden>Save as new</button>
-            <button class="lt-btn lt-btn-ghost" id="revert-protocol-btn" type="button" hidden>Revert edits</button>
-            <button class="lt-btn lt-btn-ghost" id="delete-protocol-btn" type="button" disabled>Delete</button>
-          </div>
-          <p class="lt-help" id="protocol-select-note">Saved protocols stay in this browser.</p>
-
-          <div class="lt-alert lt-alert-warn dd-dirty-bar" id="dd-dirty-notice" role="status" hidden>
-            <span id="dd-dirty-text">This protocol has unsaved edits.</span>
-          </div>
-
-          <div class="dd-meta-grid">
-            <div class="lt-field" id="dd-field-name">
-              <label class="lt-label" for="protocolName">Protocol name</label>
-              <input class="lt-input" id="protocolName" type="text" placeholder="e.g. Mouse post-op analgesia" autocomplete="off" />
-              <p class="lt-field-msg" aria-live="polite"></p>
-            </div>
-            <div class="lt-field">
-              <label class="lt-label" for="iacucProtocolId">IACUC protocol ID <span class="lt-opt">optional</span></label>
-              <input class="lt-input" id="iacucProtocolId" type="text" placeholder="e.g. 12345" autocomplete="off" />
-            </div>
-            <div class="lt-field dd-meta-full">
-              <label class="lt-label" for="protocolNotes">Protocol notes <span class="lt-opt">optional</span></label>
-              <textarea class="lt-textarea lt-textarea--prose" id="protocolNotes" rows="2" placeholder="Optional species, route, timing, or approval notes."></textarea>
-            </div>
-          </div>
-
-          <p class="lt-status" id="protocol-status" role="status" hidden></p>
-        </section>
-
-        <section class="lt-card" aria-labelledby="dd-drugs-title">
-          <div class="lt-card-header">
-            <div>
-              <h2 class="lt-card-title" id="dd-drugs-title">Drugs</h2>
-              <p class="lt-card-desc">Enter at least one positive dose per drug. Bounds must satisfy Min ≤ Exact ≤ Max.</p>
-            </div>
-          </div>
-
-          <div class="lt-table-wrap lt-rows-wrap" id="dd-drugs-wrap">
-            <table class="lt-table" aria-label="Protocol drugs">
-              <tbody id="proto-body"></tbody>
-            </table>
-          </div>
-
-          <div class="lt-row dd-add-row" id="dd-drug-actions">
-            <button class="lt-btn lt-btn-secondary" id="add-drug-btn" type="button">＋ Add drug</button>
-          </div>
-
-          <div class="lt-alert lt-alert-danger" id="setup-status" role="alert" hidden></div>
-
-          <div class="dd-step-footer">
-            <p class="lt-help" id="dd-drug-summary" aria-live="polite">—</p>
-            <button class="lt-btn lt-btn-primary lt-btn-lg" id="btn-to-operation" type="button">Continue to Dose →</button>
-          </div>
-        </section>
-
-        <details class="lt-details">
-          <summary>Config export &amp; browser storage</summary>
-          <div class="lt-stack lt-stack--sm">
-            <p class="lt-help">Built-in protocols ship from <code>tools/drug-dosage/protocol-config.js</code>. Browser-saved protocols and entries stay local in this browser.</p>
-            <div class="lt-actions">
-              <button class="lt-btn lt-btn-secondary lt-btn-sm" id="copy-current-btn" type="button">Copy protocol snippet</button>
-              <button class="lt-btn lt-btn-secondary lt-btn-sm" id="export-all-btn" type="button">⬇ Export all protocols (.js)</button>
-              <button class="lt-btn lt-btn-ghost lt-btn-sm" id="clear-saved-btn" type="button">Clear browser-saved protocols</button>
-            </div>
-          </div>
-        </details>
-
+          <button class="lt-btn lt-btn-secondary lt-btn-sm" id="dd-back" type="button">← Edit protocol</button>
+        </div>
       </section>
 
-      <!-- ── Step 2: Dose & Log ─────────────────────────────────────────── -->
-      <section class="lt-tabpanel lt-stack" role="tabpanel" id="panel-dose" aria-labelledby="tab-dose" hidden>
-
-        <section class="lt-card lt-card--subtle" aria-label="Active protocol">
-          <div class="dd-proto-strip">
-            <div class="dd-proto-strip-meta">
-              <span class="dd-proto-strip-name" id="dd-op-proto-name">—</span>
-              <span class="lt-badge lt-badge-default" id="dd-op-iacuc" hidden></span>
-              <span class="lt-badge lt-badge-default" id="dd-op-source">—</span>
-            </div>
-            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btn-back-to-setup" type="button">← Edit protocol</button>
-          </div>
-        </section>
-
-        <section class="lt-card" aria-labelledby="dd-animal-title">
-          <div class="lt-card-header">
-            <div>
-              <h2 class="lt-card-title" id="dd-animal-title">Animal body weight</h2>
-              <p class="lt-card-desc">Calculated doses update live as you enter body weight.</p>
-            </div>
-            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="next-animal-btn" type="button">Next animal</button>
-          </div>
-
-          <div class="dd-weight-lead">
-            <div class="lt-field" id="dd-field-weight">
-              <label class="lt-label" for="animalWeight">Body weight</label>
-              <div class="dd-weight-control">
-                <input class="lt-input dd-weight-input" id="animalWeight" type="text" inputmode="decimal" placeholder="e.g. 25" autocomplete="off" />
-                <div class="lt-segmented" id="animalWeightUnit" aria-label="Body weight unit">
-                  <button class="lt-segmented-btn active" type="button" data-value="g">g</button>
-                  <button class="lt-segmented-btn" type="button" data-value="kg">kg</button>
-                </div>
+      <div class="lt-split">
+        <div class="lt-split-main">
+          <section class="lt-card" aria-labelledby="dd-animal-title" id="dd-animal-card">
+            <div class="lt-card-header">
+              <div>
+                <h2 class="lt-card-title" id="dd-animal-title">Animal</h2>
+                <p class="lt-card-desc">Only the measurements this protocol uses are asked for.</p>
               </div>
-              <p class="dd-weight-equiv" id="dd-weight-equiv" aria-live="polite">Enter a positive weight to calculate doses.</p>
-              <p class="lt-field-msg" aria-live="polite"></p>
             </div>
+            <div class="dd-animal-grid">
+              <div class="lt-field" id="dd-field-animal-id">
+                <label class="lt-label" for="dd-animal-id">Animal ID</label>
+                <input class="lt-input" id="dd-animal-id" type="text" placeholder="e.g. M-001" autocomplete="off" />
+              </div>
+              <div class="lt-field" id="dd-field-weight">
+                <label class="lt-label" for="dd-weight">Body weight</label>
+                <div class="dd-measure">
+                  <input class="lt-input dd-measure-input" id="dd-weight" type="text" inputmode="decimal" placeholder="e.g. 25" autocomplete="off" />
+                  <div class="lt-segmented" id="dd-weight-unit" aria-label="Body weight unit">
+                    <button class="lt-segmented-btn" type="button" data-value="g">g</button>
+                    <button class="lt-segmented-btn" type="button" data-value="kg">kg</button>
+                  </div>
+                </div>
+                <p class="lt-field-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field" id="dd-field-age" hidden>
+                <label class="lt-label" for="dd-age">Age</label>
+                <div class="dd-measure">
+                  <input class="lt-input dd-measure-input" id="dd-age" type="text" inputmode="decimal" placeholder="e.g. 56" autocomplete="off" />
+                  <div class="lt-segmented" id="dd-age-unit" aria-label="Age unit">
+                    <button class="lt-segmented-btn" type="button" data-value="d">d</button>
+                    <button class="lt-segmented-btn" type="button" data-value="wk">wk</button>
+                    <button class="lt-segmented-btn" type="button" data-value="mo">mo</button>
+                  </div>
+                </div>
+                <p class="lt-help dd-age-hint" id="dd-age-hint" aria-live="polite"></p>
+                <p class="lt-field-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field">
+                <label class="lt-label" for="dd-operator-name">Operator name <span class="lt-opt">optional</span></label>
+                <input class="lt-input" id="dd-operator-name" type="text" placeholder="Kept across animals" autocomplete="off" />
+              </div>
+              <div class="lt-field">
+                <label class="lt-label" for="dd-operator-id">Operator ID <span class="lt-opt">optional</span></label>
+                <input class="lt-input" id="dd-operator-id" type="text" placeholder="Kept across animals" autocomplete="off" />
+              </div>
+            </div>
+          </section>
 
-            <div class="lt-field" id="dd-field-animal-id">
-              <label class="lt-label" for="animalId">Animal ID</label>
-              <input class="lt-input" id="animalId" type="text" placeholder="e.g. M-001" autocomplete="off" />
-              <p class="lt-help">Required before logging an entry.</p>
-              <p class="lt-field-msg" aria-live="polite"></p>
+          <section class="lt-card" aria-labelledby="dd-doses-title">
+            <div class="lt-card-header">
+              <div>
+                <h2 class="lt-card-title" id="dd-doses-title">Doses</h2>
+                <p class="lt-card-desc">Enter the amount actually given for each drug you administer. Leave a drug empty if it was not given.</p>
+              </div>
             </div>
+            <div class="dd-dose-list" id="dd-dose-list" aria-live="polite"></div>
+          </section>
+        </div>
+
+        <aside class="lt-split-aside" aria-label="This animal">
+          <section class="lt-card dd-summary" aria-labelledby="dd-summary-title">
+            <h2 class="lt-card-title" id="dd-summary-title">This animal</h2>
+            <dl class="dd-summary-list" id="dd-summary-list"></dl>
+            <div class="dd-summary-state" id="dd-summary-state" aria-live="polite"></div>
+            <div class="lt-alert lt-alert-warn" id="dd-save-required" role="status" hidden>
+              <p id="dd-save-required-text">Save this protocol before logging.</p>
+              <div class="lt-alert-actions">
+                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="dd-save-from-dose" type="button">Save protocol</button>
+              </div>
+            </div>
+            <button class="lt-btn lt-btn-primary lt-btn-lg lt-btn-block" id="dd-save-entry" type="button" disabled>Save entry</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-block" id="dd-next-animal" type="button">Next animal</button>
+            <p class="lt-help" id="dd-save-hint" aria-live="polite"></p>
+            <div class="dd-recent">
+              <h3 class="lt-section-label">Recent entries</h3>
+              <ol class="dd-recent-list" id="dd-recent"></ol>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <section class="lt-card" aria-labelledby="dd-log-title">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title" id="dd-log-title">Administration log <span class="lt-badge lt-badge-yellow" id="dd-unexported" hidden></span></h2>
+            <p class="lt-card-desc">Stored in this browser. Export it as CSV (opens in Excel; easy to read in R or Python).</p>
           </div>
-
-          <div class="lt-grid-2 dd-animal-subgrid">
-            <div class="lt-field">
-              <label class="lt-label" for="operatorName">Operator name <span class="lt-opt">optional</span></label>
-              <input class="lt-input" id="operatorName" type="text" placeholder="Kept across animals" autocomplete="off" />
-            </div>
-            <div class="lt-field">
-              <label class="lt-label" for="operatorId">Operator ID <span class="lt-opt">optional</span></label>
-              <input class="lt-input" id="operatorId" type="text" placeholder="Kept across animals" autocomplete="off" />
-            </div>
+        </div>
+        <div class="dd-log-toolbar">
+          <div class="lt-field dd-log-filter">
+            <label class="lt-label" for="dd-log-filter">Show</label>
+            <select class="lt-select" id="dd-log-filter"></select>
           </div>
-        </section>
-
-        <section class="lt-card" aria-labelledby="dd-results-title">
-          <div class="lt-card-header">
-            <div>
-              <h2 class="lt-card-title" id="dd-results-title">Calculated doses</h2>
-              <p class="lt-card-desc">Actual amounts above the maximum cap block logging. Deviations greater than 10% from the planned exact dose warn.</p>
-            </div>
+          <div class="lt-actions">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="dd-copy-log" type="button">Copy notebook log</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="dd-export-log" type="button" disabled>⬇ Export CSV</button>
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="dd-clear-log" type="button" disabled>Clear log</button>
           </div>
+        </div>
+        <div class="dd-folder" data-dd-folder hidden></div>
 
-          <div class="lt-alert lt-alert-info" id="operation-status" role="status">
-            Enter a positive body weight to calculate doses.
-          </div>
-
-          <div class="dd-results-list" id="results-list" aria-live="polite"></div>
-
-          <div class="dd-step-footer" id="dd-dose-actions">
-            <div class="lt-row">
-              <button class="lt-btn lt-btn-primary lt-btn-lg" id="save-entry-btn" type="button">Save entry</button>
-              <button class="lt-btn lt-btn-secondary" id="next-animal-btn-2" type="button">Next animal</button>
-            </div>
-            <p class="lt-status" id="log-status" role="status" hidden></p>
-          </div>
-        </section>
-
-        <section class="lt-card" aria-labelledby="dd-log-title">
-          <div class="lt-card-header">
-            <div>
-              <h2 class="lt-card-title" id="dd-log-title">Administration log</h2>
-              <p class="lt-card-desc" id="dd-log-scope">Scoped to the active saved protocol. Stored locally in this browser.</p>
-            </div>
-            <div class="lt-card-actions">
-              <button class="lt-btn lt-btn-secondary lt-btn-sm" id="copy-entries-btn" type="button">Copy notebook log</button>
-              <button class="lt-btn lt-btn-secondary lt-btn-sm" id="export-entries-btn" type="button" disabled>⬇ Export CSV</button>
-              <button class="lt-btn lt-btn-ghost lt-btn-sm" id="clear-entries-btn" type="button" disabled>Clear log</button>
-            </div>
-          </div>
-
-          <div class="lt-alert lt-alert-warn" id="log-save-required" role="status" hidden>
-            <div class="lt-alert-title" id="log-save-required-title">Protocol must be saved before logging</div>
-            <p id="log-save-required-note"></p>
-            <div class="lt-alert-actions">
-              <button class="lt-btn lt-btn-secondary lt-btn-sm" id="save-protocol-from-log-btn" type="button">Save protocol</button>
-              <button class="lt-btn lt-btn-ghost lt-btn-sm" id="save-new-from-log-btn" type="button" hidden>Save as new protocol</button>
-            </div>
-          </div>
-
-          <div class="lt-table-wrap" id="entries-table-shell" hidden>
-            <table class="lt-table lt-table--compact">
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Animal</th>
-                  <th class="num">Weight</th>
-                  <th>Drug</th>
-                  <th class="num">Planned</th>
-                  <th class="num">Actual</th>
-                  <th>Route</th>
-                  <th>Operator</th>
-                  <th>Controlled</th>
-                  <th><span class="lt-sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody id="entries-body"></tbody>
-            </table>
-          </div>
-
-          <p class="lt-help" id="entries-empty">No saved entries for this protocol yet.</p>
-        </section>
-
+        <div class="lt-table-wrap" id="dd-log-shell" hidden>
+          <table class="lt-table lt-table--compact dd-log-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Animal</th>
+                <th>Drug</th>
+                <th class="num">Planned</th>
+                <th class="num">Given</th>
+                <th>Route</th>
+                <th>Operator</th>
+                <th><span class="lt-sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="dd-log-body"></tbody>
+          </table>
+        </div>
+        <p class="lt-help" id="dd-log-empty">No entries yet.</p>
       </section>
-
-    </div><!-- /dd-review-root -->
+    </section>
   </main>
 
   <footer class="lt-footer">LabTools · runs entirely in your browser</footer>

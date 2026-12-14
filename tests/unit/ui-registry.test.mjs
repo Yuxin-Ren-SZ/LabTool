@@ -73,8 +73,9 @@ test('every entry is complete and well-formed', () => {
     if (t.status !== 'live') assert.ok(t.statusNote, `${t.id} non-live needs statusNote`);
     if (t.shortName !== undefined) assert.ok(t.shortName.length < t.name.length, `${t.id} shortName shorter`);
   }
-  assert.equal(reg.labtoolsGetTool('drug-dosage').status, 'paused');
-  assert.equal(reg.labtoolsGetTool('drug-dosage').statusNote, 'Paused for safety review');
+  // D-22: Drug Dosage is live (D-15's pause lifted); 'paused' stays supported.
+  assert.equal(reg.labtoolsGetTool('drug-dosage').status, 'live');
+  assert.equal(reg.labtoolsGetTool('drug-dosage').statusNote, undefined);
 });
 
 test('icons are unique across tools and roadmap; brand icon reserved', () => {

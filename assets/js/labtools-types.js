@@ -285,6 +285,61 @@ const DATA_TYPES = {
     },
   },
 
+  // ── Drug dosing protocol (produced/consumed by drug-dosage, D-22) ─────────
+  // Dose values are numbers or '' (left empty), so they are typed 'any'.
+  'dose-protocol': {
+    name: 'Dose protocol',
+    icon: '💊',
+    color: '#c2410c',
+    description: 'Drug dosing protocol: mode, tolerance and per-drug dose rules (basis, tiers, bounds).',
+    producers: ['drug-dosage'],
+    consumers: ['drug-dosage'],
+    schema: {
+      type: 'object',
+      props: {
+        id:           { type: 'string', required: true },
+        name:         { type: 'string', required: true },
+        iacucId:      { type: 'string' },
+        notes:        { type: 'string' },
+        mode:         { type: 'string', required: true, enum: ['regular', 'strict'] },
+        tolerancePct: { type: 'number', required: true },
+        drugs: {
+          type: 'array', required: true,
+          items: {
+            type: 'object',
+            props: {
+              id:           { type: 'string', required: true },
+              name:         { type: 'string', required: true },
+              route:        { type: 'string' },
+              controlled:   { type: 'boolean' },
+              notes:        { type: 'string' },
+              basis:        { type: 'string', required: true, enum: ['fixed', 'weight', 'area', 'custom'] },
+              perUnit:      { type: 'string' },
+              quantityName: { type: 'string' },
+              amountUnit:   { type: 'string', required: true },
+              kind:         { type: 'string', required: true, enum: ['range', 'exact'] },
+              measurement:  { type: 'string', required: true, enum: ['precise', 'estimated'] },
+              tierBy:       { type: 'string', enum: ['', 'age', 'weight'] },
+              tierUnit:     { type: 'string' },
+              tiers: {
+                type: 'array', required: true,
+                items: {
+                  type: 'object',
+                  props: {
+                    upTo:   { type: 'any', nullable: true },
+                    min:    { type: 'any', nullable: true },
+                    target: { type: 'any', nullable: true },
+                    max:    { type: 'any', nullable: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+
   // ── Whole-tool snapshot saved by the shared-layer v2 site (Aug–Dec 2026) ──
   // Kept so those saved entries stay visible, renamable, deletable and
   // exportable in the drawer. No current tool produces or loads them

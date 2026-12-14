@@ -73,7 +73,8 @@ test('hub: renders every registry tool with correct hrefs and status badges', as
     const ids = await page.evaluate(() => window.LABTOOLS_REGISTRY.map((t) => t.id));
     assert.deepEqual(cards.map((c) => c.id).sort(), ids.sort());
     for (const c of cards) assert.equal(c.href, `tools/${c.id}/index.html`);
-    assert.deepEqual(cards.filter((c) => c.badge).map((c) => [c.id, c.badge]), [['drug-dosage', 'Paused']]);
+    // D-22: every tool is live, so no card carries a status badge (the paused path stays supported).
+    assert.deepEqual(cards.filter((c) => c.badge).map((c) => [c.id, c.badge]), []);
     assert.equal(await page.evaluate(() => document.body.dataset.tool), 'hub');
     assert.equal(await page.evaluate(() => localStorage.getItem('labtools:recent-tools:v1')), null, 'hub not recorded');
     assert.ok(await page.evaluate(() => /Made by Yuxin with Claude and GitHub Copilot/.test(document.querySelector('.lt-footer').textContent)));

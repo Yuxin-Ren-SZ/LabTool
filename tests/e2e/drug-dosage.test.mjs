@@ -1,17 +1,20 @@
 /**
- * Drug Dosage e2e tests (DESIGN-DELIVERY §6.4 + D-15 + D-18):
- *   - Default load: shows "Paused for safety review" panel, does NOT mount dosing UI
- *   - Review load (?review=1 on localhost/127.0.0.1): persistent danger banner,
- *     Step 1 Protocol editing + min <= exact <= max validation, Step 2 dose calculation,
- *     max-cap block, >10% deviation warning, dirty draft audit-integrity protection,
- *     "Next animal" keeping unit/operator, log delete + Undo, CSV export with D-18 guard.
+ * Drug Dosage e2e tests (DESIGN-DELIVERY D-22):
+ *   - responsibility acknowledgement: shown in the initial state, valid 2 h
+ *   - protocol editor: grey defaults, strict-mode validation, save, Step 2
+ *   - logging locks the protocol; Edit as new copy; file import rules
+ *   - violations need an override with a reason; highlighted in the log + CSV
+ *   - age tiers with day→month conversion
+ *   - export guard before clearing unexported entries; Workbench round-trip
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer';
 import { startServer } from './server.mjs';
-import { waitFor } from './harness.mjs';
+import { waitFor, feedFile } from './harness.mjs';
 
+const TOOL = 'drug-dosage';
+const ACK_KEY = 'labtools:drug-dosage:acknowledged:v1';
 let server = null;
 let browser = null;
 
@@ -28,364 +31,311 @@ after(async () => {
   if (server) await server.close();
 });
 
-async function openDrugPage(query = '') {
-  const page = await browser.newPage();
+/**
+ * Open the tool in a fresh browser context (isolated storage, so autosaved
+ * sessions never leak between tests). `ackAgoMs` pre-sets the
+ * acknowledgement (null = none).
+ */
+async function openTool({ ackAgoMs = 0 } = {}) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setViewport({ width: 1280, height: 900 });
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
-    const text = m.text();
-    if (/Failed to load resource/i.test(text)) return;
-    errors.push('console.error: ' + text);
+    if (/Failed to load resource/i.test(m.text())) return;
+    errors.push('console.error: ' + m.text());
   });
-  await page.goto(`${server.baseURL}/tools/drug-dosage/index.html${query}`, { waitUntil: 'load' });
-  return { page, errors };
-}
-
-async function openCleanReviewPage() {
-  const { page, errors } = await openDrugPage('?review=1');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload({ waitUntil: 'load' });
-  await waitFor(page, () => document.querySelectorAll('#proto-body tr').length >= 1);
-  return { page, errors };
-}
-
-test('drug-dosage: default load (no ?review=1) shows only paused panel and does not mount dosing UI', async () => {
-  for (const q of ['', '?review=0', '?review=true']) {
-    const { page, errors } = await openDrugPage(q);
-    try {
-      const state = await page.evaluate(() => ({
-        pausedHidden: document.getElementById('dd-paused-panel').hidden,
-        pausedTitle: document.getElementById('dd-paused-title').textContent.trim(),
-        pausedBadge: document.getElementById('dd-paused-badge').textContent.trim(),
-        reviewHidden: document.getElementById('dd-review-root').hidden,
-        protoRows: document.querySelectorAll('#proto-body tr').length,
-        hasHooks: !!(window.__labtoolsTestHooks && window.__labtoolsTestHooks['drug-dosage']),
-      }));
-      assert.equal(state.pausedHidden, false, `paused panel visible for "${q}"`);
-      assert.equal(state.pausedTitle, 'Paused for safety review');
-      assert.equal(state.pausedBadge, 'Paused for safety review');
-      assert.equal(state.reviewHidden, true, `review root must remain hidden for "${q}"`);
-      assert.equal(state.protoRows, 0, `dosing table must not initialize for "${q}"`);
-      assert.equal(state.hasHooks, false);
-      assert.deepEqual(errors, []);
-    } finally {
-      await page.close();
-    }
+  if (ackAgoMs !== null) {
+    await page.evaluateOnNewDocument((key, ago) => {
+      if (!sessionStorage.getItem('dd-test-ack')) {
+        localStorage.setItem(key, JSON.stringify(Date.now() - ago));
+        sessionStorage.setItem('dd-test-ack', '1');
+      }
+    }, ACK_KEY, ackAgoMs);
   }
+  await page.goto(`${server.baseURL}/tools/${TOOL}/index.html`, { waitUntil: 'load' });
+  await waitFor(page, (t) => !!(window.__labtoolsTestHooks && window.__labtoolsTestHooks[t]), TOOL);
+  page.close = ((orig) => async () => { await orig.call(page); await context.close(); })(page.close);
+  return { page, errors };
+}
+
+const hook = (page, name, ...args) => page.evaluate((t, n, a) => window.__labtoolsTestHooks[t][n](...a), TOOL, name, args);
+const ackOpen = (page) => page.evaluate(() => !!document.querySelector('dialog.dd-dialog[open]'));
+
+async function clickDialogButton(page, label) {
+  await waitFor(page, (l) => [...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === l), label);
+  await page.evaluate((l) => [...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === l).click(), label);
+}
+
+async function setValue(page, selector, value) {
+  await page.evaluate((sel, v) => {
+    const el = document.querySelector(sel);
+    if (!el) throw new Error('missing ' + sel);
+    el.focus();
+    el.value = v;
+    el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+  }, selector, value);
+}
+
+const drugSel = (n, field) => `#dd-drug-body tr:nth-child(${n}) [data-field="${field}"]`;
+
+/** Meloxicam 0.001–0.005 mg/g (target 0.002), SC + estimated eye drops 1–2 drops fixed. */
+async function buildProtocol(page, name = 'Mouse post-op') {
+  await setValue(page, '#dd-name', name);
+  await setValue(page, drugSel(1, 'name'), 'Meloxicam');
+  await setValue(page, drugSel(1, 'route'), 'sc');
+  await setValue(page, drugSel(1, 'tier.0.min'), '0.001');
+  await setValue(page, drugSel(1, 'tier.0.target'), '0.002');
+  await setValue(page, drugSel(1, 'tier.0.max'), '0.005');
+  await page.click('#dd-add-drug');
+  await setValue(page, drugSel(2, 'name'), 'Eye drops');
+  await setValue(page, drugSel(2, 'basis'), 'fixed');
+  await setValue(page, drugSel(2, 'measurement'), 'estimated');
+  await setValue(page, drugSel(2, 'tier.0.min'), '1');
+  await setValue(page, drugSel(2, 'tier.0.max'), '2');
+}
+
+async function goDose(page) {
+  await page.click('#dd-continue');
+  await waitFor(page, () => !document.getElementById('panel-dose').hidden);
+}
+
+test('drug-dosage: acknowledgement shows in the initial state and lasts 2 hours', async () => {
+  const fresh = await openTool({ ackAgoMs: null });
+  try {
+    assert.equal(await ackOpen(fresh.page), true, 'no acknowledgement yet → dialog');
+    await clickDialogButton(fresh.page, 'I understand');
+    await waitFor(fresh.page, (k) => !document.querySelector('dialog[open]') && !!localStorage.getItem(k), ACK_KEY);
+    const stored = await fresh.page.evaluate((k) => JSON.parse(localStorage.getItem(k)), ACK_KEY);
+    assert.ok(Math.abs(Date.now() - stored) < 60_000);
+    await fresh.page.reload({ waitUntil: 'load' });
+    await waitFor(fresh.page, (t) => !!window.__labtoolsTestHooks?.[t], TOOL);
+    assert.equal(await ackOpen(fresh.page), false, 'still valid after reload');
+    assert.deepEqual(fresh.errors, []);
+  } finally { await fresh.page.close(); }
+
+  const expired = await openTool({ ackAgoMs: 2 * 60 * 60 * 1000 + 1000 });
+  try {
+    assert.equal(await ackOpen(expired.page), true, 'expired after 2 h');
+  } finally { await expired.page.close(); }
 });
 
-test('drug-dosage: ?review=1 protocol validation, dose calculation, guardrails, audit integrity, next animal & CSV export', async () => {
-  const { page, errors } = await openCleanReviewPage();
+test('drug-dosage: defaults are grey; strict mode blocks incomplete drugs; save → dose → log locks protocol', async () => {
+  const { page, errors } = await openTool();
   try {
-    // Persistent danger banner & hidden paused panel
-    const shell = await page.evaluate(() => ({
-      pausedHidden: document.getElementById('dd-paused-panel').hidden,
-      reviewHidden: document.getElementById('dd-review-root').hidden,
-      bannerHidden: document.getElementById('dd-review-banner').hidden,
-      bannerText: document.getElementById('dd-review-banner').textContent,
+    assert.equal(await ackOpen(page), false);
+    const defaults = await page.evaluate(() => ({
+      basisDefault: document.querySelector('#dd-drug-body [data-field="basis"]').classList.contains('dd-is-default'),
+      unitPlaceholder: document.querySelector('#dd-drug-body [data-field="amountUnit"]').placeholder,
+      tolPlaceholder: document.getElementById('dd-tolerance').placeholder,
+      wbButtons: !!document.getElementById('wb-load-btn') && !!document.getElementById('wb-save-btn'),
     }));
-    assert.equal(shell.pausedHidden, true);
-    assert.equal(shell.reviewHidden, false);
-    assert.equal(shell.bannerHidden, false);
-    assert.match(shell.bannerText, /Review preview — not for dosing/);
+    assert.deepEqual(defaults, { basisDefault: true, unitPlaceholder: 'mg', tolPlaceholder: '10', wbButtons: true });
 
-    // Step 1: Fill protocol metadata + row 0 with invalid bounds (min > exact)
-    await page.evaluate(() => {
-      const setVal = (el, v) => {
-        el.value = v;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      };
-      setVal(document.getElementById('protocolName'), 'Mouse Post-Op');
-      setVal(document.getElementById('iacucProtocolId'), 'IACUC-42');
-      setVal(document.getElementById('protocolNotes'), 'SC post-op analgesia');
+    await buildProtocol(page);
+    // Strict: Eye drops (estimated range) is fine; clearing Meloxicam's target is not.
+    await page.click('#dd-mode [data-value="strict"]');
+    await setValue(page, drugSel(1, 'tier.0.target'), '');
+    await page.click('#dd-continue');
+    await waitFor(page, () => document.querySelector('#dd-drug-body tr:nth-child(1) [data-dd-f="tier.0.target"]').classList.contains('is-invalid'));
+    assert.equal(await page.evaluate(() => document.getElementById('panel-dose').hidden), true, 'blocked');
+    await setValue(page, drugSel(1, 'tier.0.target'), '0.002');
 
-      const r0 = document.querySelector('#proto-body tr:nth-child(1)');
-      setVal(r0.querySelector('[data-field="name"]'), 'Meloxicam');
-      setVal(r0.querySelector('[data-field="administrationRoute"]'), 'SC');
-      setVal(r0.querySelector('[data-field="minDose"]'), '8');
-      setVal(r0.querySelector('[data-field="exactDose"]'), '5');
-      setVal(r0.querySelector('[data-field="maxDose"]'), '10');
-      const amtSel = r0.querySelector('[data-field="amountUnitSelect"]');
-      amtSel.value = 'mg';
-      amtSel.dispatchEvent(new Event('change', { bubbles: true }));
-      const wSel = r0.querySelector('[data-field="weightUnit"]');
-      wSel.value = 'kg';
-      wSel.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await page.click('#dd-save-btn');
+    await waitFor(page, () => document.getElementById('dd-source-badge').textContent === 'Saved');
+    const saved = await hook(page, 'library');
+    assert.equal(saved.length, 1);
+    assert.equal(saved[0].protocol.mode, 'strict');
+    assert.equal(saved[0].protocol.drugs[0].route, 'SC', 'route canonicalised');
+    assert.equal(saved[0].protocol.drugs[0].basis, 'weight', 'defaults realised on save');
+    assert.equal(saved[0].protocol.drugs[0].amountUnit, 'mg');
 
-    // Ordering error flags cells immediately and blocks moving to Step 2
-    const invalidMinExact = await page.evaluate(() => {
-      const r0 = document.querySelector('#proto-body tr:nth-child(1)');
-      return {
-        minInvalid: r0.querySelector('td[data-col="minDose"]').classList.contains('is-invalid'),
-        exactInvalid: r0.querySelector('td[data-col="exactDose"]').classList.contains('is-invalid'),
-      };
-    });
-    assert.equal(invalidMinExact.minInvalid, true);
-    assert.equal(invalidMinExact.exactInvalid, true);
-
-    await page.click('#btn-to-operation');
-    assert.equal(await page.evaluate(() => document.getElementById('panel-dose').hidden), true);
-    assert.equal(await page.evaluate(() => document.getElementById('setup-status').hidden), false);
-
-    // Fix minDose <= exactDose <= maxDose
-    await page.evaluate(() => {
-      const minEl = document.querySelector('#proto-body tr:nth-child(1) [data-field="minDose"]');
-      minEl.value = '2';
-      minEl.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    assert.equal(await page.evaluate(() => document.getElementById('setup-status').hidden), true);
-
-    // Add second drug via labtools-rows.js and verify focus lands on row 2 name
-    await page.click('#add-drug-btn');
-    const addedFocus = await page.evaluate(() => {
-      const rows = document.querySelectorAll('#proto-body tr');
-      return rows.length === 2 && document.activeElement === rows[1].querySelector('[data-field="name"]');
-    });
-    assert.equal(addedFocus, true);
-
-    await page.evaluate(() => {
-      const setVal = (el, v) => {
-        el.value = v;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      };
-      const r1 = document.querySelector('#proto-body tr:nth-child(2)');
-      setVal(r1.querySelector('[data-field="name"]'), 'Buprenorphine');
-      setVal(r1.querySelector('[data-field="administrationRoute"]'), 'SC');
-      const chk = r1.querySelector('[data-field="controlledSubstance"]');
-      chk.checked = true;
-      chk.dispatchEvent(new Event('change', { bubbles: true }));
-      setVal(r1.querySelector('[data-field="minDose"]'), '0.05');
-      setVal(r1.querySelector('[data-field="exactDose"]'), '0.1');
-      setVal(r1.querySelector('[data-field="maxDose"]'), '0.2');
-      const amtSel = r1.querySelector('[data-field="amountUnitSelect"]');
-      amtSel.value = 'mg';
-      amtSel.dispatchEvent(new Event('change', { bubbles: true }));
-      const wSel = r1.querySelector('[data-field="weightUnit"]');
-      wSel.value = 'kg';
-      wSel.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-
-    // Reorder row 2 up and back down via labtools-rows.js
-    await page.click('#proto-body tr:nth-child(2) [data-rows-action="up"]');
-    assert.equal(
-      await page.evaluate(() => document.querySelector('#proto-body tr:nth-child(1) [data-field="name"]').value),
-      'Buprenorphine',
-    );
-    await page.click('#proto-body tr:nth-child(1) [data-rows-action="down"]');
-    assert.equal(
-      await page.evaluate(() => document.querySelector('#proto-body tr:nth-child(1) [data-field="amountUnitSelect"]').getAttribute('aria-label')),
-      'Amount unit, Drug 1',
-    );
-    assert.equal(
-      await page.evaluate(() => document.querySelector('#proto-body tr:nth-child(1) [data-field="name"]').value),
-      'Meloxicam',
-    );
-
-    // Step 2: Dose calculation from body weight (25 g mouse)
-    await page.click('#btn-to-operation');
-    assert.equal(await page.evaluate(() => document.getElementById('panel-dose').hidden), false);
-
-    await page.evaluate(() => {
-      const w = document.getElementById('animalWeight');
-      w.value = '25';
-      w.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-
-    const calcView = await page.evaluate(() => {
-      const cards = [...document.querySelectorAll('#results-list .dd-drug-card')];
-      return {
-        equiv: document.getElementById('dd-weight-equiv').textContent,
-        cardCount: cards.length,
-        card0Values: [...cards[0].querySelectorAll('.dd-dose-value')].map((el) => el.textContent.trim()),
-        card1Values: [...cards[1].querySelectorAll('.dd-dose-value')].map((el) => el.textContent.trim()),
-        card1Controlled: !!cards[1].querySelector('.lt-badge-red'),
-      };
-    });
-    assert.equal(calcView.equiv, '25 g = 0.025 kg');
-    assert.equal(calcView.cardCount, 2);
-    assert.deepEqual(calcView.card0Values, ['0.05mg', '0.125mg', '0.25mg']);
-    assert.deepEqual(calcView.card1Values, ['0.00125mg', '0.0025mg', '0.005mg']);
-    assert.equal(calcView.card1Controlled, true);
-
-    // Guardrail 1: actual amount > max (0.3 > 0.25) BLOCKS saving
-    await page.evaluate(() => {
-      const inp = document.querySelector('#results-list .dd-drug-card:nth-child(1) [data-row-id]');
-      inp.value = '0.3';
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    const blockedState = await page.evaluate(() => ({
-      cardBlocked: document.querySelector('#results-list .dd-drug-card:nth-child(1)').classList.contains('is-blocked'),
-      alertText: document.querySelector('#results-list .dd-drug-card:nth-child(1) .lt-alert-danger')?.textContent || '',
-      saveDisabled: document.getElementById('save-entry-btn').disabled,
+    await goDose(page);
+    const shown = await page.evaluate(() => ({
+      weight: !document.getElementById('dd-field-weight').hidden,
+      age: !document.getElementById('dd-field-age').hidden,
+      responsibility: !!document.getElementById('dd-responsibility').textContent.match(/provides no protocols/),
     }));
-    assert.equal(blockedState.cardBlocked, true);
-    assert.match(blockedState.alertText, /exceeds the maximum dose/i);
-    assert.equal(blockedState.saveDisabled, true);
+    assert.deepEqual(shown, { weight: true, age: false, responsibility: true });
+    await setValue(page, '#dd-animal-id', 'M-001');
+    await setValue(page, '#dd-weight', '25');
+    const target = await page.evaluate(() => document.querySelector('.dd-dose .dd-stat-target .dd-dose-value').textContent);
+    assert.match(target, /^0\.05\s*mg$/);
+    await setValue(page, '.dd-dose:nth-child(1) [data-actual]', '0.05');
+    await setValue(page, '.dd-dose:nth-child(2) [data-actual]', '1');
+    assert.equal(await page.evaluate(() => document.getElementById('dd-save-entry').textContent), 'Save entry');
+    await page.click('#dd-save-entry');
+    await waitFor(page, () => document.querySelectorAll('#dd-log-body tr').length >= 2);
+    const st = await hook(page, 'state');
+    assert.equal(st.logCount, 1);
+    assert.equal(st.locked, true);
+    assert.equal(st.unexported, 1);
+    assert.equal(await page.evaluate(() => document.getElementById('dd-animal-id').value), '', 'next animal cleared');
+    assert.equal(await page.evaluate(() => document.getElementById('dd-unexported').textContent), '1 not exported');
 
-    // Guardrail 2: >10% deviation from exact (0.15 vs 0.125 exact, <= 0.25 max) WARNS without blocking
-    await page.evaluate(() => {
-      const inp = document.querySelector('#results-list .dd-drug-card:nth-child(1) [data-row-id]');
-      inp.value = '0.15';
-      inp.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    const warnState = await page.evaluate(() => ({
-      cardBlocked: document.querySelector('#results-list .dd-drug-card:nth-child(1)').classList.contains('is-blocked'),
-      cardWarned: document.querySelector('#results-list .dd-drug-card:nth-child(1)').classList.contains('is-warned'),
-      fieldMsg: document.querySelector('#results-list .dd-drug-card:nth-child(1) [data-actual-field] .lt-field-msg')?.textContent || '',
-      warnText: document.querySelector('#results-list .dd-drug-card:nth-child(1) .lt-alert-warn')?.textContent || '',
-      saveDisabled: document.getElementById('save-entry-btn').disabled,
+    // Locked: Step 1 is read-only with Edit as new copy.
+    await page.click('#dd-back');
+    const ro = await page.evaluate(() => ({
+      nameDisabled: document.getElementById('dd-name').disabled,
+      drugDisabled: document.querySelector('#dd-drug-body [data-field="name"]').disabled,
+      copyVisible: !document.getElementById('dd-copy-btn').hidden,
+      badge: document.getElementById('dd-source-badge').textContent,
     }));
-    assert.equal(warnState.cardBlocked, false);
-    assert.equal(warnState.cardWarned, true);
-    assert.equal(warnState.fieldMsg, 'Differs >10% from planned exact dose — review before logging');
-    assert.match(warnState.warnText, /20\.0% above planned exact dose/);
-    assert.equal(warnState.saveDisabled, false);
-
-    // Enter exact doses + Animal ID + Operator, save protocol from log panel, then log entry
-    await page.evaluate(() => {
-      const setVal = (el, v) => {
-        el.value = v;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      };
-      setVal(document.querySelector('#results-list .dd-drug-card:nth-child(1) [data-row-id]'), '0.125');
-      setVal(document.querySelector('#results-list .dd-drug-card:nth-child(2) [data-row-id]'), '0.0025');
-      setVal(document.getElementById('animalId'), 'M-001');
-      setVal(document.getElementById('operatorName'), 'Ada');
-      setVal(document.getElementById('operatorId'), 'OP-7');
-    });
-
-    // Draft is unsaved -> audit box requires saving protocol before logging
-    assert.equal(await page.evaluate(() => document.getElementById('log-save-required').hidden), false);
-    await page.click('#save-protocol-from-log-btn');
-    await waitFor(page, () => document.getElementById('log-save-required').hidden === true);
-
-    // Weight, animal ID, and actual amounts are preserved after saving from Step 2
-    assert.equal(await page.evaluate(() => document.getElementById('animalId').value), 'M-001');
-    await page.click('#save-entry-btn');
-    await waitFor(page, () => document.querySelectorAll('#entries-body tr').length === 2);
-
-    // Dirty draft audit-integrity protection: edit exactDose without saving -> cannot log under unmodified key
-    await page.click('#btn-back-to-setup');
-    await page.evaluate(() => {
-      const ex = document.querySelector('#proto-body tr:nth-child(1) [data-field="exactDose"]');
-      ex.value = '6';
-      ex.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    assert.equal(await page.evaluate(() => document.getElementById('dd-dirty-notice').hidden), false);
-    await page.click('#btn-to-operation');
-
-    await page.evaluate(() => {
-      const setVal = (el, v) => {
-        el.value = v;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      };
-      setVal(document.getElementById('animalWeight'), '25');
-      setVal(document.getElementById('animalId'), 'M-DIRTY');
-      setVal(document.querySelector('#results-list .dd-drug-card:nth-child(1) [data-row-id]'), '0.15');
-    });
-
-    const dirtyAudit = await page.evaluate(() => ({
-      auditHidden: document.getElementById('log-save-required').hidden,
-      auditTitle: document.getElementById('log-save-required-title').textContent,
-      exportDisabled: document.getElementById('export-entries-btn').disabled,
-    }));
-    assert.equal(dirtyAudit.auditHidden, false);
-    assert.match(dirtyAudit.auditTitle, /Unsaved edits — logging blocked for audit integrity/);
-    assert.equal(dirtyAudit.exportDisabled, true);
-
-    await page.click('#save-entry-btn');
-    const storedAfterDirtyAttempt = await page.evaluate(() => ({
-      entryCount: JSON.parse(localStorage.getItem('labtools:drug-dosage:operation-entries:v1') || '[]').length,
-      logStatus: document.getElementById('log-status').textContent,
-    }));
-    assert.equal(storedAfterDirtyAttempt.entryCount, 2, 'dirty draft must not log under unmodified protocol key');
-    assert.match(storedAfterDirtyAttempt.logStatus, /unsaved edits/i);
-
-    // Save changes to protocol from log bar -> logging & export re-enable
-    await page.click('#save-protocol-from-log-btn');
-    await waitFor(page, () => document.getElementById('log-save-required').hidden === true);
-
-    // "Next animal" preserves weight unit and operator name/ID
-    await page.click('#animalWeightUnit [data-value="kg"]');
-    await page.evaluate(() => {
-      const setVal = (el, v) => {
-        el.value = v;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      };
-      setVal(document.getElementById('animalWeight'), '0.03');
-      setVal(document.getElementById('animalId'), 'M-TEMP');
-    });
-    await page.click('#next-animal-btn');
-    const afterNextAnimal = await page.evaluate(() => ({
-      animalId: document.getElementById('animalId').value,
-      weight: document.getElementById('animalWeight').value,
-      unit: document.querySelector('#animalWeightUnit .lt-segmented-btn.active')?.dataset.value,
-      operatorName: document.getElementById('operatorName').value,
-      operatorId: document.getElementById('operatorId').value,
-    }));
-    assert.equal(afterNextAnimal.animalId, '');
-    assert.equal(afterNextAnimal.weight, '');
-    assert.equal(afterNextAnimal.unit, 'kg');
-    assert.equal(afterNextAnimal.operatorName, 'Ada');
-    assert.equal(afterNextAnimal.operatorId, 'OP-7');
-
-    // Log an entry with formula-injection characters to verify D-18 CSV guard + per-row delete
-    await page.click('#animalWeightUnit [data-value="g"]');
-    await page.evaluate(() => {
-      const setVal = (el, v) => {
-        el.value = v;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      };
-      setVal(document.getElementById('animalWeight'), '25');
-      setVal(document.getElementById('animalId'), '=M02');
-      setVal(document.getElementById('operatorName'), '@Ada');
-      setVal(document.querySelector('#results-list .dd-drug-card:nth-child(1) [data-row-id]'), '0.15');
-      setVal(document.querySelector('#results-list .dd-drug-card:nth-child(2) [data-row-id]'), '0.0025');
-    });
-    await page.click('#save-entry-btn');
-    await waitFor(page, () => document.querySelectorAll('#entries-body tr').length === 4);
-
-    // Delete 1 entry -> drops to 3, Undo restores to 4, delete again -> 3
-    await page.click('#entries-body tr:last-child [data-delete-entry]');
-    await waitFor(page, () => document.querySelectorAll('#entries-body tr').length === 3);
-    await waitFor(page, () => !!document.querySelector('.lt-toast .lt-toast-action'));
-    await page.click('.lt-toast .lt-toast-action');
-    await waitFor(page, () => document.querySelectorAll('#entries-body tr').length === 4);
-    await page.click('#entries-body tr:last-child [data-delete-entry]');
-    await waitFor(page, () => document.querySelectorAll('#entries-body tr').length === 3);
-
-    // Export CSV and verify filename, 20 columns, and D-18 formula guard
-    const csvExport = await page.evaluate(async () => {
-      const origCreate = URL.createObjectURL;
-      const origClick = HTMLAnchorElement.prototype.click;
-      let capturedBlob = null;
-      let downloadName = '';
-      URL.createObjectURL = (b) => { capturedBlob = b; return origCreate.call(URL, b); };
-      HTMLAnchorElement.prototype.click = function () { downloadName = this.download; };
-      try {
-        document.getElementById('export-entries-btn').click();
-      } finally {
-        URL.createObjectURL = origCreate;
-        HTMLAnchorElement.prototype.click = origClick;
-      }
-      const text = capturedBlob ? await capturedBlob.text() : '';
-      return {
-        downloadName,
-        rows: window.labtoolsParseCsv(text),
-      };
-    });
-    assert.equal(csvExport.downloadName, 'drug-dosage-log-mouse-post-op.csv');
-    assert.equal(csvExport.rows[0].length, 20);
-    assert.equal(csvExport.rows[0][0], 'timestamp');
-    assert.equal(csvExport.rows[0][19], 'drug_notes');
-    const formulaRow = csvExport.rows.find((r) => r[3] === "'=M02");
-    assert.ok(formulaRow, 'expected D-18 guarded animal_id "=M02');
-    assert.equal(formulaRow[7], "'@Ada");
-
+    assert.deepEqual(ro, { nameDisabled: true, drugDisabled: true, copyVisible: true, badge: 'Locked' });
+    await page.click('#dd-copy-btn');
+    await waitFor(page, () => /\(\d{4}-\d{2}-\d{2} \d{2}:\d{2}\)$/.test(document.getElementById('dd-name').value));
+    assert.equal(await page.evaluate(() => document.getElementById('dd-name').disabled), false);
     assert.deepEqual(errors, []);
-  } finally {
-    await page.close();
-  }
+  } finally { await page.close(); }
+});
+
+test('drug-dosage: violations need an override with a reason; highlighted in log and CSV', async () => {
+  const { page, errors } = await openTool();
+  try {
+    await buildProtocol(page, 'Override test');
+    await page.click('#dd-save-btn');
+    await goDose(page);
+    await setValue(page, '#dd-animal-id', 'M-002');
+    await setValue(page, '#dd-weight', '25');
+    await setValue(page, '.dd-dose:nth-child(1) [data-actual]', '0.2');
+    await waitFor(page, () => document.getElementById('dd-save-entry').textContent === 'Override & save…');
+    assert.match(await page.evaluate(() => document.getElementById('dd-summary-state').textContent), /Above maximum: 0\.2 > 0\.125 mg/);
+    await page.click('#dd-save-entry');
+    await clickDialogButton(page, 'Override & save');
+    assert.equal(await page.evaluate(() => document.querySelector('[data-dd-reason-field]').classList.contains('is-invalid')), true, 'reason required');
+    await setValue(page, '#dd-override-reason', 'Emergency re-dose');
+    await clickDialogButton(page, 'Override & save');
+    await waitFor(page, () => document.querySelector('#dd-log-body tr.is-bad'));
+    const log = await hook(page, 'log');
+    assert.equal(log[0].override, true);
+    assert.equal(log[0].overrideReason, 'Emergency re-dose');
+    assert.equal(log[0].items.length, 1, 'only drugs given are logged');
+    assert.match(await page.evaluate(() => document.querySelector('.dd-log-reason').textContent), /Emergency re-dose/);
+    const csv = await hook(page, 'csv');
+    assert.equal(csv.charCodeAt(0), 0xfeff);
+    const lines = csv.replace(/^﻿/, '').trim().split('\r\n');
+    const header = lines[0].split(',');
+    assert.equal(header.length, 40);
+    const row = lines[1].split(',');
+    assert.equal(row[header.indexOf('override')], 'true');
+    assert.equal(row[header.indexOf('override_reason')], 'Emergency re-dose');
+    assert.equal(row[header.indexOf('protocol_mode')], 'regular');
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('drug-dosage: far from target with no limits warns (amber), never says "Within limits"', async () => {
+  const { page, errors } = await openTool();
+  try {
+    await setValue(page, '#dd-name', 'Rat analgesia');
+    await setValue(page, drugSel(1, 'name'), 'Ibuprofen');
+    await setValue(page, drugSel(1, 'tier.0.target'), '0.5');
+    await page.click('#dd-save-btn');
+    await goDose(page);
+    await setValue(page, '#dd-animal-id', 'R-1');
+    await setValue(page, '#dd-weight', '200');
+    await setValue(page, '.dd-dose [data-actual]', '1000');
+    await waitFor(page, () => document.querySelector('.dd-dose').classList.contains('is-warned'));
+    const ui = await page.evaluate(() => ({
+      feedback: document.querySelector('.dd-dose [data-dd-feedback]').textContent,
+      summary: document.getElementById('dd-summary-state').textContent,
+      button: document.getElementById('dd-save-entry').textContent,
+    }));
+    assert.match(ui.feedback, /Far from target: \+900% vs target 100 mg/);
+    assert.doesNotMatch(ui.feedback, /Within/);
+    assert.match(ui.summary, /1 amount far from target/);
+    assert.equal(ui.button, 'Save entry', 'a warning does not need an override');
+    await setValue(page, '.dd-dose [data-actual]', '100');
+    await waitFor(page, () => /No limits set in this protocol/.test(document.querySelector('.dd-dose [data-dd-feedback]').textContent));
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('drug-dosage: age tiers convert days to months and pick the right tier', async () => {
+  const { page, errors } = await openTool();
+  try {
+    await setValue(page, '#dd-name', 'Age tiers');
+    await setValue(page, drugSel(1, 'name'), 'Compound A');
+    await setValue(page, drugSel(1, 'basis'), 'fixed');
+    await setValue(page, drugSel(1, 'kind'), 'exact');
+    await page.click('#dd-drug-body tr:nth-child(1) [data-dd-action="split"]');
+    await waitFor(page, () => document.querySelectorAll('#dd-drug-body .dd-tier').length === 2);
+    await setValue(page, drugSel(1, 'tierUnit'), 'mo');
+    await setValue(page, drugSel(1, 'tier.0.upTo'), '5');
+    await setValue(page, drugSel(1, 'tier.0.target'), '5');
+    await setValue(page, drugSel(1, 'tier.1.target'), '10');
+    await page.click('#dd-save-btn');
+    await goDose(page);
+    const fields = await page.evaluate(() => ({
+      weight: !document.getElementById('dd-field-weight').hidden,
+      age: !document.getElementById('dd-field-age').hidden,
+      unit: document.querySelector('#dd-age-unit [aria-checked="true"]').dataset.value,
+    }));
+    assert.deepEqual(fields, { weight: false, age: true, unit: 'mo' });
+    await page.click('#dd-age-unit [data-value="d"]');
+    await setValue(page, '#dd-age', '150');
+    await waitFor(page, () => /150 d → 5 mo/.test(document.getElementById('dd-age-hint').textContent));
+    const card = await page.evaluate(() => ({
+      basis: document.querySelector('.dd-dose [data-dd-basis]').textContent,
+      value: document.querySelector('.dd-dose .dd-dose-value').textContent,
+    }));
+    assert.match(card.basis, /age ≥ 5 mo/);
+    assert.match(card.value, /^10\s*mg$/);
+    await setValue(page, '#dd-age', '149');
+    await waitFor(page, () => /^5\s*mg$/.test(document.querySelector('.dd-dose .dd-dose-value').textContent));
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
+});
+
+test('drug-dosage: file import rules, export guard on clear, Workbench round-trip', async () => {
+  const { page, errors } = await openTool();
+  try {
+    await buildProtocol(page, 'Shared');
+    await page.click('#dd-save-btn');
+    const payload = await hook(page, 'serialize');
+    assert.equal(payload.name, 'Shared');
+    const file = JSON.stringify({ version: 1, exportedAt: '', items: [{ id: 'x', type: 'dose-protocol', label: 'Shared', data: payload }] });
+
+    // Identical content → nothing changes.
+    await feedFile(page, '#dd-file-input', 'dose-protocol-shared.json', file, 'application/json');
+    await waitFor(page, () => [...document.querySelectorAll('.lt-toast')].some((t) => /already in your library/.test(t.textContent)));
+    assert.equal((await hook(page, 'library')).length, 1);
+
+    // Log once (locks), then a changed file arrives as a dated copy.
+    await goDose(page);
+    await setValue(page, '#dd-animal-id', 'M-9');
+    await setValue(page, '#dd-weight', '20');
+    await setValue(page, '.dd-dose:nth-child(1) [data-actual]', '0.04');
+    await page.click('#dd-save-entry');
+    await waitFor(page, () => document.querySelectorAll('#dd-log-body tr').length >= 1);
+    const changed = JSON.parse(file);
+    changed.items[0].data.notes = 'changed by a colleague';
+    await page.click('#dd-back');
+    await feedFile(page, '#dd-file-input', 'dose-protocol-shared.json', JSON.stringify(changed), 'application/json');
+    await waitFor(page, () => /^Shared \(\d{4}-\d{2}-\d{2} \d{2}:\d{2}\)$/.test(document.getElementById('dd-name').value));
+    const lib = await hook(page, 'library');
+    assert.equal(lib.length, 2);
+    assert.equal(lib.find((r) => r.protocol.name === 'Shared').lockedAt > 0, true, 'original untouched');
+
+    // Clearing unexported entries asks first.
+    await goDose(page);
+    await page.evaluate(() => { const s = document.getElementById('dd-log-filter'); s.value = '*'; s.dispatchEvent(new Event('change')); });
+    await page.click('#dd-clear-log');
+    await clickDialogButton(page, 'Cancel');
+    assert.equal((await hook(page, 'state')).logCount, 1);
+    await page.click('#dd-clear-log');
+    await clickDialogButton(page, 'Clear without export');
+    await waitFor(page, () => document.getElementById('dd-log-shell').hidden);
+    assert.equal((await hook(page, 'state')).logCount, 0);
+    const after = await hook(page, 'library');
+    assert.equal(after.find((r) => r.protocol.name === 'Shared').lockedAt > 0, true, 'stays locked');
+
+    // Workbench apply of a new protocol adds it to the library.
+    await hook(page, 'apply', { ...payload, id: 'p-wb', name: 'From Workbench' });
+    await waitFor(page, () => document.getElementById('dd-name').value === 'From Workbench');
+    assert.equal((await hook(page, 'library')).length, 3);
+    assert.deepEqual(errors, []);
+  } finally { await page.close(); }
 });

@@ -2,99 +2,203 @@
  * Drug Dosage Calculator — pure core (drug-core.js)
  * =================================================
  * No DOM. Loads in node:vm for unit tests (tests/unit/drug-dosage.test.mjs).
- * Depends on labtools-calc.js (convertBodyWeight, calcDoseFromBodyWeight) and
- * labtools-common.js (labtoolsParseNumber, labtoolsToCsv, labtoolsSlugify,
- * labtoolsFormatTimestamp).
+ * Uses labtools-common.js when present (labtoolsParseNumber, labtoolsToCsv,
+ * labtoolsSlugify); every helper has a local fallback.
  *
- * Contracts preserved (DESIGN-DELIVERY §6.4 & D-15):
- *   - 3 localStorage keys (user-protocols, operation-entries, last-selected-protocol)
- *   - protocol-config.js format
- *   - 20-column log CSV order and `drug-dosage-log-<slug>.csv` file name
- *   - D-15 safety gate (`drugIsReviewAllowed`)
- *   - D-18 CSV formula-injection guard via `labtoolsToCsv`
+ * Decisions: DESIGN-DELIVERY D-22 (replaces D-15).
+ *
+ * Protocol model (one `dose-protocol` Workbench payload)
+ *   { id, name, iacucId, notes,
+ *     mode: 'regular' | 'strict',
+ *     tolerancePct,                      // ± % for precise Exact drugs
+ *     drugs: [{
+ *       id, name, route, controlled, notes,
+ *       basis: 'fixed' | 'weight' | 'area' | 'custom',
+ *       perUnit,                         // g|kg (weight), mm2|cm2|m2 (area), free text (custom)
+ *       quantityName,                    // custom basis only, e.g. "lesion length"
+ *       amountUnit,                      // mg, µL, drops …
+ *       kind: 'range' | 'exact',
+ *       measurement: 'precise' | 'estimated',
+ *       tierBy: '' | 'age' | 'weight',   // '' when there is a single tier
+ *       tierUnit,                        // d|wk|mo (age) or g|kg (weight)
+ *       tiers: [{ upTo, min, target, max }]   // upTo: exclusive upper bound; last tier open
+ *     }] }
+ *
+ * Unset fields are '' in a draft and resolve to DRUG_DEFAULTS (shown grey in
+ * the editor). drugRealizeDefaults() writes them in on save / export / use.
+ *
+ * Amount = dose value × quantity in the drug's per-unit (1 for fixed).
  */
 
-var DRUG_STORAGE_KEY = 'labtools:drug-dosage:user-protocols:v1';
-var DRUG_ENTRY_STORAGE_KEY = 'labtools:drug-dosage:operation-entries:v1';
-var DRUG_LAST_SELECTED_KEY = 'labtools:drug-dosage:last-selected-protocol:v1';
-var DRUG_DEFAULT_CONFIG_PATH = 'tools/drug-dosage/protocol-config.js';
+// ─── Constants ────────────────────────────────────────────────────────────────
 
-var DRUG_BUILTIN_AMOUNT_UNITS = ['g', 'mg', 'ug', 'ng', 'L', 'mL', 'uL', 'U', 'IU'];
-var DRUG_WEIGHT_UNITS = ['g', 'kg'];
+var DRUG_TOOL_ID = 'drug-dosage';
+var DRUG_TYPE = 'dose-protocol';
 
-/** Exact 20-column log CSV header order (contract). */
-var DRUG_LOG_CSV_HEADER = [
-  'timestamp',
-  'protocol_name',
-  'iacuc_protocol_id',
-  'animal_id',
-  'animal_weight_entered',
-  'animal_weight_unit',
-  'animal_weight_g',
-  'operator_name',
-  'operator_id',
-  'drug_name',
-  'administration_route',
-  'controlled_substance',
-  'planned_min_amount',
-  'planned_exact_amount',
-  'planned_max_amount',
-  'actual_amount_given',
-  'amount_unit',
-  'dose_weight_unit',
-  'protocol_notes',
-  'drug_notes',
+var DRUG_KEYS = {
+  protocols: 'labtools:drug-dosage:protocols:v2',
+  log: 'labtools:drug-dosage:log:v2',
+  snapshots: 'labtools:drug-dosage:snapshots:v2',
+  lastProtocol: 'labtools:drug-dosage:last-protocol:v2',
+  acknowledged: 'labtools:drug-dosage:acknowledged:v1',
+  session: 'labtools:drug-dosage:session:v1',
+};
+
+/** Alpha-era keys. Never released to users; deleted on load (D-22). */
+var DRUG_LEGACY_KEYS = [
+  'labtools:drug-dosage:user-protocols:v1',
+  'labtools:drug-dosage:operation-entries:v1',
+  'labtools:drug-dosage:last-selected-protocol:v1',
 ];
 
-// ─── D-15 Safety gate ────────────────────────────────────────────────────────
+/** The responsibility acknowledgement stays valid this long. */
+var DRUG_ACK_TTL_MS = 2 * 60 * 60 * 1000;
+
+var DRUG_DEFAULTS = {
+  mode: 'regular',
+  tolerancePct: 10,
+  basis: 'weight',
+  kind: 'range',
+  measurement: 'precise',
+  amountUnit: 'mg',
+  amountUnitEstimated: 'drops',
+  perUnit: { weight: 'g', area: 'mm2', custom: '', fixed: '' },
+  tierBy: 'age',
+  tierUnit: { age: 'd', weight: 'g' },
+  entryWeightUnit: 'g',
+};
+
+var DRUG_MODES = ['regular', 'strict'];
+var DRUG_BASES = ['fixed', 'weight', 'area', 'custom'];
+var DRUG_KINDS = ['range', 'exact'];
+var DRUG_MEASUREMENTS = ['precise', 'estimated'];
+var DRUG_TIER_ATTRS = ['age', 'weight'];
+
+/** Unit → factor to the base unit (g, mm², days). */
+var DRUG_WEIGHT_UNITS = { g: 1, kg: 1000 };
+var DRUG_AREA_UNITS = { mm2: 1, cm2: 100, m2: 1e6 };
+var DRUG_AGE_UNITS = { d: 1, wk: 7, mo: 30 };
+
+var DRUG_UNIT_LABELS = { mm2: 'mm²', cm2: 'cm²', m2: 'm²', d: 'd', wk: 'wk', mo: 'mo', g: 'g', kg: 'kg' };
+var DRUG_AGE_LABELS = { d: 'days', wk: 'weeks', mo: 'months' };
+
+/** Suggestions for the type-to-filter amount-unit field (canonical spelling). */
+var DRUG_AMOUNT_UNITS = ['mg', 'µg', 'ng', 'g', 'mL', 'µL', 'IU', 'U', 'mmol', 'µmol',
+  'drops', 'sprays', 'applications', 'puffs', 'tablets'];
+
+/** Routes for the type-to-filter route field. Free text is allowed too. */
+var DRUG_ROUTES = [
+  { code: 'IP', label: 'Intraperitoneal' },
+  { code: 'IV', label: 'Intravenous' },
+  { code: 'SC', label: 'Subcutaneous' },
+  { code: 'IM', label: 'Intramuscular' },
+  { code: 'PO', label: 'Oral / gavage' },
+  { code: 'IN', label: 'Intranasal' },
+  { code: 'IT', label: 'Intrathecal' },
+  { code: 'ID', label: 'Intradermal' },
+  { code: 'Topical', label: 'Topical' },
+  { code: 'Ophthalmic', label: 'Eye' },
+  { code: 'Inhalation', label: 'Inhaled' },
+];
+
+var DRUG_LOG_CSV_HEADER = [
+  'entry_id', 'timestamp', 'protocol_id', 'protocol_fingerprint', 'protocol_name', 'protocol_mode',
+  'iacuc_protocol_id', 'animal_id', 'body_weight_entered', 'body_weight_unit', 'body_weight_g',
+  'age_entered', 'age_unit', 'age_in_tier_unit', 'tier_unit', 'operator_name', 'operator_id',
+  'drug_order', 'drug_name', 'route', 'controlled_substance', 'kind', 'measurement', 'basis',
+  'quantity_name', 'quantity_value', 'quantity_unit', 'dose_unit', 'tier', 'planned_min',
+  'planned_target', 'planned_max', 'tolerance_pct', 'amount_unit', 'actual_amount', 'violation',
+  'override', 'override_reason', 'protocol_notes', 'drug_notes',
+];
+
+// ─── Small helpers ────────────────────────────────────────────────────────────
+
+function drugStr(v) {
+  return v === null || v === undefined ? '' : String(v);
+}
+
+function drugTrim(v) {
+  return drugStr(v).trim();
+}
 
 /**
- * Return true ONLY when running on `file:` or localhost (`localhost`,
- * `127.0.0.1`, `::1`, `[::1]`) AND the query string includes `review=1`.
- *
- * @param {{protocol?: string, hostname?: string, search?: string}} loc
- * @returns {boolean}
+ * Parse a numeric field. '' / null / whitespace → ''. Numbers pass through.
+ * Unparseable text is returned unchanged so validation can flag it.
+ * @param {*} v
+ * @returns {number|string}
  */
-function drugIsReviewAllowed(loc) {
-  if (!loc || typeof loc !== 'object') return false;
-  var proto = String(loc.protocol || '').toLowerCase();
-  var host = String(loc.hostname || '').toLowerCase();
-  var isLocal = proto === 'file:' || host === 'localhost' || host === '127.0.0.1' ||
-    host === '::1' || host === '[::1]';
-  if (!isLocal) return false;
-  var search = String(loc.search || '');
-  if (!search) return false;
-  try {
-    if (typeof URLSearchParams === 'function') {
-      return new URLSearchParams(search).get('review') === '1';
-    }
-  } catch (_) { /* fall through */ }
-  return /(?:^\?|&)review=1(?:&|$)/.test(search);
-}
-
-// ─── Small helpers ───────────────────────────────────────────────────────────
-
-function drugParseBoolean(value) {
-  return value === true || value === 'true' || value === 1 || value === '1';
-}
-
-function drugParseNumeric(value) {
-  if (value === '' || value === null || value === undefined) return '';
-  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
-  var s = String(value).trim();
+function drugNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : '';
+  var s = drugTrim(v);
   if (!s) return '';
-  var n = typeof labtoolsParseNumber === 'function' ? labtoolsParseNumber(s) : Number(s);
-  return Number.isFinite(n) ? n : NaN;
+  var n = typeof labtoolsParseNumber === 'function' ? labtoolsParseNumber(s) : Number(s.replace(/,/g, ''));
+  return Number.isFinite(n) ? n : s;
 }
 
-function drugSanitizeNumeric(value) {
-  var n = drugParseNumeric(value);
-  return n === '' || !Number.isFinite(n) ? '' : n;
+function drugIsNum(v) {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+function drugIsSet(v) {
+  return v !== '' && v !== null && v !== undefined;
+}
+
+/** Remove binary floating-point noise (0.1 × 3 → 0.3). */
+function drugRound(v) {
+  return drugIsNum(v) ? Number(v.toPrecision(12)) : v;
+}
+
+function drugOneOf(v, list, fallback) {
+  return list.indexOf(v) !== -1 ? v : fallback;
+}
+
+function drugNewId(prefix) {
+  return (prefix || 'id') + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
 
 function drugSlug(value) {
-  if (typeof labtoolsSlugify === 'function') return labtoolsSlugify(value) || 'protocol';
-  return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'protocol';
+  var s = typeof labtoolsSlugify === 'function'
+    ? labtoolsSlugify(value)
+    : drugStr(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return s || 'protocol';
+}
+
+function drugPad(n) {
+  return (n < 10 ? '0' : '') + n;
+}
+
+/** Local "YYYY-MM-DD HH:MM" for a ms timestamp. */
+function drugLocalStamp(ms) {
+  var d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.getFullYear() + '-' + drugPad(d.getMonth() + 1) + '-' + drugPad(d.getDate()) +
+    ' ' + drugPad(d.getHours()) + ':' + drugPad(d.getMinutes());
+}
+
+/** Local "YYYYMMDD-HHMM" for file names. */
+function drugFileStamp(ms) {
+  var d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.getFullYear() + drugPad(d.getMonth() + 1) + drugPad(d.getDate()) + '-' +
+    drugPad(d.getHours()) + drugPad(d.getMinutes());
+}
+
+/**
+ * ISO 8601 with the UTC offset that applied when the entry was made,
+ * e.g. "2026-12-13T14:05:09+01:00".
+ * @param {number} ms
+ * @param {number} offsetMin  minutes east of UTC (−Date#getTimezoneOffset())
+ * @returns {string}
+ */
+function drugIsoWithOffset(ms, offsetMin) {
+  if (!Number.isFinite(ms)) return '';
+  var off = Number.isFinite(offsetMin) ? offsetMin : 0;
+  var d = new Date(ms + off * 60000);
+  var sign = off >= 0 ? '+' : '-';
+  var a = Math.abs(off);
+  return d.getUTCFullYear() + '-' + drugPad(d.getUTCMonth() + 1) + '-' + drugPad(d.getUTCDate()) +
+    'T' + drugPad(d.getUTCHours()) + ':' + drugPad(d.getUTCMinutes()) + ':' + drugPad(d.getUTCSeconds()) +
+    sign + drugPad(Math.floor(a / 60)) + ':' + drugPad(a % 60);
 }
 
 function drugTrimFixed(value, digits) {
@@ -102,7 +206,7 @@ function drugTrimFixed(value, digits) {
 }
 
 /**
- * Format a calculated or entered dose/weight amount cleanly (`—` for non-finite).
+ * Format an amount for display (`—` for unset / non-finite).
  * @param {*} value
  * @returns {string}
  */
@@ -120,693 +224,1031 @@ function drugFormatAmount(value) {
   return drugTrimFixed(n, 1);
 }
 
-function drugFormatTimestamp(value) {
-  if (typeof labtoolsFormatTimestamp === 'function') {
-    var d = new Date(value);
-    if (!Number.isNaN(d.getTime())) return labtoolsFormatTimestamp(d.getTime());
-  }
-  var date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value || '');
-  var pad = function (x) { return String(x).padStart(2, '0'); };
-  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
-    ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
-}
-
-function drugFormatOperator(name, id) {
-  var cleanName = String(name || '').trim();
-  var cleanId = String(id || '').trim();
-  if (cleanName && cleanId) return cleanName + ' (' + cleanId + ')';
-  if (cleanName) return cleanName;
-  if (cleanId) return cleanId;
-  return '';
-}
-
-// ─── Protocol & entry sanitisation / normalisation ───────────────────────────
-
-function drugIsRowBlank(drug) {
-  if (!drug || typeof drug !== 'object') return true;
-  return !String(drug.name || '').trim() &&
-    !String(drug.administrationRoute || '').trim() &&
-    !drug.controlledSubstance &&
-    !String(drug.notes || '').trim() &&
-    (drug.minDose === '' || drug.minDose === null || drug.minDose === undefined) &&
-    (drug.exactDose === '' || drug.exactDose === null || drug.exactDose === undefined) &&
-    (drug.maxDose === '' || drug.maxDose === null || drug.maxDose === undefined);
-}
-
-function drugSanitizeDrug(drug, origin, index) {
-  if (!drug || typeof drug !== 'object') return null;
-  var amountUnit = drug.amountUnit !== null && drug.amountUnit !== undefined ? String(drug.amountUnit).trim() : '';
-  var weightUnit = DRUG_WEIGHT_UNITS.indexOf(drug.weightUnit) !== -1 ? drug.weightUnit : 'g';
-  var route = drug.administrationRoute !== null && drug.administrationRoute !== undefined
-    ? String(drug.administrationRoute).trim()
-    : (drug.route !== null && drug.route !== undefined ? String(drug.route).trim() : '');
-  return {
-    id: drug.id !== null && drug.id !== undefined && drug.id !== '' ? String(drug.id) : (origin || 'user') + '-drug-' + ((index || 0) + 1),
-    name: drug.name !== null && drug.name !== undefined ? String(drug.name).trim() : '',
-    administrationRoute: route,
-    controlledSubstance: drugParseBoolean(drug.controlledSubstance),
-    notes: drug.notes !== null && drug.notes !== undefined ? String(drug.notes).trim() : '',
-    minDose: drugSanitizeNumeric(drug.minDose),
-    exactDose: drugSanitizeNumeric(drug.exactDose),
-    maxDose: drugSanitizeNumeric(drug.maxDose),
-    amountUnit: amountUnit || 'mg',
-    weightUnit: weightUnit,
-  };
-}
-
-function drugSanitizeProtocol(protocol, origin, index) {
-  if (!protocol || typeof protocol !== 'object') return null;
-  var orig = origin || protocol._origin || 'user';
-  var rawDrugs = Array.isArray(protocol.drugs) ? protocol.drugs : [];
-  return {
-    id: protocol.id !== null && protocol.id !== undefined && protocol.id !== ''
-      ? String(protocol.id)
-      : orig + '-protocol-' + ((index || 0) + 1),
-    name: protocol.name !== null && protocol.name !== undefined ? String(protocol.name).trim() : '',
-    iacucProtocolId: protocol.iacucProtocolId !== null && protocol.iacucProtocolId !== undefined
-      ? String(protocol.iacucProtocolId).trim()
-      : (protocol.iacucId !== null && protocol.iacucId !== undefined ? String(protocol.iacucId).trim() : ''),
-    notes: protocol.notes !== null && protocol.notes !== undefined ? String(protocol.notes).trim() : '',
-    drugs: rawDrugs.map(function (d, i) { return drugSanitizeDrug(d, orig, i); }).filter(Boolean),
-    _origin: orig,
-  };
-}
-
-function drugSanitizeProtocolList(protocols, origin) {
-  return (Array.isArray(protocols) ? protocols : [])
-    .map(function (p, i) { return drugSanitizeProtocol(p, origin, i); })
-    .filter(Boolean);
-}
-
-function drugSanitizeEntry(entry) {
-  if (!entry || typeof entry !== 'object') return null;
-  return {
-    id: entry.id !== null && entry.id !== undefined && entry.id !== ''
-      ? String(entry.id)
-      : 'entry-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
-    timestamp: entry.timestamp !== null && entry.timestamp !== undefined ? String(entry.timestamp) : new Date().toISOString(),
-    protocolStorageKey: entry.protocolStorageKey !== null && entry.protocolStorageKey !== undefined ? String(entry.protocolStorageKey) : '',
-    protocolOrigin: entry.protocolOrigin !== null && entry.protocolOrigin !== undefined ? String(entry.protocolOrigin) : '',
-    protocolId: entry.protocolId !== null && entry.protocolId !== undefined ? String(entry.protocolId) : '',
-    protocolName: entry.protocolName !== null && entry.protocolName !== undefined ? String(entry.protocolName).trim() : '',
-    iacucProtocolId: entry.iacucProtocolId !== null && entry.iacucProtocolId !== undefined ? String(entry.iacucProtocolId).trim() : '',
-    animalId: entry.animalId !== null && entry.animalId !== undefined ? String(entry.animalId).trim() : '',
-    animalWeight: drugSanitizeNumeric(entry.animalWeight),
-    animalWeightUnit: DRUG_WEIGHT_UNITS.indexOf(entry.animalWeightUnit) !== -1 ? entry.animalWeightUnit : 'g',
-    animalWeightGrams: drugSanitizeNumeric(entry.animalWeightGrams),
-    operatorName: entry.operatorName !== null && entry.operatorName !== undefined ? String(entry.operatorName).trim() : '',
-    operatorId: entry.operatorId !== null && entry.operatorId !== undefined ? String(entry.operatorId).trim() : '',
-    drugId: entry.drugId !== null && entry.drugId !== undefined ? String(entry.drugId) : '',
-    drugName: entry.drugName !== null && entry.drugName !== undefined ? String(entry.drugName).trim() : '',
-    administrationRoute: entry.administrationRoute !== null && entry.administrationRoute !== undefined ? String(entry.administrationRoute).trim() : '',
-    controlledSubstance: drugParseBoolean(entry.controlledSubstance),
-    plannedMinAmount: drugSanitizeNumeric(entry.plannedMinAmount),
-    plannedExactAmount: drugSanitizeNumeric(entry.plannedExactAmount),
-    plannedMaxAmount: drugSanitizeNumeric(entry.plannedMaxAmount),
-    actualAmountGiven: drugSanitizeNumeric(entry.actualAmountGiven),
-    amountUnit: entry.amountUnit !== null && entry.amountUnit !== undefined ? String(entry.amountUnit).trim() : '',
-    doseWeightUnit: DRUG_WEIGHT_UNITS.indexOf(entry.doseWeightUnit) !== -1 ? entry.doseWeightUnit : 'g',
-    protocolNotes: entry.protocolNotes !== null && entry.protocolNotes !== undefined ? String(entry.protocolNotes).trim() : '',
-    drugNotes: entry.drugNotes !== null && entry.drugNotes !== undefined ? String(entry.drugNotes).trim() : '',
-  };
-}
-
-function drugNormalizeDrug(drug, index) {
-  var out = {
-    id: drug.id || 'drug-' + drugSlug(drug.name || 'row-' + ((index || 0) + 1)),
-    name: String(drug.name || '').trim(),
-    amountUnit: String(drug.amountUnit || '').trim(),
-    weightUnit: DRUG_WEIGHT_UNITS.indexOf(drug.weightUnit) !== -1 ? drug.weightUnit : 'g',
-    controlledSubstance: !!drug.controlledSubstance,
-  };
-  var minN = drugParseNumeric(drug.minDose);
-  var exactN = drugParseNumeric(drug.exactDose);
-  var maxN = drugParseNumeric(drug.maxDose);
-  if (minN !== '' && Number.isFinite(minN)) out.minDose = minN;
-  if (exactN !== '' && Number.isFinite(exactN)) out.exactDose = exactN;
-  if (maxN !== '' && Number.isFinite(maxN)) out.maxDose = maxN;
-  var route = String(drug.administrationRoute || '').trim();
-  if (route) out.administrationRoute = route;
-  var notes = String(drug.notes || '').trim();
-  if (notes) out.notes = notes;
-  return out;
-}
-
-function drugNormalizeProtocol(protocol) {
-  var p = protocol || {};
-  var nonBlank = (Array.isArray(p.drugs) ? p.drugs : []).filter(function (d) { return !drugIsRowBlank(d); });
-  var out = {
-    id: p.id || 'custom-' + drugSlug(p.name || 'protocol'),
-    name: String(p.name || '').trim(),
-    drugs: nonBlank.map(function (d, i) { return drugNormalizeDrug(d, i); }),
-  };
-  var iacuc = String(p.iacucProtocolId || '').trim();
-  if (iacuc) out.iacucProtocolId = iacuc;
-  var notes = String(p.notes || '').trim();
-  if (notes) out.notes = notes;
-  return out;
+function drugUnitLabel(unit) {
+  return Object.prototype.hasOwnProperty.call(DRUG_UNIT_LABELS, unit) ? DRUG_UNIT_LABELS[unit] : drugStr(unit);
 }
 
 /**
- * Canonical content signature of a protocol (ignoring internal ids / rowIds / blank rows).
- * Used to detect unsaved edits to a saved or built-in protocol for audit integrity.
- * @param {Object} protocol
+ * Canonical spelling of a typed amount unit: matches the suggestion list
+ * case-insensitively ("ML" → "mL", "ul"/"uL" → "µL", "mcg" → "µg").
+ * Unknown units are kept as typed (trimmed).
+ * @param {string} text
  * @returns {string}
  */
-function drugProtocolSignature(protocol) {
-  var p = protocol || {};
-  var drugs = (Array.isArray(p.drugs) ? p.drugs : [])
-    .filter(function (d) { return !drugIsRowBlank(d); })
-    .map(function (d) {
-      var minN = drugParseNumeric(d.minDose);
-      var exactN = drugParseNumeric(d.exactDose);
-      var maxN = drugParseNumeric(d.maxDose);
-      return [
-        String(d.name || '').trim(),
-        String(d.administrationRoute || '').trim(),
-        !!d.controlledSubstance,
-        minN === '' ? '' : (Number.isFinite(minN) ? minN : String(d.minDose)),
-        exactN === '' ? '' : (Number.isFinite(exactN) ? exactN : String(d.exactDose)),
-        maxN === '' ? '' : (Number.isFinite(maxN) ? maxN : String(d.maxDose)),
-        String(d.amountUnit || '').trim(),
-        String(d.weightUnit || 'g'),
-        String(d.notes || '').trim(),
-      ];
-    });
-  return JSON.stringify([
-    String(p.name || '').trim(),
-    String(p.iacucProtocolId || '').trim(),
-    String(p.notes || '').trim(),
-    drugs,
-  ]);
+function drugCanonicalAmountUnit(text) {
+  var s = drugTrim(text);
+  if (!s) return '';
+  var key = s.toLowerCase().replace(/^u(?=[a-z])/, 'µ').replace(/^μ/, 'µ').replace(/^mc(?=g$)/, 'µ');
+  for (var i = 0; i < DRUG_AMOUNT_UNITS.length; i++) {
+    if (DRUG_AMOUNT_UNITS[i].toLowerCase() === key) return DRUG_AMOUNT_UNITS[i];
+  }
+  var singular = { drop: 'drops', spray: 'sprays', application: 'applications', puff: 'puffs', tablet: 'tablets' };
+  if (singular[key]) return singular[key];
+  return s;
 }
 
 /**
- * True when the draft diverges from its saved source protocol.
- * @param {Object} draft
- * @param {Object|null} saved
- * @returns {boolean}
+ * Canonical route: a list code or label typed in any case becomes the code
+ * ("sc" → "SC", "subcutaneous" → "SC"). Free text is kept as typed.
+ * @param {string} text
+ * @returns {string}
  */
-function drugIsProtocolDirty(draft, saved) {
-  if (!saved) return false;
-  return drugProtocolSignature(draft) !== drugProtocolSignature(saved);
+function drugCanonicalRoute(text) {
+  var s = drugTrim(text);
+  if (!s) return '';
+  var key = s.toLowerCase();
+  for (var i = 0; i < DRUG_ROUTES.length; i++) {
+    var r = DRUG_ROUTES[i];
+    if (r.code.toLowerCase() === key || r.label.toLowerCase() === key ||
+        (r.code + ' — ' + r.label).toLowerCase() === key) return r.code;
+  }
+  return s;
 }
 
-function drugStorageKeyForProtocol(protocol) {
-  if (!protocol || !protocol.id) return '';
-  return (protocol._origin || 'saved') + ':' + protocol.id;
+// ─── Model: blank, sanitize, defaults ────────────────────────────────────────
+
+function drugBlankTier() {
+  return { upTo: '', min: '', target: '', max: '' };
 }
 
-// ─── Protocol validation ─────────────────────────────────────────────────────
-
-/**
- * Validate a single drug row. Enforces positive doses and min <= exact <= max.
- * @param {Object} drug
- * @returns {{blank: boolean, errors: Object, messages: Object, issues: string[]}}
- */
-function drugValidateRow(drug) {
-  var errors = {
-    name: false,
-    minDose: false,
-    exactDose: false,
-    maxDose: false,
-    unit: false,
+function drugBlankDrug() {
+  return {
+    id: drugNewId('d'), name: '', route: '', controlled: false, notes: '',
+    basis: '', perUnit: '', quantityName: '', amountUnit: '',
+    kind: '', measurement: '', tierBy: '', tierUnit: '',
+    tiers: [drugBlankTier()],
   };
-  var messages = {};
-  var issues = [];
-  if (drugIsRowBlank(drug)) return { blank: true, errors: errors, messages: messages, issues: issues };
+}
 
-  var label = String(drug.name || '').trim() || 'Unnamed drug';
-  function fail(field, cellMsg, issueMsg) {
-    errors[field] = true;
-    if (!messages[field]) messages[field] = cellMsg;
-    issues.push(issueMsg);
-  }
+function drugBlankProtocol() {
+  return {
+    id: drugNewId('p'), name: '', iacucId: '', notes: '',
+    mode: '', tolerancePct: '', drugs: [drugBlankDrug()],
+  };
+}
 
-  if (!String(drug.name || '').trim()) {
-    fail('name', 'Required', 'Each non-blank drug row needs a drug name.');
-  }
-
-  var minVal = drugParseNumeric(drug.minDose);
-  var exactVal = drugParseNumeric(drug.exactDose);
-  var maxVal = drugParseNumeric(drug.maxDose);
-  var hasMin = minVal !== '';
-  var hasExact = exactVal !== '';
-  var hasMax = maxVal !== '';
-
-  if (!hasMin && !hasExact && !hasMax) {
-    fail('exactDose', 'Enter a dose', '"' + label + '" needs at least one of Min, Exact, or Max dose.');
-    errors.minDose = true;
-    errors.maxDose = true;
-  }
-
-  [['minDose', 'min', minVal], ['exactDose', 'exact', exactVal], ['maxDose', 'max', maxVal]].forEach(function (pair) {
-    var field = pair[0], word = pair[1], val = pair[2];
-    if (val === '') return;
-    if (!Number.isFinite(val)) {
-      fail(field, 'Enter a number', '"' + label + '" ' + word + ' dose must be a number.');
-    } else if (val <= 0) {
-      fail(field, 'Must be > 0', '"' + label + '" ' + word + ' dose must be greater than 0.');
-    }
-  });
-
-  var minOk = Number.isFinite(minVal) && minVal > 0;
-  var exactOk = Number.isFinite(exactVal) && exactVal > 0;
-  var maxOk = Number.isFinite(maxVal) && maxVal > 0;
-
-  if (minOk && exactOk && minVal > exactVal) {
-    fail('minDose', 'Must be ≤ exact', '"' + label + '" must satisfy min ≤ exact.');
-    if (!errors.exactDose) { errors.exactDose = true; messages.exactDose = 'Must be ≥ min'; }
-  }
-  if (exactOk && maxOk && exactVal > maxVal) {
-    fail('exactDose', 'Must be ≤ max', '"' + label + '" must satisfy exact ≤ max.');
-    if (!errors.maxDose) { errors.maxDose = true; messages.maxDose = 'Must be ≥ exact'; }
-  }
-  if (minOk && maxOk && minVal > maxVal) {
-    fail('minDose', 'Must be ≤ max', '"' + label + '" must satisfy min ≤ max.');
-    if (!errors.maxDose) { errors.maxDose = true; messages.maxDose = 'Must be ≥ min'; }
-  }
-
-  if (!String(drug.amountUnit || '').trim()) {
-    fail('unit', 'Enter an amount unit', '"' + label + '" needs an amount unit.');
-  } else if (DRUG_WEIGHT_UNITS.indexOf(drug.weightUnit) === -1) {
-    fail('unit', 'Choose g or kg', '"' + label + '" needs a valid body-weight unit (g or kg).');
-  }
-
-  return { blank: false, errors: errors, messages: messages, issues: issues };
+function drugSanitizeTier(raw) {
+  var t = raw && typeof raw === 'object' ? raw : {};
+  return { upTo: drugNum(t.upTo), min: drugNum(t.min), target: drugNum(t.target), max: drugNum(t.max) };
 }
 
 /**
- * Validate an entire protocol draft.
+ * Coerce any object into the drug shape. Enumerations outside their lists
+ * become '' (= default); numbers are parsed; ids are kept or generated.
+ */
+function drugSanitizeDrug(raw) {
+  var d = raw && typeof raw === 'object' ? raw : {};
+  var tiers = Array.isArray(d.tiers) && d.tiers.length ? d.tiers.map(drugSanitizeTier) : [drugBlankTier()];
+  return {
+    id: drugTrim(d.id) || drugNewId('d'),
+    name: drugTrim(d.name),
+    route: drugCanonicalRoute(d.route),
+    controlled: d.controlled === true || d.controlled === 'true',
+    notes: drugStr(d.notes).trim(),
+    basis: drugOneOf(d.basis, DRUG_BASES, ''),
+    perUnit: drugTrim(d.perUnit),
+    quantityName: drugTrim(d.quantityName),
+    amountUnit: drugCanonicalAmountUnit(d.amountUnit),
+    kind: drugOneOf(d.kind, DRUG_KINDS, ''),
+    measurement: drugOneOf(d.measurement, DRUG_MEASUREMENTS, ''),
+    tierBy: drugOneOf(d.tierBy, DRUG_TIER_ATTRS, ''),
+    tierUnit: drugTrim(d.tierUnit),
+    tiers: tiers,
+  };
+}
+
+function drugSanitizeProtocol(raw) {
+  var p = raw && typeof raw === 'object' ? raw : {};
+  return {
+    id: drugTrim(p.id) || drugNewId('p'),
+    name: drugTrim(p.name),
+    iacucId: drugTrim(p.iacucId),
+    notes: drugStr(p.notes).trim(),
+    mode: drugOneOf(p.mode, DRUG_MODES, ''),
+    tolerancePct: drugNum(p.tolerancePct),
+    drugs: Array.isArray(p.drugs) ? p.drugs.map(drugSanitizeDrug) : [],
+  };
+}
+
+function drugIsTierBlank(t) {
+  return !drugIsSet(t.min) && !drugIsSet(t.target) && !drugIsSet(t.max) && !drugIsSet(t.upTo);
+}
+
+/** A drug row with nothing typed into it (ignored on save and in validation). */
+function drugIsDrugBlank(d) {
+  if (!d) return true;
+  if (drugTrim(d.name) || drugTrim(d.route) || drugTrim(d.notes) || drugTrim(d.quantityName)) return false;
+  if (d.controlled) return false;
+  var tiers = Array.isArray(d.tiers) ? d.tiers : [];
+  return tiers.every(drugIsTierBlank);
+}
+
+/**
+ * The drug with every default resolved (values untouched).
+ * @param {Object} drug
+ * @returns {Object}
+ */
+function drugEffectiveDrug(drug) {
+  var d = drugSanitizeDrug(drug);
+  var basis = d.basis || DRUG_DEFAULTS.basis;
+  var measurement = d.measurement || DRUG_DEFAULTS.measurement;
+  var perUnit = d.perUnit;
+  if (basis === 'weight') perUnit = drugOneOf(perUnit, Object.keys(DRUG_WEIGHT_UNITS), DRUG_DEFAULTS.perUnit.weight);
+  else if (basis === 'area') perUnit = drugOneOf(perUnit, Object.keys(DRUG_AREA_UNITS), DRUG_DEFAULTS.perUnit.area);
+  else if (basis === 'fixed') perUnit = '';
+  var tiered = d.tiers.length > 1;
+  var tierBy = tiered ? (d.tierBy || DRUG_DEFAULTS.tierBy) : '';
+  var tierUnit = '';
+  if (tierBy === 'age') tierUnit = drugOneOf(d.tierUnit, Object.keys(DRUG_AGE_UNITS), DRUG_DEFAULTS.tierUnit.age);
+  else if (tierBy === 'weight') tierUnit = drugOneOf(d.tierUnit, Object.keys(DRUG_WEIGHT_UNITS), DRUG_DEFAULTS.tierUnit.weight);
+  return {
+    id: d.id, name: d.name, route: d.route, controlled: d.controlled, notes: d.notes,
+    basis: basis,
+    perUnit: perUnit,
+    quantityName: basis === 'custom' ? d.quantityName : '',
+    amountUnit: d.amountUnit || (measurement === 'estimated' ? DRUG_DEFAULTS.amountUnitEstimated : DRUG_DEFAULTS.amountUnit),
+    kind: d.kind || DRUG_DEFAULTS.kind,
+    measurement: measurement,
+    tierBy: tierBy,
+    tierUnit: tierUnit,
+    tiers: d.tiers.map(function (t, i) {
+      return { upTo: i === d.tiers.length - 1 ? '' : t.upTo, min: t.min, target: t.target, max: t.max };
+    }),
+  };
+}
+
+function drugEffectiveProtocol(protocol) {
+  var p = drugSanitizeProtocol(protocol);
+  return {
+    id: p.id, name: p.name, iacucId: p.iacucId, notes: p.notes,
+    mode: p.mode || DRUG_DEFAULTS.mode,
+    tolerancePct: drugIsSet(p.tolerancePct) ? p.tolerancePct : DRUG_DEFAULTS.tolerancePct,
+    drugs: p.drugs.map(drugEffectiveDrug),
+  };
+}
+
+/**
+ * Write every default into the protocol and drop blank drug rows. Exact
+ * drugs lose their (hidden) Min/Max. Used on save, export, and Step 2.
  * @param {Object} protocol
- * @returns {{ok: boolean, protocolNameError: boolean, activeRows: Array, rowStates: Array, rowIssues: string[], issues: string[]}}
+ * @returns {Object}
+ */
+function drugRealizeDefaults(protocol) {
+  var p = drugEffectiveProtocol(protocol);
+  p.drugs = p.drugs.filter(function (d) { return !drugIsDrugBlank(d); }).map(function (d) {
+    if (d.kind === 'exact') {
+      d.tiers = d.tiers.map(function (t) { return { upTo: t.upTo, min: '', target: t.target, max: '' }; });
+    }
+    return d;
+  });
+  return p;
+}
+
+/**
+ * Which fields of a draft are still showing a grey default.
+ * @param {Object} drug  raw (unrealized) drug
+ * @returns {Object<string, boolean>}
+ */
+function drugDefaultedFields(drug) {
+  var d = drugSanitizeDrug(drug);
+  return {
+    basis: !d.basis,
+    perUnit: !d.perUnit,
+    amountUnit: !d.amountUnit,
+    kind: !d.kind,
+    measurement: !d.measurement,
+    tierBy: !d.tierBy,
+    tierUnit: !d.tierUnit,
+  };
+}
+
+// ─── Labels ──────────────────────────────────────────────────────────────────
+
+/** "mg/g", "mg/mm²", "µL/cm lesion", "mg per animal". */
+function drugDoseUnitLabel(drug) {
+  var d = drugEffectiveDrug(drug);
+  if (d.basis === 'fixed') return d.amountUnit + ' per animal';
+  if (d.basis === 'custom') return d.amountUnit + '/' + (d.perUnit || '?') + (d.quantityName ? ' ' + d.quantityName : '');
+  return d.amountUnit + '/' + drugUnitLabel(d.perUnit);
+}
+
+/** Same as drugDoseUnitLabel but ASCII-friendly for CSV ("mg/mm2", "mg/animal"). */
+function drugDoseUnitCsv(drug) {
+  var d = drugEffectiveDrug(drug);
+  if (d.basis === 'fixed') return d.amountUnit + '/animal';
+  return d.amountUnit + '/' + (d.perUnit || '');
+}
+
+/** Tier range label: "< 150 d", "150–300 d", "≥ 300 d"; '' when untiered. */
+function drugTierLabel(drug, index) {
+  var d = drugEffectiveDrug(drug);
+  if (d.tiers.length < 2 || !d.tierBy) return '';
+  var unit = drugUnitLabel(d.tierUnit);
+  var attr = d.tierBy === 'age' ? 'age' : 'weight';
+  var lo = index > 0 ? d.tiers[index - 1].upTo : '';
+  var hi = index < d.tiers.length - 1 ? d.tiers[index].upTo : '';
+  var f = function (v) { return drugIsNum(v) ? drugFormatAmount(v) : '?'; };
+  if (index === 0) return attr + ' < ' + f(hi) + ' ' + unit;
+  if (index === d.tiers.length - 1) return attr + ' ≥ ' + f(lo) + ' ' + unit;
+  return attr + ' ' + f(lo) + '–' + f(hi) + ' ' + unit;
+}
+
+/**
+ * One-line summary of a drug for its collapsed card.
+ * e.g. "0.05–0.1 mg/g · target 0.08 · SC", "~1–2 drops per animal · Ophthalmic".
+ */
+function drugSummary(drug) {
+  var d = drugEffectiveDrug(drug);
+  var unit = drugDoseUnitLabel(d);
+  var approx = d.measurement === 'estimated' ? '~' : '';
+  var parts = [];
+  function valueText(t) {
+    if (d.kind === 'exact') return drugIsNum(t.target) ? approx + drugFormatAmount(t.target) + ' ' + unit : '';
+    var lo = drugIsNum(t.min) ? drugFormatAmount(t.min) : '';
+    var hi = drugIsNum(t.max) ? drugFormatAmount(t.max) : '';
+    var s = lo && hi ? (lo === hi ? lo : lo + '–' + hi) : (lo ? '≥ ' + lo : (hi ? '≤ ' + hi : ''));
+    var text = s ? approx + s + ' ' + unit : '';
+    if (drugIsNum(t.target) && !(lo && hi && lo === hi)) text += (text ? ' · ' : '') + 'target ' + drugFormatAmount(t.target);
+    return text;
+  }
+  if (d.tiers.length > 1) parts.push(d.tiers.length + ' tiers by ' + d.tierBy);
+  else {
+    var v = valueText(d.tiers[0]);
+    parts.push(v || unit);
+  }
+  if (d.route) parts.push(d.route);
+  return parts.join(' · ');
+}
+
+// ─── Validation ──────────────────────────────────────────────────────────────
+
+/**
+ * Validate a protocol (draft or saved). Blank drug rows are ignored.
+ *
+ * Both modes: protocol name; drug name; custom basis needs quantity name + unit;
+ * numbers must parse and be ≥ 0 (Target/Max > 0); Min ≤ Target ≤ Max for
+ * whatever is filled; tier thresholds positive and increasing.
+ * Strict mode adds: Range → Min and Max (and Target unless estimated);
+ * Exact → Target.
+ *
+ * @param {Object} protocol
+ * @returns {{ ok: boolean, issues: Array<{scope: string, drugIndex: number, tierIndex: number, field: string, message: string}>, activeCount: number }}
  */
 function drugValidateProtocol(protocol) {
-  var p = protocol || {};
-  var drugs = Array.isArray(p.drugs) ? p.drugs : [];
-  var rowStates = drugs.map(drugValidateRow);
-  var activeRows = [];
-  var rowIssues = [];
-  rowStates.forEach(function (rs, index) {
-    if (rs.blank) return;
-    activeRows.push({ rowIndex: index, drug: drugs[index] });
-    rs.issues.forEach(function (iss) { rowIssues.push(iss); });
-  });
-  var protocolNameError = !String(p.name || '').trim();
+  var p = drugEffectiveProtocol(protocol);
   var issues = [];
-  if (protocolNameError) issues.push('Protocol name is required.');
-  if (!activeRows.length) issues.push('Add at least one drug row.');
-  rowIssues.forEach(function (iss) { issues.push(iss); });
-  return {
-    ok: issues.length === 0,
-    protocolNameError: protocolNameError,
-    activeRows: activeRows,
-    rowStates: rowStates,
-    rowIssues: rowIssues,
-    issues: issues,
-  };
+  function add(scope, drugIndex, tierIndex, field, message) {
+    issues.push({ scope: scope, drugIndex: drugIndex, tierIndex: tierIndex, field: field, message: message });
+  }
+  if (!p.name) add('protocol', -1, -1, 'name', 'Enter a protocol name.');
+  if (!drugIsNum(p.tolerancePct) || p.tolerancePct < 0 || p.tolerancePct > 100) {
+    add('protocol', -1, -1, 'tolerancePct', 'Tolerance must be a number from 0 to 100.');
+  }
+  var strict = p.mode === 'strict';
+  var active = 0;
+  p.drugs.forEach(function (d, di) {
+    if (drugIsDrugBlank(d)) return;
+    active += 1;
+    if (!d.name) add('drug', di, -1, 'name', 'Enter a drug name.');
+    if (d.basis === 'custom') {
+      if (!d.quantityName) add('drug', di, -1, 'quantityName', 'Name the measured quantity.');
+      if (!d.perUnit) add('drug', di, -1, 'perUnit', 'Enter the quantity unit.');
+    }
+    var tiered = d.tiers.length > 1;
+    var prevUpTo = 0;
+    d.tiers.forEach(function (t, ti) {
+      if (tiered && ti < d.tiers.length - 1) {
+        if (!drugIsSet(t.upTo)) add('tier', di, ti, 'upTo', 'Enter where this tier ends.');
+        else if (!drugIsNum(t.upTo)) add('tier', di, ti, 'upTo', 'Enter a number.');
+        else if (t.upTo <= prevUpTo) {
+          add('tier', di, ti, 'upTo', ti === 0 ? 'Must be greater than 0.' : 'Must be greater than the previous tier.');
+        } else prevUpTo = t.upTo;
+      }
+      var fields = d.kind === 'exact' ? ['target'] : ['min', 'target', 'max'];
+      var bad = {};
+      fields.forEach(function (f) {
+        var v = t[f];
+        if (!drugIsSet(v)) return;
+        if (!drugIsNum(v)) { add('tier', di, ti, f, 'Enter a number.'); bad[f] = true; return; }
+        if (v < 0) { add('tier', di, ti, f, 'Must be 0 or more.'); bad[f] = true; return; }
+        if (v === 0 && f !== 'min') { add('tier', di, ti, f, 'Must be greater than 0.'); bad[f] = true; }
+      });
+      var ok = function (f) { return fields.indexOf(f) !== -1 && drugIsNum(t[f]) && !bad[f]; };
+      if (ok('min') && ok('max') && t.min > t.max) add('tier', di, ti, 'max', 'Max must be ≥ Min.');
+      if (ok('min') && ok('target') && t.target < t.min) add('tier', di, ti, 'target', 'Target must be ≥ Min.');
+      if (ok('target') && ok('max') && t.target > t.max) add('tier', di, ti, 'target', 'Target must be ≤ Max.');
+      if (strict) {
+        if (d.kind === 'exact') {
+          if (!drugIsSet(t.target)) add('tier', di, ti, 'target', 'Strict mode: enter the exact amount.');
+        } else {
+          if (!drugIsSet(t.min)) add('tier', di, ti, 'min', 'Strict mode: enter a minimum.');
+          if (!drugIsSet(t.max)) add('tier', di, ti, 'max', 'Strict mode: enter a maximum.');
+          if (d.measurement !== 'estimated' && !drugIsSet(t.target)) {
+            add('tier', di, ti, 'target', 'Strict mode: enter a target.');
+          }
+        }
+      }
+    });
+  });
+  if (!active) add('protocol', -1, -1, 'drugs', 'Add at least one drug.');
+  return { ok: issues.length === 0, issues: issues, activeCount: active };
 }
 
-// ─── Dose calculations & safety guardrails ───────────────────────────────────
+// ─── Conversions ─────────────────────────────────────────────────────────────
+
+function drugConvert(table, value, from, to) {
+  if (!drugIsNum(value) || !table[from] || !table[to]) return NaN;
+  return drugRound(value * table[from] / table[to]);
+}
+
+/** Age conversion with 1 wk = 7 d and 1 mo = 30 d (agreed convention). */
+function drugConvertAge(value, from, to) { return drugConvert(DRUG_AGE_UNITS, value, from, to); }
+function drugConvertWeight(value, from, to) { return drugConvert(DRUG_WEIGHT_UNITS, value, from, to); }
+function drugConvertArea(value, from, to) { return drugConvert(DRUG_AREA_UNITS, value, from, to); }
 
 /**
- * Calculate min, exact and max amounts for one drug row using labtools-calc.js.
- * @param {Object} drug
- * @param {number} animalWeight
- * @param {string} animalWeightUnit 'g' | 'kg'
- * @returns {{drug: Object, minAmount: (number|''), exactAmount: (number|''), maxAmount: (number|'')}}
+ * What Step 2 must ask for, given the protocol.
+ * @param {Object} protocol
+ * @returns {{ weight: boolean, age: boolean, ageUnit: string, ageUnits: string[], quantityDrugIds: string[] }}
  */
-function drugCalculateRow(drug, animalWeight, animalWeightUnit) {
-  var minD = drugParseNumeric(drug.minDose);
-  var exactD = drugParseNumeric(drug.exactDose);
-  var maxD = drugParseNumeric(drug.maxDose);
-  var calc = function (d) {
-    if (d === '' || !Number.isFinite(d) || d <= 0) return '';
-    var amt = calcDoseFromBodyWeight(d, drug.weightUnit, animalWeight, animalWeightUnit);
-    return Number.isFinite(amt) ? amt : '';
-  };
-  return {
-    drug: drug,
-    minAmount: calc(minD),
-    exactAmount: calc(exactD),
-    maxAmount: calc(maxD),
-  };
+function drugSubjectNeeds(protocol) {
+  var p = drugRealizeDefaults(protocol);
+  var out = { weight: false, age: false, ageUnit: DRUG_DEFAULTS.tierUnit.age, ageUnits: [], quantityDrugIds: [] };
+  p.drugs.forEach(function (d) {
+    if (d.basis === 'weight' || d.tierBy === 'weight') out.weight = true;
+    if (d.tierBy === 'age') {
+      if (!out.age) out.ageUnit = d.tierUnit;
+      out.age = true;
+      if (out.ageUnits.indexOf(d.tierUnit) === -1) out.ageUnits.push(d.tierUnit);
+    }
+    if (d.basis === 'area' || d.basis === 'custom') out.quantityDrugIds.push(d.id);
+  });
+  return out;
 }
 
+// ─── Calculation ─────────────────────────────────────────────────────────────
+
 /**
- * Evaluate an actual-amount entry against safety guardrails (D-15):
- *   - BLOCK if non-numeric or < 0
- *   - BLOCK if actual > maxAmount (exceeds maximum dose cap)
- *   - WARN if |actual - exactAmount| / exactAmount > 10%
- *   - WARN if actual < minAmount
+ * Planned amounts for one (realized) drug and one animal.
  *
- * @param {*} actualRaw
- * @param {{drug: Object, minAmount: (number|''), exactAmount: (number|''), maxAmount: (number|'')}} calcRow
+ * @param {Object} drug
+ * @param {{ weight?: *, weightUnit?: string, age?: *, ageUnit?: string, quantity?: *, quantityUnit?: string }} subject
  * @returns {{
- *   empty: boolean,
- *   value: (number|''),
- *   blocked: boolean,
- *   blockCode: (string|null),
- *   blockReason: (string|null),
- *   warnings: Array<{code: string, message: string}>,
- *   deviationPct: (number|null)
+ *   status: 'ok'|'missing'|'invalid', missing: string[],
+ *   tierIndex: number, tierLabel: string, ageInTierUnit: (number|string),
+ *   multiplier: number, quantity: (number|string), quantityUnit: string,
+ *   min: (number|null), target: (number|null), max: (number|null),
+ *   unit: string, approx: boolean, doseUnit: string
  * }}
  */
-function drugCheckActualAmount(actualRaw, calcRow) {
-  var unit = (calcRow && calcRow.drug && calcRow.drug.amountUnit) || '';
-  var name = (calcRow && calcRow.drug && calcRow.drug.name) || 'Drug';
-  var parsed = drugParseNumeric(actualRaw);
-  if (parsed === '') {
-    return { empty: true, value: '', blocked: false, blockCode: null, blockReason: null, warnings: [], deviationPct: null };
+function drugCalculate(drug, subject) {
+  var d = drugEffectiveDrug(drug);
+  var s = subject || {};
+  var out = {
+    status: 'ok', missing: [], tierIndex: 0, tierLabel: '', ageInTierUnit: '',
+    multiplier: NaN, quantity: '', quantityUnit: '',
+    min: null, target: null, max: null,
+    unit: d.amountUnit, approx: d.measurement === 'estimated', doseUnit: drugDoseUnitLabel(d),
+  };
+  var weight = drugNum(s.weight);
+  var weightUnit = drugOneOf(s.weightUnit, Object.keys(DRUG_WEIGHT_UNITS), DRUG_DEFAULTS.entryWeightUnit);
+  var needsWeight = d.basis === 'weight' || d.tierBy === 'weight';
+  if (needsWeight) {
+    if (!drugIsSet(weight)) out.missing.push('weight');
+    else if (!drugIsNum(weight) || weight <= 0) out.status = 'invalid';
   }
-  if (!Number.isFinite(parsed) || parsed < 0) {
-    return {
-      empty: false,
-      value: NaN,
-      blocked: true,
-      blockCode: 'invalid',
-      blockReason: '"' + name + '" actual amount must be 0 or greater.',
-      warnings: [],
-      deviationPct: null,
-    };
-  }
-
-  var eps = 1e-12;
-  var warnings = [];
-  var deviationPct = null;
-
-  if (calcRow && calcRow.exactAmount !== '' && Number.isFinite(calcRow.exactAmount) && calcRow.exactAmount > 0) {
-    var rel = (parsed - calcRow.exactAmount) / calcRow.exactAmount;
-    deviationPct = rel * 100;
-    if (Math.abs(rel) > 0.10 + 1e-9) {
-      var dir = rel > 0 ? 'above' : 'below';
-      warnings.push({
-        code: 'deviation-over-10pct',
-        message: Math.abs(deviationPct).toFixed(1) + '% ' + dir + ' planned exact dose (' +
-          drugFormatAmount(calcRow.exactAmount) + ' ' + unit + ').',
-      });
+  // Tier
+  if (d.tierBy) {
+    var attrValue = NaN;
+    if (d.tierBy === 'age') {
+      var age = drugNum(s.age);
+      var ageUnit = drugOneOf(s.ageUnit, Object.keys(DRUG_AGE_UNITS), d.tierUnit);
+      if (!drugIsSet(age)) out.missing.push('age');
+      else if (!drugIsNum(age) || age < 0) out.status = 'invalid';
+      else {
+        attrValue = drugConvertAge(age, ageUnit, d.tierUnit);
+        out.ageInTierUnit = attrValue;
+      }
+    } else if (drugIsNum(weight) && weight > 0) {
+      attrValue = drugConvertWeight(weight, weightUnit, d.tierUnit);
+    }
+    if (Number.isFinite(attrValue)) {
+      var idx = d.tiers.length - 1;
+      for (var i = 0; i < d.tiers.length - 1; i++) {
+        if (drugIsNum(d.tiers[i].upTo) && attrValue < d.tiers[i].upTo) { idx = i; break; }
+      }
+      out.tierIndex = idx;
+      out.tierLabel = drugTierLabel(d, idx);
     }
   }
-
-  if (calcRow && calcRow.minAmount !== '' && Number.isFinite(calcRow.minAmount) && parsed < calcRow.minAmount - eps) {
-    warnings.push({
-      code: 'below-min',
-      message: 'Below planned minimum dose (' + drugFormatAmount(calcRow.minAmount) + ' ' + unit + ').',
-    });
+  // Multiplier
+  if (d.basis === 'fixed') out.multiplier = 1;
+  else if (d.basis === 'weight') {
+    if (drugIsNum(weight) && weight > 0) out.multiplier = drugConvertWeight(weight, weightUnit, d.perUnit);
+  } else {
+    var q = drugNum(s.quantity);
+    out.quantity = q;
+    if (d.basis === 'area') {
+      var qUnit = drugOneOf(s.quantityUnit, Object.keys(DRUG_AREA_UNITS), d.perUnit);
+      out.quantityUnit = qUnit;
+      if (!drugIsSet(q)) out.missing.push('quantity');
+      else if (!drugIsNum(q) || q <= 0) out.status = 'invalid';
+      else out.multiplier = drugConvertArea(q, qUnit, d.perUnit);
+    } else {
+      out.quantityUnit = d.perUnit;
+      if (!drugIsSet(q)) out.missing.push('quantity');
+      else if (!drugIsNum(q) || q <= 0) out.status = 'invalid';
+      else out.multiplier = q;
+    }
   }
-
-  if (calcRow && calcRow.maxAmount !== '' && Number.isFinite(calcRow.maxAmount) && parsed > calcRow.maxAmount + eps) {
-    return {
-      empty: false,
-      value: parsed,
-      blocked: true,
-      blockCode: 'exceeds-max',
-      blockReason: '"' + name + '" actual amount (' + drugFormatAmount(parsed) + ' ' + unit +
-        ') exceeds the maximum dose (' + drugFormatAmount(calcRow.maxAmount) + ' ' + unit + '). Logging is blocked.',
-      warnings: warnings,
-      deviationPct: deviationPct,
-    };
+  if (out.status === 'invalid') return out;
+  if (out.missing.length) { out.status = 'missing'; return out; }
+  var tier = d.tiers[out.tierIndex] || drugBlankTier();
+  var m = out.multiplier;
+  function amt(v) { return drugIsNum(v) && Number.isFinite(m) ? drugRound(v * m) : null; }
+  out.target = amt(tier.target);
+  if (d.kind === 'range') {
+    out.min = amt(tier.min);
+    out.max = amt(tier.max);
   }
-
-  return {
-    empty: false,
-    value: parsed,
-    blocked: false,
-    blockCode: null,
-    blockReason: null,
-    warnings: warnings,
-    deviationPct: deviationPct,
-  };
+  return out;
 }
 
 /**
- * Evaluate Step 2 state: calculations, guardrails, and audit-integrity logging eligibility.
+ * Check an actual amount against planned amounts.
+ * - Range: below Min or above Max → violation.
+ * - Exact, precise: outside ± tolerance of Target → violation.
+ * - Exact, estimated: no bound to check.
+ * - Any precise drug with a Target, not already in violation: more than
+ *   ± tolerance away from the Target → warning (never blocks, no override).
+ * `checked` tells whether any limit (Min, Max or an Exact band) applied.
  *
- * Audit-integrity rule:
- *   Entries may ONLY be logged under a saved protocol's key/ID when the draft matches
- *   the saved protocol verbatim (`!isDirty`). If the protocol is unsaved or has unsaved
- *   edits, `auditBlocked` is true and logging under the saved key is prevented.
- *
- * @param {Object} draftProtocol
- * @param {Object|null} savedProtocol  the persisted protocol currently selected (or null)
- * @param {{animalId: string, animalWeight: *, animalWeightUnit: string, operatorName: string, operatorId: string, actualAmounts: Object}} operation
+ * @param {Object} calc         drugCalculate() result (status 'ok')
+ * @param {Object} drug         the drug (kind / measurement read from it)
+ * @param {*} actualRaw
+ * @param {number} tolerancePct
+ * @returns {{ state: 'empty'|'invalid'|'ok'|'violation', value: (number|string), violations: string[],
+ *   warnings: string[], checked: boolean, deviationPct: (number|null) }}
  */
-function drugEvaluateOperation(draftProtocol, savedProtocol, operation) {
-  var op = operation || {};
-  var protoEval = drugValidateProtocol(draftProtocol);
-  var isDirty = drugIsProtocolDirty(draftProtocol, savedProtocol);
-  var cleanSavedProtocol = savedProtocol && !isDirty ? savedProtocol : null;
-  var auditStatus = !savedProtocol ? 'unsaved' : (isDirty ? 'dirty' : (savedProtocol._origin || 'user'));
-
-  var weight = drugParseNumeric(op.animalWeight);
-  var weightValid = weight !== '' && Number.isFinite(weight) && weight > 0;
-  var weightUnit = DRUG_WEIGHT_UNITS.indexOf(op.animalWeightUnit) !== -1 ? op.animalWeightUnit : 'g';
-  var weightInGrams = weightValid ? convertBodyWeight(weight, weightUnit, 'g') : NaN;
-  var weightInKg = weightValid ? convertBodyWeight(weight, weightUnit, 'kg') : NaN;
-  var canCalculate = protoEval.ok && weightValid;
-
-  var resultRows = canCalculate
-    ? protoEval.activeRows.map(function (item) {
-      var calc = drugCalculateRow(item.drug, weight, weightUnit);
-      calc.rowIndex = item.rowIndex;
-      calc.rowId = item.drug.rowId || item.drug.rowKey || String(item.rowIndex);
-      return calc;
-    })
-    : [];
-
-  var actualChecks = {};
-  var saveIssues = [];
-  var hasBlockedActual = false;
-  var entryDrafts = [];
-  var protocolSnapshot = drugNormalizeProtocol(draftProtocol);
-  var storageKey = cleanSavedProtocol ? drugStorageKeyForProtocol(cleanSavedProtocol) : '';
-
-  if (!protoEval.ok) saveIssues.push(protoEval.issues[0] || 'Fix protocol errors in Step 1.');
-  if (!weightValid) saveIssues.push('Enter a positive animal body weight.');
-  if (!String(op.animalId || '').trim()) saveIssues.push('Animal ID is required before saving an entry.');
-
-  var actualMap = (op.actualAmounts && typeof op.actualAmounts === 'object') ? op.actualAmounts : {};
-  resultRows.forEach(function (row) {
-    var raw = actualMap[row.rowId];
-    var check = drugCheckActualAmount(raw === undefined ? '' : raw, row);
-    actualChecks[row.rowId] = check;
-    if (check.empty) return;
-    if (check.blocked) {
-      hasBlockedActual = true;
-      saveIssues.push(check.blockReason);
-      return;
+function drugCheckActual(calc, drug, actualRaw, tolerancePct) {
+  var d = drugEffectiveDrug(drug);
+  var v = drugNum(actualRaw);
+  var out = { state: 'ok', value: v, violations: [], warnings: [], checked: false, deviationPct: null };
+  if (!drugIsSet(v)) { out.state = 'empty'; return out; }
+  if (!drugIsNum(v) || v < 0) { out.state = 'invalid'; return out; }
+  if (!calc || calc.status !== 'ok') return out;
+  var unit = calc.unit ? ' ' + calc.unit : '';
+  if (drugIsNum(calc.target) && calc.target > 0) {
+    out.deviationPct = drugRound((v - calc.target) / calc.target * 100);
+  }
+  var tol = drugIsNum(tolerancePct) ? tolerancePct : DRUG_DEFAULTS.tolerancePct;
+  var offTarget = out.deviationPct !== null && Math.abs(out.deviationPct) > tol + 1e-9;
+  var devText = out.deviationPct === null ? '' : (out.deviationPct > 0 ? '+' : '') + drugFormatAmount(out.deviationPct) + '%';
+  if (d.kind === 'range') {
+    out.checked = calc.min !== null || calc.max !== null;
+    if (calc.min !== null && v < calc.min - Math.abs(calc.min) * 1e-9) {
+      out.violations.push('Below minimum: ' + drugFormatAmount(v) + ' < ' + drugFormatAmount(calc.min) + unit);
     }
-    entryDrafts.push({
-      protocolStorageKey: storageKey,
-      protocolOrigin: cleanSavedProtocol ? cleanSavedProtocol._origin : '',
-      protocolId: cleanSavedProtocol ? cleanSavedProtocol.id : '',
-      protocolName: protocolSnapshot.name,
-      iacucProtocolId: protocolSnapshot.iacucProtocolId || '',
-      animalId: String(op.animalId || '').trim(),
-      animalWeight: weight,
-      animalWeightUnit: weightUnit,
-      animalWeightGrams: weightInGrams,
-      operatorName: String(op.operatorName || '').trim(),
-      operatorId: String(op.operatorId || '').trim(),
-      drugId: row.drug.id || '',
-      drugName: row.drug.name,
-      administrationRoute: row.drug.administrationRoute || '',
-      controlledSubstance: !!row.drug.controlledSubstance,
-      plannedMinAmount: row.minAmount,
-      plannedExactAmount: row.exactAmount,
-      plannedMaxAmount: row.maxAmount,
-      actualAmountGiven: check.value,
-      amountUnit: row.drug.amountUnit,
-      doseWeightUnit: row.drug.weightUnit,
-      protocolNotes: protocolSnapshot.notes || '',
-      drugNotes: row.drug.notes || '',
+    if (calc.max !== null && v > calc.max + Math.abs(calc.max) * 1e-9) {
+      out.violations.push('Above maximum: ' + drugFormatAmount(v) + ' > ' + drugFormatAmount(calc.max) + unit);
+    }
+  } else if (d.measurement === 'precise' && drugIsNum(calc.target) && calc.target > 0) {
+    out.checked = true;
+    if (offTarget) {
+      out.violations.push('Outside ±' + drugFormatAmount(tol) + '% of target ' + drugFormatAmount(calc.target) + unit +
+        ' (' + devText + ')');
+    }
+  }
+  if (out.violations.length) out.state = 'violation';
+  else if (offTarget && d.measurement === 'precise') {
+    out.warnings.push(devText + ' vs target ' + drugFormatAmount(calc.target) + unit + ' (more than ±' + drugFormatAmount(tol) + '%)');
+  }
+  return out;
+}
+
+/**
+ * Everything Step 2 needs to render and to decide whether an entry can be
+ * logged.
+ *
+ * @param {{
+ *   protocol: Object,           // the draft in the editor
+ *   savedFingerprint?: string,  // fingerprint of the library copy ('' when not saved)
+ *   operation: { animalId, weight, weightUnit, age, ageUnit, operatorName, operatorId,
+ *                quantities: Object<drugId, {value, unit}>, actuals: Object<drugId, *> }
+ * }} input
+ * @returns {Object}
+ */
+function drugEvaluateOperation(input) {
+  var src = input || {};
+  var op = src.operation || {};
+  var protocol = drugRealizeDefaults(src.protocol || {});
+  var validation = drugValidateProtocol(protocol);
+  var fingerprint = drugFingerprint(protocol);
+  var saved = !!src.savedFingerprint;
+  var dirty = saved && src.savedFingerprint !== fingerprint;
+  var needs = drugSubjectNeeds(protocol);
+  var issues = [];
+  var weight = drugNum(op.weight);
+  var age = drugNum(op.age);
+
+  if (!validation.ok) issues.push('Fix the protocol in Step 1 first.');
+  else if (!saved) issues.push('Save this protocol in the library before logging.');
+  else if (dirty) issues.push('This protocol has unsaved edits. Save it before logging.');
+  if (!drugTrim(op.animalId)) issues.push('Enter an animal ID.');
+  if (needs.weight && !(drugIsNum(weight) && weight > 0)) issues.push('Enter a positive body weight.');
+  if (needs.age && !(drugIsNum(age) && age >= 0)) issues.push('Enter the animal’s age.');
+
+  var quantities = op.quantities && typeof op.quantities === 'object' ? op.quantities : {};
+  var actuals = op.actuals && typeof op.actuals === 'object' ? op.actuals : {};
+  var results = protocol.drugs.map(function (d) {
+    var q = quantities[d.id] || {};
+    var calc = drugCalculate(d, {
+      weight: op.weight, weightUnit: op.weightUnit, age: op.age, ageUnit: op.ageUnit,
+      quantity: q.value, quantityUnit: q.unit,
     });
+    var check = drugCheckActual(calc, d, actuals[d.id], protocol.tolerancePct);
+    return { drug: d, calc: calc, check: check };
   });
 
-  if (!entryDrafts.length && !hasBlockedActual) {
-    saveIssues.push('Enter at least one actual amount given before saving.');
-  }
-
-  var auditBlocked = !cleanSavedProtocol;
-  var auditBlockReason = !savedProtocol
-    ? 'Save this protocol in this browser before logging entries.'
-    : (isDirty
-      ? 'This protocol has unsaved edits. Save your changes or save as a new protocol before logging so entries match the saved protocol.'
-      : null);
+  var given = 0;
+  var violations = [];
+  var warnings = [];
+  results.forEach(function (r) {
+    if (r.check.state === 'empty') return;
+    if (r.check.state === 'invalid') { issues.push(r.drug.name + ': enter a valid amount given.'); return; }
+    given += 1;
+    if (r.calc.status === 'missing' && r.calc.missing.indexOf('quantity') !== -1) {
+      issues.push(r.drug.name + ': enter the ' + (r.drug.basis === 'area' ? 'area' : r.drug.quantityName || 'quantity') + '.');
+    } else if (r.calc.status === 'invalid' && (r.drug.basis === 'area' || r.drug.basis === 'custom')) {
+      issues.push(r.drug.name + ': enter a positive ' + (r.drug.basis === 'area' ? 'area' : r.drug.quantityName || 'quantity') + '.');
+    }
+    r.check.violations.forEach(function (text) {
+      violations.push({ drugId: r.drug.id, drugName: r.drug.name, text: text });
+    });
+    r.check.warnings.forEach(function (text) {
+      warnings.push({ drugId: r.drug.id, drugName: r.drug.name, text: text });
+    });
+  });
+  if (!given) issues.push('Enter at least one amount given.');
 
   return {
-    protocolEvaluation: protoEval,
-    isDirty: isDirty,
-    auditStatus: auditStatus,
-    auditBlocked: auditBlocked,
-    auditBlockReason: auditBlockReason,
-    cleanSavedProtocol: cleanSavedProtocol,
-    animalWeight: weightValid ? weight : NaN,
-    animalWeightUnit: weightUnit,
-    weightValid: weightValid,
-    weightInGrams: weightInGrams,
-    weightInKg: weightInKg,
-    canCalculate: canCalculate,
-    resultRows: resultRows,
-    actualChecks: actualChecks,
-    hasBlockedActual: hasBlockedActual,
-    saveIssues: saveIssues,
-    canSaveEntries: !auditBlocked && saveIssues.length === 0,
-    entryDrafts: entryDrafts,
+    protocol: protocol,
+    fingerprint: fingerprint,
+    validation: validation,
+    saved: saved,
+    dirty: dirty,
+    needs: needs,
+    results: results,
+    issues: issues,
+    violations: violations,
+    warnings: warnings,
+    canSave: issues.length === 0,
+    needsOverride: violations.length > 0,
   };
 }
 
-// ─── Export & display formatters ─────────────────────────────────────────────
-
-function drugFormatEntryWeight(entry) {
-  if (!entry || !(Number(entry.animalWeight) > 0)) return '—';
-  return drugFormatAmount(entry.animalWeight) + ' ' + (entry.animalWeightUnit || 'g');
+/**
+ * Build one log entry from an evaluation that canSave. Only drugs with an
+ * amount given become rows.
+ *
+ * @param {Object} evaluation   drugEvaluateOperation() result
+ * @param {Object} operation    the same operation input
+ * @param {{ now: number, tzOffsetMin: number, overrideReason?: string, id?: string }} meta
+ * @returns {Object}
+ */
+function drugBuildEntry(evaluation, operation, meta) {
+  var ev = evaluation;
+  var op = operation || {};
+  var m = meta || {};
+  var p = ev.protocol;
+  var weight = drugNum(op.weight);
+  var weightUnit = drugOneOf(op.weightUnit, Object.keys(DRUG_WEIGHT_UNITS), DRUG_DEFAULTS.entryWeightUnit);
+  var age = drugNum(op.age);
+  var reason = drugTrim(m.overrideReason);
+  var items = [];
+  ev.results.forEach(function (r, i) {
+    if (r.check.state !== 'ok' && r.check.state !== 'violation') return;
+    var d = r.drug;
+    var violated = r.check.violations.length > 0;
+    items.push({
+      order: i + 1,
+      drugId: d.id,
+      name: d.name,
+      route: d.route,
+      controlled: !!d.controlled,
+      kind: d.kind,
+      measurement: d.measurement,
+      basis: d.basis,
+      quantityName: d.basis === 'custom' ? d.quantityName : (d.basis === 'area' ? 'area' : ''),
+      quantityValue: d.basis === 'area' || d.basis === 'custom' ? r.calc.quantity : '',
+      quantityUnit: d.basis === 'area' || d.basis === 'custom' ? r.calc.quantityUnit : '',
+      doseUnit: drugDoseUnitCsv(d),
+      tier: r.calc.tierLabel,
+      tierUnit: d.tierUnit,
+      ageInTierUnit: d.tierBy === 'age' ? r.calc.ageInTierUnit : '',
+      plannedMin: r.calc.min === null ? '' : r.calc.min,
+      plannedTarget: r.calc.target === null ? '' : r.calc.target,
+      plannedMax: r.calc.max === null ? '' : r.calc.max,
+      tolerancePct: d.kind === 'exact' && d.measurement === 'precise' ? p.tolerancePct : '',
+      amountUnit: d.amountUnit,
+      actual: r.check.value,
+      violation: r.check.violations.join('; '),
+      override: violated,
+      notes: d.notes,
+    });
+  });
+  return {
+    id: m.id || drugNewId('e'),
+    timestamp: m.now,
+    tzOffsetMin: Number.isFinite(m.tzOffsetMin) ? m.tzOffsetMin : 0,
+    protocolId: p.id,
+    protocolFingerprint: ev.fingerprint,
+    protocolName: p.name,
+    protocolMode: p.mode,
+    iacucId: p.iacucId,
+    protocolNotes: p.notes,
+    animalId: drugTrim(op.animalId),
+    weightEntered: drugIsNum(weight) ? weight : '',
+    weightUnit: drugIsNum(weight) ? weightUnit : '',
+    weightG: drugIsNum(weight) ? drugConvertWeight(weight, weightUnit, 'g') : '',
+    ageEntered: drugIsNum(age) ? age : '',
+    ageUnit: drugIsNum(age) ? drugOneOf(op.ageUnit, Object.keys(DRUG_AGE_UNITS), DRUG_DEFAULTS.tierUnit.age) : '',
+    operatorName: drugTrim(op.operatorName),
+    operatorId: drugTrim(op.operatorId),
+    override: items.some(function (it) { return it.override; }),
+    overrideReason: items.some(function (it) { return it.override; }) ? reason : '',
+    exportedAt: null,
+    items: items,
+  };
 }
 
-function drugFormatPlannedAmount(entry) {
-  if (!entry) return '—';
-  var unit = entry.amountUnit || '';
-  if (entry.plannedExactAmount !== '' && entry.plannedExactAmount !== undefined && entry.plannedExactAmount !== null) {
-    return drugFormatAmount(entry.plannedExactAmount) + ' ' + unit;
+// ─── Fingerprint ─────────────────────────────────────────────────────────────
+
+/** Protocol content without ids (ids are random; content decides identity). */
+function drugProtocolContent(protocol) {
+  var p = drugRealizeDefaults(protocol);
+  return {
+    name: p.name, iacucId: p.iacucId, notes: p.notes, mode: p.mode, tolerancePct: p.tolerancePct,
+    drugs: p.drugs.map(function (d) {
+      return {
+        name: d.name, route: d.route, controlled: d.controlled, notes: d.notes,
+        basis: d.basis, perUnit: d.perUnit, quantityName: d.quantityName, amountUnit: d.amountUnit,
+        kind: d.kind, measurement: d.measurement, tierBy: d.tierBy, tierUnit: d.tierUnit,
+        tiers: d.tiers.map(function (t) { return [t.upTo, t.min, t.target, t.max]; }),
+      };
+    }),
+  };
+}
+
+/** cyrb53: small, fast, well-distributed 53-bit string hash. */
+function drugHash53(str) {
+  var h1 = 0xdeadbeef;
+  var h2 = 0x41c6ce57;
+  for (var i = 0; i < str.length; i++) {
+    var ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
   }
-  if (entry.plannedMinAmount !== '' && entry.plannedMaxAmount !== '') {
-    return drugFormatAmount(entry.plannedMinAmount) + '–' + drugFormatAmount(entry.plannedMaxAmount) + ' ' + unit;
-  }
-  if (entry.plannedMinAmount !== '') return 'min ' + drugFormatAmount(entry.plannedMinAmount) + ' ' + unit;
-  if (entry.plannedMaxAmount !== '') return 'max ' + drugFormatAmount(entry.plannedMaxAmount) + ' ' + unit;
-  return '—';
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  var n = 4294967296 * (2097151 & h2) + (h1 >>> 0);
+  var s = n.toString(16);
+  while (s.length < 14) s = '0' + s;
+  return s;
 }
 
 /**
- * Multi-line lab-notebook text block for one logged administration entry.
- * @param {Object} entry
- * @returns {string}
+ * Content fingerprint (14 hex chars). Equal content → equal fingerprint,
+ * regardless of ids or of whether defaults were written in.
  */
-function drugFormatEntryNotebook(entry) {
-  var operator = drugFormatOperator(entry.operatorName, entry.operatorId) || 'not recorded';
-  var lines = [
-    '[' + drugFormatTimestamp(entry.timestamp) + '] ' + (entry.protocolName || 'Untitled protocol') +
-      (entry.iacucProtocolId ? ' (IACUC ' + entry.iacucProtocolId + ')' : ''),
-    '  Animal: ' + (entry.animalId || '—') + ' · Weight: ' + drugFormatEntryWeight(entry),
-    '  Drug: ' + (entry.drugName || '—') +
-      (entry.administrationRoute ? ' (' + entry.administrationRoute + ')' : '') +
-      (entry.controlledSubstance ? ' [Controlled]' : ''),
-    '  Dose: planned ' + drugFormatPlannedAmount(entry) + ' · actual ' +
-      drugFormatAmount(entry.actualAmountGiven) + ' ' + (entry.amountUnit || ''),
-    '  Operator: ' + operator,
-  ];
-  return lines.join('\n');
+function drugFingerprint(protocol) {
+  return drugHash53(JSON.stringify(drugProtocolContent(protocol)));
 }
 
-function drugFormatEntriesNotebook(entries) {
-  return (Array.isArray(entries) ? entries : []).map(drugFormatEntryNotebook).join('\n\n');
+// ─── Library ─────────────────────────────────────────────────────────────────
+// A library record: { protocol, savedAt, lastUsedAt, lockedAt, origin: 'created'|'imported' }
+
+function drugSanitizeRecord(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.protocol) return null;
+  var protocol = drugRealizeDefaults(raw.protocol);
+  if (!protocol.name) return null;
+  var num = function (v) { return Number.isFinite(v) ? v : null; };
+  return {
+    protocol: protocol,
+    savedAt: num(raw.savedAt),
+    lastUsedAt: num(raw.lastUsedAt),
+    lockedAt: num(raw.lockedAt),
+    origin: raw.origin === 'imported' ? 'imported' : 'created',
+  };
+}
+
+function drugSanitizeLibrary(raw) {
+  var seen = {};
+  return (Array.isArray(raw) ? raw : []).map(drugSanitizeRecord).filter(function (r) {
+    if (!r || seen[r.protocol.id]) return false;
+    seen[r.protocol.id] = true;
+    return true;
+  });
+}
+
+/** Most recently used (or saved) first. */
+function drugSortLibrary(library) {
+  return library.slice().sort(function (a, b) {
+    var ta = a.lastUsedAt || a.savedAt || 0;
+    var tb = b.lastUsedAt || b.savedAt || 0;
+    if (tb !== ta) return tb - ta;
+    return a.protocol.name.localeCompare(b.protocol.name);
+  });
+}
+
+function drugLibraryIndex(library, id) {
+  for (var i = 0; i < library.length; i++) if (library[i].protocol.id === id) return i;
+  return -1;
+}
+
+function drugLibraryFindByName(library, name, exceptId) {
+  var key = drugTrim(name).toLowerCase();
+  for (var i = 0; i < library.length; i++) {
+    if (library[i].protocol.id !== exceptId && library[i].protocol.name.toLowerCase() === key) return library[i];
+  }
+  return null;
+}
+
+var DRUG_COPY_SUFFIX_RE = /\s\(\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?: \d+)?\)$/;
+
+/**
+ * Name for a copy: "<base> (YYYY-MM-DD HH:MM)", unique in the library.
+ * An existing date suffix is replaced, not stacked.
+ */
+function drugCopyName(name, now, library) {
+  var base = drugTrim(name).replace(DRUG_COPY_SUFFIX_RE, '') || 'Protocol';
+  var stamp = drugLocalStamp(now);
+  var candidate = base + ' (' + stamp + ')';
+  var n = 2;
+  while (library && drugLibraryFindByName(library, candidate)) {
+    candidate = base + ' (' + stamp + ' ' + n + ')';
+    n += 1;
+  }
+  return candidate;
 }
 
 /**
- * Build CSV rows in the exact 20-column contract order.
- * @param {Array<Object>} entries
- * @returns {Array<Array<*>>}
+ * Decide what importing a protocol (file or Workbench) does to the library.
+ *
+ * - Same id, same content → 'unchanged' (marked used).
+ * - Same id, different content: locked → 'added-copy'; unlocked → 'confirm-replace'.
+ * - New id but identical content to a library protocol → 'unchanged' (that one).
+ * - New id, name taken → 'added-copy'; otherwise 'added'.
+ *
+ * @param {Array} library
+ * @param {Object} protocol
+ * @param {number} now
+ * @returns {{ action: string, protocol: Object, targetId: string }}
+ *   protocol: the realized protocol to store (copies get a new id + name)
  */
+function drugPlanImport(library, protocol, now) {
+  var incoming = drugRealizeDefaults(protocol);
+  var fp = drugFingerprint(incoming);
+  var idx = drugLibraryIndex(library, incoming.id);
+  if (idx !== -1) {
+    var rec = library[idx];
+    if (drugFingerprint(rec.protocol) === fp) return { action: 'unchanged', protocol: rec.protocol, targetId: rec.protocol.id };
+    if (rec.lockedAt) {
+      var copy = drugCopyProtocol(incoming, now, library);
+      return { action: 'added-copy', protocol: copy, targetId: copy.id };
+    }
+    return { action: 'confirm-replace', protocol: incoming, targetId: incoming.id };
+  }
+  for (var i = 0; i < library.length; i++) {
+    if (drugFingerprint(library[i].protocol) === fp) {
+      return { action: 'unchanged', protocol: library[i].protocol, targetId: library[i].protocol.id };
+    }
+  }
+  if (drugLibraryFindByName(library, incoming.name)) {
+    var named = drugCopyProtocol(incoming, now, library);
+    return { action: 'added-copy', protocol: named, targetId: named.id };
+  }
+  return { action: 'added', protocol: incoming, targetId: incoming.id };
+}
+
+/** A copy with fresh ids and a date-time suffixed name. */
+function drugCopyProtocol(protocol, now, library) {
+  var p = drugSanitizeProtocol(JSON.parse(JSON.stringify(protocol)));
+  p.id = drugNewId('p');
+  p.name = drugCopyName(p.name, now, library);
+  p.drugs = p.drugs.map(function (d) { d.id = drugNewId('d'); return d; });
+  return p;
+}
+
+/**
+ * Insert or replace a record (by protocol id). Returns a new array.
+ * A locked record is never replaced: returns null instead.
+ */
+function drugLibraryPut(library, protocol, meta) {
+  var m = meta || {};
+  var realized = drugRealizeDefaults(protocol);
+  var out = library.slice();
+  var idx = drugLibraryIndex(out, realized.id);
+  if (idx !== -1 && out[idx].lockedAt) return null;
+  var prev = idx !== -1 ? out[idx] : null;
+  var rec = {
+    protocol: realized,
+    savedAt: m.now,
+    lastUsedAt: m.now,
+    lockedAt: null,
+    origin: m.origin || (prev ? prev.origin : 'created'),
+  };
+  if (idx === -1) out.push(rec);
+  else out[idx] = rec;
+  return out;
+}
+
+// ─── Log ─────────────────────────────────────────────────────────────────────
+
+function drugSanitizeEntry(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.items) || !raw.items.length) return null;
+  if (!Number.isFinite(raw.timestamp)) return null;
+  return raw;
+}
+
+function drugSanitizeLog(raw) {
+  return (Array.isArray(raw) ? raw : []).map(drugSanitizeEntry).filter(Boolean);
+}
+
+function drugCountUnexported(entries) {
+  return (entries || []).filter(function (e) { return !e.exportedAt; }).length;
+}
+
+/** Entries of one protocol id, or all when id is '' / '*'. */
+function drugFilterLog(entries, protocolId) {
+  if (!protocolId || protocolId === '*') return (entries || []).slice();
+  return (entries || []).filter(function (e) { return e.protocolId === protocolId; });
+}
+
+function drugBool(v) { return v ? 'true' : 'false'; }
+
+function drugCsvNum(v) {
+  return drugIsNum(v) ? drugRound(v) : '';
+}
+
+/** One CSV row per drug per animal, in DRUG_LOG_CSV_HEADER order. */
 function drugBuildLogCsvRows(entries) {
-  var rows = [DRUG_LOG_CSV_HEADER.slice()];
-  (Array.isArray(entries) ? entries : []).forEach(function (e) {
-    rows.push([
-      e.timestamp,
-      e.protocolName,
-      e.iacucProtocolId,
-      e.animalId,
-      e.animalWeight,
-      e.animalWeightUnit,
-      e.animalWeightGrams,
-      e.operatorName,
-      e.operatorId,
-      e.drugName,
-      e.administrationRoute,
-      e.controlledSubstance ? 'Yes' : 'No',
-      e.plannedMinAmount,
-      e.plannedExactAmount,
-      e.plannedMaxAmount,
-      e.actualAmountGiven,
-      e.amountUnit,
-      e.doseWeightUnit,
-      e.protocolNotes,
-      e.drugNotes,
-    ]);
+  var rows = [];
+  (entries || []).slice().sort(function (a, b) { return a.timestamp - b.timestamp; }).forEach(function (e) {
+    e.items.forEach(function (it) {
+      rows.push([
+        e.id,
+        drugIsoWithOffset(e.timestamp, e.tzOffsetMin),
+        e.protocolId,
+        e.protocolFingerprint,
+        e.protocolName,
+        e.protocolMode,
+        e.iacucId || '',
+        e.animalId,
+        drugCsvNum(e.weightEntered),
+        e.weightUnit || '',
+        drugCsvNum(e.weightG),
+        drugCsvNum(e.ageEntered),
+        e.ageUnit || '',
+        drugCsvNum(it.ageInTierUnit),
+        it.tier ? it.tierUnit : '',
+        e.operatorName || '',
+        e.operatorId || '',
+        it.order,
+        it.name,
+        it.route || '',
+        drugBool(it.controlled),
+        it.kind,
+        it.measurement,
+        it.basis,
+        it.quantityName || '',
+        drugCsvNum(it.quantityValue),
+        it.quantityUnit || '',
+        it.doseUnit,
+        it.tier || '',
+        drugCsvNum(it.plannedMin),
+        drugCsvNum(it.plannedTarget),
+        drugCsvNum(it.plannedMax),
+        drugCsvNum(it.tolerancePct),
+        it.amountUnit,
+        drugCsvNum(it.actual),
+        it.violation || '',
+        drugBool(it.override),
+        it.override ? (e.overrideReason || '') : '',
+        e.protocolNotes || '',
+        it.notes || '',
+      ]);
+    });
   });
   return rows;
 }
 
+function drugCsvFallback(rows) {
+  return rows.map(function (r) {
+    return r.map(function (c) {
+      var s = drugStr(c);
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }).join(',');
+  }).join('\r\n');
+}
+
 /**
- * Build CSV text for log entries using labtoolsToCsv (D-18 formula-injection guard).
- * @param {Array<Object>} entries
- * @returns {string}
+ * Full CSV text with a UTF-8 BOM (Excel opens µ/² correctly), CRLF line
+ * ends, and the D-18 formula-injection guard on non-numeric text.
  */
 function drugBuildLogCsv(entries) {
-  return labtoolsToCsv(drugBuildLogCsvRows(entries), { eol: '\n' });
+  var rows = [DRUG_LOG_CSV_HEADER.slice()].concat(drugBuildLogCsvRows(entries));
+  var body = typeof labtoolsToCsv === 'function' ? labtoolsToCsv(rows) : drugCsvFallback(rows);
+  return '﻿' + body + '\r\n';
 }
 
-function drugLogFilename(protocolName) {
-  return 'drug-dosage-log-' + drugSlug(protocolName || 'protocol') + '.csv';
+function drugLogFilename(protocolName, now) {
+  var slug = protocolName ? drugSlug(protocolName) : 'all-protocols';
+  return 'drug-dosage-log-' + slug + '-' + drugFileStamp(now) + '.csv';
 }
 
-// ─── protocol-config.js snippet / export builders (contract) ─────────────────
-
-function _drugIndent(text, spaces) {
-  var pad = '';
-  for (var i = 0; i < spaces; i++) pad += ' ';
-  return text.split('\n').map(function (line) { return pad + line; }).join('\n');
+function drugProtocolFilename(name) {
+  return 'dose-protocol-' + drugSlug(name) + '.json';
 }
 
-function drugBuildDrugSnippet(drug, trailingComma) {
-  var lines = ['{'];
-  lines.push('  id: ' + JSON.stringify(drug.id) + ',');
-  lines.push('  name: ' + JSON.stringify(drug.name) + ',');
-  if (drug.administrationRoute) lines.push('  administrationRoute: ' + JSON.stringify(drug.administrationRoute) + ',');
-  lines.push('  controlledSubstance: ' + (drug.controlledSubstance ? 'true' : 'false') + ',');
-  if (drug.notes) lines.push('  notes: ' + JSON.stringify(drug.notes) + ',');
-  if (drug.minDose !== undefined && drug.minDose !== null && drug.minDose !== '') lines.push('  minDose: ' + drug.minDose + ',');
-  if (drug.exactDose !== undefined && drug.exactDose !== null && drug.exactDose !== '') lines.push('  exactDose: ' + drug.exactDose + ',');
-  if (drug.maxDose !== undefined && drug.maxDose !== null && drug.maxDose !== '') lines.push('  maxDose: ' + drug.maxDose + ',');
-  lines.push('  amountUnit: ' + JSON.stringify(drug.amountUnit) + ',');
-  lines.push('  weightUnit: ' + JSON.stringify(drug.weightUnit) + ',');
-  lines.push('}' + (trailingComma === false ? '' : ','));
-  return lines.join('\n');
+/**
+ * Multi-line text for a lab notebook, one block per animal.
+ */
+function drugFormatEntriesNotebook(entries) {
+  return (entries || []).slice().sort(function (a, b) { return a.timestamp - b.timestamp; }).map(function (e) {
+    var lines = [];
+    lines.push(drugLocalStamp(e.timestamp) + ' — ' + e.protocolName + (e.iacucId ? ' (IACUC ' + e.iacucId + ')' : '') +
+      ' [' + e.protocolMode + ']');
+    var animal = 'Animal ' + e.animalId;
+    if (e.weightEntered !== '') animal += ' · ' + drugFormatAmount(e.weightEntered) + ' ' + e.weightUnit;
+    if (e.ageEntered !== '') animal += ' · age ' + drugFormatAmount(e.ageEntered) + ' ' + e.ageUnit;
+    if (e.operatorName || e.operatorId) {
+      animal += ' · operator ' + [e.operatorName, e.operatorId ? '(' + e.operatorId + ')' : ''].filter(Boolean).join(' ');
+    }
+    lines.push(animal);
+    e.items.forEach(function (it) {
+      var planned = [];
+      if (it.plannedMin !== '') planned.push('min ' + drugFormatAmount(it.plannedMin));
+      if (it.plannedTarget !== '') planned.push('target ' + drugFormatAmount(it.plannedTarget));
+      if (it.plannedMax !== '') planned.push('max ' + drugFormatAmount(it.plannedMax));
+      var line = '  ' + it.order + '. ' + it.name + (it.route ? ' ' + it.route : '') + ': ' +
+        (it.measurement === 'estimated' ? '~' : '') + drugFormatAmount(it.actual) + ' ' + it.amountUnit +
+        (planned.length ? ' (planned ' + planned.join(', ') + ')' : '') + (it.tier ? ' [' + it.tier + ']' : '');
+      if (it.override) line += ' — OVERRIDE: ' + it.violation;
+      lines.push(line);
+    });
+    if (e.override && e.overrideReason) lines.push('  Override reason: ' + e.overrideReason);
+    return lines.join('\n');
+  }).join('\n\n');
 }
 
-function drugBuildProtocolSnippet(protocol, trailingComma) {
-  var p = drugNormalizeProtocol(protocol);
-  var lines = ['{'];
-  lines.push('  id: ' + JSON.stringify(p.id) + ',');
-  lines.push('  name: ' + JSON.stringify(p.name) + ',');
-  if (p.iacucProtocolId) lines.push('  iacucProtocolId: ' + JSON.stringify(p.iacucProtocolId) + ',');
-  if (p.notes) lines.push('  notes: ' + JSON.stringify(p.notes) + ',');
-  lines.push('  drugs: [');
-  p.drugs.forEach(function (d, i) {
-    lines.push(_drugIndent(drugBuildDrugSnippet(d, i !== p.drugs.length - 1), 4));
-  });
-  lines.push('  ],');
-  lines.push('}' + (trailingComma === false ? '' : ','));
-  return lines.join('\n');
+// ─── Protocol files (single-item Workbench envelope) ─────────────────────────
+
+/**
+ * JSON for one protocol, in the Workbench export envelope so the Workbench
+ * drawer's Import accepts it too.
+ */
+function drugBuildProtocolFile(protocol, now) {
+  var p = drugRealizeDefaults(protocol);
+  return JSON.stringify({
+    version: 1,
+    exportedAt: new Date(now).toISOString(),
+    items: [{
+      id: 'wb-' + p.id,
+      type: DRUG_TYPE,
+      label: p.name,
+      tool: DRUG_TOOL_ID,
+      timestamp: now,
+      data: p,
+      metadata: { drugCount: p.drugs.length, mode: p.mode, fingerprint: drugFingerprint(p) },
+    }],
+  }, null, 2);
 }
 
-function drugBuildConfigFileContent(protocols, configPath) {
-  var path = configPath || DRUG_DEFAULT_CONFIG_PATH;
-  var list = Array.isArray(protocols) ? protocols : [];
-  var lines = [
-    '\'use strict\';',
-    '',
-    'window.DRUG_DOSAGE_PROTOCOL_CONFIG_PATH = ' + JSON.stringify(path) + ';',
-    '',
-    'window.DRUG_DOSAGE_PROTOCOL_CONFIG = {',
-    '  version: 1,',
-    '  protocols: [',
-  ];
-  list.forEach(function (p, i) {
-    lines.push(_drugIndent(drugBuildProtocolSnippet(p, i !== list.length - 1), 4));
-  });
-  lines.push('  ],');
-  lines.push('};');
-  lines.push('');
-  return lines.join('\n');
+/**
+ * Read protocols from a file: the envelope above (any number of
+ * dose-protocol items) or a bare protocol object.
+ * @param {string} text
+ * @returns {{ protocols: Object[], error: string }}
+ */
+function drugParseProtocolFile(text) {
+  var data;
+  try { data = JSON.parse(drugStr(text).replace(/^﻿/, '')); }
+  catch (_) { return { protocols: [], error: 'This file is not valid JSON.' }; }
+  var list = [];
+  if (data && Array.isArray(data.items)) {
+    data.items.forEach(function (it) { if (it && it.type === DRUG_TYPE && it.data) list.push(it.data); });
+  } else if (data && Array.isArray(data.drugs)) {
+    list.push(data);
+  }
+  var protocols = list.map(drugSanitizeProtocol).map(drugRealizeDefaults).filter(function (p) { return p.name; });
+  if (!protocols.length) return { protocols: [], error: 'No dose protocol found in this file.' };
+  return { protocols: protocols, error: '' };
+}
+
+// ─── Acknowledgement ─────────────────────────────────────────────────────────
+
+/** True while an acknowledgement given at `ackAt` is still valid at `now`. */
+function drugAckValid(ackAt, now) {
+  return Number.isFinite(ackAt) && Number.isFinite(now) && ackAt <= now && now - ackAt < DRUG_ACK_TTL_MS;
 }
