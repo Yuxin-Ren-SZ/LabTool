@@ -55,7 +55,7 @@ LabTools/
 │   ├── label-generator/                 # Cryo/tube label designer with optional barcodes
 │   ├── thermal-to-laser/                # Thermal PDF to laser sheet converter (one-page workspace, D-24)
 │   ├── drug-dosage/                     # Per-animal dose hints, locked protocols & audited log (D-22)
-│   └── dilution-planner/                # C₁V₁ solver, serial & custom dilution series, unit/MW conversion (D-25)
+│   └── dilution-planner/                # C₁V₁ solver, multi-step, serial & custom dilutions, unit/MW conversion (D-25)
 └── docs/
     ├── counting-modes.html              # Hemocytometer mode reference (driven by MODES/makeDiagram)
     ├── plate-dimensions.template.json   # Plate geometry reference template
@@ -73,7 +73,7 @@ All shared JS files are plain browser scripts with globals (`labtools*` / `LABTO
 - **`assets/js/labtools-types.js`** & **`assets/js/labtools-workbench.js`**: `DATA_TYPES`, `validateWorkbenchType`, `labtoolsRegisterToolTypes`, `workbench`, `showPicker`, `showToast`, `labtoolsWireWorkbench`, `labtoolsRegisterTestHooks`. Load `labtools-types.js` BEFORE `labtools-workbench.js`.
 - **`assets/js/labtools-icons.js`**: `LABTOOLS_TOOL_ICONS`, `labtoolsToolIconSvg(id, { size, weight, label })`, `labtoolsHasToolIcon`. Load after `labtools-registry.js`, before `labtools-ui.js`.
 - **Domain modules**: `labtools-plate.js` (6–1536 selection model + ARIA grid binder), `labtools-chart.js` (ticks, scales, SVG/PNG export), `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js`, `labtools-export-dir.js` (optional export folders with a flat-name download fallback; prototype used by Drug Dosage).
-- **Pending promotion (issue #29):** `tools/dilution-planner/dilution-core.js` holds the canonical concentration-unit families, molar ↔ mass/volume (molecular-weight) conversion and C₁V₁ solver. Tools must not import it, so a tool that needs any of it promotes that block to `assets/js/labtools-calc.js` first (see the REUSE NOTICE in the file) rather than copying it.
+- **Pending promotion (issue #29):** `tools/dilution-planner/dilution-core.js` holds the canonical concentration-unit families, molar ↔ mass/volume (molecular-weight) conversion, C₁V₁ solver and the ISO 8655-2 pipette-accuracy model. Tools must not import it, so a tool that needs any of it promotes that block to `assets/js/labtools-calc.js` first (see the REUSE NOTICE in the file) rather than copying it.
 
 ## Shared Design System & Anatomy
 

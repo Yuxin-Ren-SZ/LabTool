@@ -16,7 +16,7 @@ LabTools is a zero-dependency static site. The root `index.html` is a registry-d
 - `labtools-export-dir.js` — optional export folders (File System Access, flat-name download fallback; `assets/scripts/labtools-sort.*` files the downloads)
 - `assets/vendor/` — single shared copies of `pdf-lib.min.js` and `bwip-js.min.js`
 
-**Pending promotion (issue #29):** `tools/dilution-planner/dilution-core.js` holds the canonical concentration-unit families, molar ↔ mass/volume (molecular-weight) conversion and C₁V₁ solver. Tools must not import it, so a tool that needs any of it promotes that block to `assets/js/labtools-calc.js` first (see the REUSE NOTICE in the file) rather than copying it.
+**Pending promotion (issue #29):** `tools/dilution-planner/dilution-core.js` holds the canonical concentration-unit families, molar ↔ mass/volume (molecular-weight) conversion, C₁V₁ solver and the ISO 8655-2 pipette-accuracy model. Tools must not import it, so a tool that needs any of it promotes that block to `assets/js/labtools-calc.js` first (see the REUSE NOTICE in the file) rather than copying it.
 
 Each shipped tool is self-contained under `tools/<tool-name>/` with `index.html`, `tool.js` (plus optional `*-core.js` pure logic and `tool.css`), and `README.md`.
 

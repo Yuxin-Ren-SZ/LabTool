@@ -624,6 +624,39 @@ and **Consequences**.
     *Fallback if this doesn't work well:* a "Display unit" select (Auto or any
     unit of the family) above the table, and the same for volumes, both saved
     with the session.
+  - **Multi-step (amendment, owner, 2026-12-14).** A fourth tab, between
+    Single and Serial, for targets that one step can't reach without
+    pipetting too little stock. The payload gets a `mode: 'multistep'` value,
+    `multistep` settings, `stock.available` and `results.errorRel`.
+    - *Regular plan* (default): the fewest steps such that no draw is below
+      **Aim for at least** (default 1 µL). Intermediates are 1:10 (editable)
+      and the last step takes the remainder. Each intermediate is the
+      smallest allowed: the next draw × overage, fold × floor, and
+      **Smallest intermediate** (default 20 µL). Both defaults are browser
+      preferences.
+    - *Best accuracy plan* (optional button, not the default):
+      - Searches ≤ 6 steps with intermediates from 1:2 to 1:100, and the last
+        step at least 1:2.
+      - Error model: ISO 8655-2:2002 Table 1 limits for P2.5, P10, P20, P100,
+        P200 and P1000. The largest volume's limits apply over 10–100 % of the
+        range (§7.4), and P2.5 uses the 5 µL row (§7.2). The draw and diluent
+        errors combine per step; steps combine in quadrature.
+      - Plans within 25 % of the best estimate are equal; then the fewest
+        steps, the least stock, and more 1:10 steps win.
+      - Picks from plans that fit the available stock; if none fits, it shows
+        the most accurate plan and the stock error.
+      - The button shows the gain and a short note: ISO limits; brand and
+        calibration are not considered.
+    - *Scope.* The pipette set is fixed (not editable this phase). There is
+      no per-volume pipette label, no manual override of steps or folds, and
+      no "one step is enough" note.
+    - *Single → Multi-step.* When V₁ is below the floor, the pre-dilution
+      hint is replaced by **Plan in multiple steps →**, which carries C₂ and
+      V₂ over. Serial and Custom series keep their hint.
+    - *Available stock.* An optional field in the Stock card, checked in
+      every mode: a red error when exceeded, a warning at ≥ 90 %.
+    - *Overage.* Stays 10 % in every mode (standard reagent-prep practice),
+      and also applies to intermediates.
   - **Precision.** The maths is never rounded. The screen shows 3 significant
     figures; the CSV has 4; Workbench payloads keep full precision.
     Volumes are not rounded to pipette increments.
@@ -1134,9 +1167,11 @@ run; 390 px without horizontal scroll; no console errors.
   - Left: a *Stock* card (C₁ + unit select, conditional molecular weight,
     diluent) and a *Dilution* card (tabs Single / Serial / Custom series, tube
     prefix and start number).
-  - Right: a sticky *Pipette this* aside (hero, numbered bench steps,
-    warnings, low-volume threshold, Save tubes as Sample List, "How this is
-    calculated").
+  - Tabs: Single · Multi-step · Serial · Custom series. The Stock card also
+    holds the optional available stock.
+  - Right: a sticky *Pipette this* aside (hero; the Multi-step plan choice
+    box; numbered bench steps; warnings; low-volume threshold; Save tubes as
+    Sample List; "How this is calculated").
   - Below the split: a full-width *Tubes* card with the SVG tube strip and
     the table.
 
@@ -1150,7 +1185,8 @@ run; 390 px without horizontal scroll; no console errors.
   `sample-list` and `conc-data`.
 - Test hooks: `serialize`, `apply`, `state`, `sampleList`, `reset`.
 - Storage: `labtools:dilution-planner:session:v1` and
-  `labtools:dilution-planner:prefs:v1`.
+  `labtools:dilution-planner:prefs:v1` (`{ minUL, floorUL, minInterUL }`).
+- State hook adds `best` and `errorRel`.
 
 **Acceptance.**
 - Unit tests for every family, MW conversion, the solvers (hand-worked
@@ -1491,6 +1527,18 @@ the final test status.
 - **Self-review** against `reviewer-rules.md`. Screenshots at 360 px and
   1280 px, plus print media. These led to moving the table and strip into a
   full-width card and fixing the strip's arrow labels.
+- **Multi-step amendment.**
+  - Core: `dpMultiStepPlan` (regular and best), plus a second REUSE-NOTICE
+    block with `DP_PIPETTES`, `dpPipetteFor`, `dpStepError` and
+    `dpPlanError` (ISO 8655-2:2002 Table 1, read from the standard's text).
+  - UI: the Multi-step tab, the plan choice box, available stock, the Single
+    → Multi-step prompt, and the two new preferences.
+  - Tests: 6 more unit tests (23 total) and 3 more e2e tests (11 total).
+    Full suites green: 343 unit, 146 e2e.
+  - During implementation the best-accuracy search first preferred eight 1:2
+    steps and a "1:1" last step. Fixed with a minimum last fold of 1:2, a 6-step
+    cap and the 25 % tolerance. It now gives bench-style plans (1:100 ×3 →
+    1:10 for 10 mM → 1 nM) in ~30 ms.
 - **Not yet done.** The independent code and UI reviews of D-19.
 
 ## 10. Deferred and follow-ups
@@ -1512,6 +1560,6 @@ the final test status.
 - **Excel multi-cell TSV paste handler** — built locally in BCA Assay manual tables; could promote into `labtools-rows.js` or `labtools-ui.js`.
 - **Multi-choice / custom-body dialog** — built locally as `ddDialog` in Drug Dosage (three-way export guard, override-with-reason, blocking acknowledgement); `labtoolsConfirmDialog` / `labtoolsPromptDialog` cover only two buttons and one text field.
 - **Export folders** — `assets/js/labtools-export-dir.js` is shared but only Drug Dosage uses it (D-22 prototype); other tools can adopt it for their exports.
-- **Concentration units, MW conversion and C₁V₁ (issue #29)** — canonical copy in `tools/dilution-planner/dilution-core.js` (REUSE NOTICE block). Move it to `labtools-calc.js`, merge Cell Seeding's `scSolveDilution` into it, and move `labtoolsFormatSci`/`labtoolsFormatCompact` out of `labtools-hemocytometer.js` (the Dilution Planner loads that module only for `labtoolsFormatSci`).
+- **Concentration units, MW conversion, C₁V₁ and the ISO 8655 pipette-accuracy model (issue #29)** — canonical copy in `tools/dilution-planner/dilution-core.js` (two REUSE NOTICE blocks). Move it to `labtools-calc.js`, merge Cell Seeding's `scSolveDilution` into it, and move `labtoolsFormatSci`/`labtoolsFormatCompact` out of `labtools-hemocytometer.js` (the Dilution Planner loads that module only for `labtoolsFormatSci`).
 - **Sample-picker dialog** — built locally as `pickSample` in the Dilution Planner (choose one item of a multi-sample Workbench payload); Cell Seeding and RT Calculator take the first sample instead.
 - **Optional CSS consolidation** — `labtools-hemocytometer.css`, `labtools-rows.css`, and `labtools-labelsheet.css` are currently modular and documented in `DESIGN-GUIDE.md` §2.1; they can be merged into `assets/css/labtools.css` later if fewer HTTP requests are preferred.
