@@ -249,8 +249,15 @@
               <input class="lt-input" id="start-cell" type="text" inputmode="numeric" value="1" />
               <p class="lt-field-msg" id="start-cell-msg" aria-live="polite"></p>
             </div>
+            <div class="lt-field">
+              <span class="lt-label" id="tap-mode-label">Click sets</span>
+              <div class="lt-segmented lt-segmented--block" id="tap-mode" aria-labelledby="tap-mode-label">
+                <button type="button" class="lt-segmented-btn" data-value="start">Start cell</button>
+                <button type="button" class="lt-segmented-btn" data-value="used">Used cell</button>
+              </div>
+            </div>
             <div id="sheet-preview"></div>
-            <p class="lt-help">Tap a cell to mark it used; labels flow into free cells in order. Shift-click sets the start.</p>
+            <p class="lt-help" id="tap-help"></p>
             <p class="lt-help" id="memory-note" hidden></p>
             <label class="lt-checkbox-row"><input type="checkbox" id="remember-used" checked /><span>Remember used cells after printing</span></label>
             <div class="lt-row lt-row--sm">

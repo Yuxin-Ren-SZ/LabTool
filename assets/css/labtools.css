@@ -1683,6 +1683,73 @@ code, kbd, samp { font-family: var(--font-mono); }
   text-align: left;
 }
 .lt-dropzone.is-loaded .lt-dropzone-icon { margin: 0; font-size: 1.25rem; }
+/* Visible "Select file…" button injected by labtoolsDropzone (D-24) */
+.lt-dropzone-actions { display: inline-flex; margin-top: var(--sp-2); }
+.lt-dropzone.is-loaded .lt-dropzone-actions { flex: 0 0 auto; margin: 0 0 0 auto; }
+.lt-dropzone-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* Compact add zone (file lists, rails) */
+.lt-dropzone--compact {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-3);
+  text-align: left;
+}
+.lt-dropzone--compact .lt-dropzone-icon { margin: 0; font-size: 1.25rem; }
+.lt-dropzone--compact .lt-dropzone-title { font-size: var(--fs-sm); }
+.lt-dropzone--compact .lt-dropzone-sub { font-size: var(--fs-xs); }
+.lt-dropzone--compact .lt-dropzone-copy { flex: 1 1 auto; }
+.lt-dropzone--compact .lt-dropzone-actions { flex: 0 0 auto; margin: 0; }
+
+/* Ordered file list (labtoolsFileList, D-24) */
+.lt-filelist { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.lt-filelist-items { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.lt-filelist-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--control-h-sm);
+  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+}
+.lt-filelist-item[draggable="true"] { cursor: grab; }
+.lt-filelist-item.is-dragging { opacity: 0.5; }
+.lt-filelist-item.is-drop-before { box-shadow: 0 -2px 0 0 var(--blue); }
+.lt-filelist-item.is-drop-after { box-shadow: 0 2px 0 0 var(--blue); }
+.lt-filelist-item.is-duplicate { border-color: var(--yellow-border); background: var(--yellow-bg); }
+.lt-filelist-item.is-error { border-color: var(--red-border); }
+.lt-filelist-handle { color: var(--text-muted); font-size: var(--fs-sm); line-height: 1; user-select: none; }
+.lt-filelist-order { color: var(--text-muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+.lt-filelist-body { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.lt-filelist-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-filelist-meta { color: var(--text-secondary); font-size: var(--fs-xs); }
+.lt-filelist-error { color: var(--red-dark); font-size: var(--fs-xs); }
+.lt-filelist-move { display: inline-flex; opacity: 0; transition: opacity 0.12s; }
+.lt-filelist-item:hover .lt-filelist-move,
+.lt-filelist-item:focus-within .lt-filelist-move { opacity: 1; }
+@media (hover: none) { .lt-filelist-move { opacity: 1; } }
+.lt-filelist-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.lt-filelist-btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text); }
+.lt-filelist-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.lt-filelist-btn:disabled { opacity: 0.35; cursor: default; }
+.lt-filelist-remove:hover:not(:disabled) { color: var(--red-dark); }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    16. Disclosure, actions, toolbar, misc utilities

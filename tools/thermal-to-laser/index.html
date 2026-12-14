@@ -15,24 +15,35 @@
   <script src="../../assets/js/labtools-labelsheet.js"></script>
   <script src="../../assets/vendor/pdf-lib.min.js"></script>
   <style>
-    /* Thermal → Laser only (prefix t2l-) */
-    .t2l-panel-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: var(--sp-5); align-items: start; }
-    .t2l-panel-grid > * { min-width: 0; }
-    @media (max-width: 959.98px) { .t2l-panel-grid { grid-template-columns: minmax(0, 1fr); } }
-    .t2l-file-list { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); }
-    .t2l-file-list li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: var(--sp-2); align-items: baseline; }
-    .t2l-file-order { color: var(--text-muted); font-weight: 700; font-variant-numeric: tabular-nums; }
-    .t2l-file-name { overflow-wrap: anywhere; }
-    .t2l-file-meta { color: var(--text-secondary); white-space: nowrap; }
+    /* Thermal → Laser only (prefix t2l-). One-page workspace (D-24). */
+    .t2l-main { max-width: max(80vw, 1200px); }
+    .t2l-start-zone { min-height: min(56vh, 480px); }
+    .lt-workspace.t2l-layout { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
+    @media (max-width: 959.98px) { .lt-workspace.t2l-layout { grid-template-columns: minmax(0, 1fr); } }
+    .t2l-card { padding: var(--sp-4); }
+    .t2l-card .lt-card-header { margin-bottom: var(--sp-3); }
+    .t2l-sheet-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
     .t2l-groups:empty { display: none; }
-    .t2l-groups { margin-bottom: var(--sp-4); }
-    .t2l-preview { width: 100%; height: 70vh; min-height: 420px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-subtle); }
-    .t2l-next { margin-top: var(--sp-5); }
-    .t2l-sticky { position: sticky; top: calc(var(--appbar-h) + var(--sp-4)); }
-    @media (max-width: 959.98px) { .t2l-sticky { position: static; } }
+    .t2l-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); }
+    .t2l-toolbar .lt-labels-summary { flex: 1 1 260px; }
+    .t2l-start-field { display: flex; flex-direction: row; align-items: center; gap: var(--sp-2); }
+    .t2l-start-field .lt-label { margin: 0; white-space: nowrap; }
+    .t2l-start-field .lt-input { width: 5.5rem; }
+    .t2l-tap-field { display: flex; align-items: center; gap: var(--sp-2); }
+    .t2l-tap-field .lt-label { margin: 0; white-space: nowrap; }
+    .t2l-toolbar-notes { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); }
+    .t2l-toolbar-notes .lt-help, .t2l-toolbar-notes .lt-field-msg { margin: 0; }
+    .t2l-preview .lt-sheet-pages { flex-direction: row; align-items: flex-start; overflow-x: auto; padding-bottom: var(--sp-2); }
+    .t2l-preview .lt-sheet-page { flex: 0 0 auto; width: min(100%, var(--t2l-page-w, 480px)); }
+    .t2l-preview .lt-sheet-ruler { max-width: none; }
+    .t2l-preview .lt-sheet-more { flex: 0 0 auto; align-self: center; }
+    .lt-dialog.t2l-sheet-dialog { width: min(760px, calc(100vw - var(--sp-8))); }
+    .t2l-dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); }
+    .t2l-picker-wrap { max-height: 42vh; overflow-y: auto; }
     .t2l-advanced-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
     .t2l-snippet { min-height: 140px; font-family: var(--font-mono); font-size: var(--fs-xs); }
-    @media (max-width: 599.98px) { .t2l-preview { height: 60vh; min-height: 320px; } }
+    .lt-dialog.t2l-pdf-dialog { width: min(1000px, calc(100vw - var(--sp-8))); }
+    .t2l-pdf-frame { width: 100%; height: 72vh; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-subtle); }
   </style>
 </head>
 <body data-tool="thermal-to-laser">
@@ -44,13 +55,16 @@
     <div class="lt-appbar-actions" data-lt-appbar-actions></div>
   </header>
 
-  <main class="lt-main lt-main--wide" id="main">
+  <main class="lt-main lt-main--workspace t2l-main" id="main">
     <header class="lt-page-header">
       <div class="lt-page-heading">
         <h1 class="lt-page-title"><span class="lt-page-icon" aria-hidden="true">🖨️</span>Thermal → Laser Labels</h1>
         <p class="lt-page-desc">Re-flow one-label-per-page thermal PDFs onto a laser label sheet, cell by cell. Designing labels from a spreadsheet instead? Use <a class="lt-link" href="../label-generator/index.html">Label Generator</a>.</p>
       </div>
       <div class="lt-page-actions">
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="preview-pdf-btn" type="button" disabled>Preview PDF</button>
+        <button class="lt-btn lt-btn-primary lt-btn-sm" id="download-pdf-btn" type="button" disabled>Download PDF</button>
+        <span class="lt-page-actions-sep" aria-hidden="true"></span>
         <button class="lt-btn lt-btn-ghost lt-btn-sm" id="reset-btn" type="button">Start over</button>
       </div>
     </header>
@@ -59,190 +73,150 @@
       The PDF library (pdf-lib) did not load, so PDFs can’t be read or generated. Check your connection or reload the page.
     </div>
 
-    <nav class="lt-steps" role="tablist" aria-label="Workflow" id="flow">
-      <button class="lt-step" role="tab" type="button" id="tab-source" aria-controls="panel-source" aria-selected="true">
-        <span class="lt-step-num">1</span><span class="lt-step-label">Source PDFs</span>
-      </button>
-      <button class="lt-step" role="tab" type="button" id="tab-sheet" aria-controls="panel-sheet" aria-selected="false">
-        <span class="lt-step-num">2</span><span class="lt-step-label">Sheet</span>
-      </button>
-      <button class="lt-step" role="tab" type="button" id="tab-placement" aria-controls="panel-placement" aria-selected="false">
-        <span class="lt-step-num">3</span><span class="lt-step-label">Placement</span>
-      </button>
-      <button class="lt-step" role="tab" type="button" id="tab-export" aria-controls="panel-export" aria-selected="false">
-        <span class="lt-step-num">4</span><span class="lt-step-label">Export</span>
-      </button>
-    </nav>
-
-    <!-- 1 · Source PDFs -->
-    <section class="lt-tabpanel" role="tabpanel" id="panel-source" aria-labelledby="tab-source">
-      <div class="t2l-panel-grid">
-        <div class="lt-card">
-          <div class="lt-card-header">
-            <div>
-              <h2 class="lt-card-title">Thermal label PDFs</h2>
-              <p class="lt-card-desc">One label per page. Several files are combined in the order you pick them.</p>
-            </div>
-          </div>
-          <div class="lt-dropzone" id="source-dropzone">
-            <span class="lt-dropzone-icon" aria-hidden="true">📄</span>
-            <span class="lt-dropzone-title">Drop PDFs here or click to choose</span>
-            <span class="lt-dropzone-sub">Files stay on this computer — nothing is uploaded.</span>
-            <input id="source-pdf" type="file" accept="application/pdf,.pdf" multiple />
-          </div>
-          <div class="lt-actions">
-            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="browse-downloads-btn" type="button" hidden>Choose from Downloads…</button>
-          </div>
-          <div class="lt-alert lt-alert-info" id="source-status" role="status" hidden></div>
-        </div>
-
-        <div class="lt-card lt-card--subtle" id="source-summary-card">
-          <div class="lt-card-header"><h2 class="lt-card-title">Loaded labels</h2></div>
-          <div id="source-summary">
-            <div class="lt-empty">
-              <div class="lt-empty-icon" aria-hidden="true">🏷️</div>
-              <div class="lt-empty-title">No PDFs yet</div>
-              <p class="lt-empty-text">Labels of different sizes are grouped automatically; each group gets its own sheet.</p>
-            </div>
-          </div>
-          <button class="lt-btn lt-btn-primary t2l-next" id="to-sheet-btn" type="button" hidden>Choose the sheet →</button>
-        </div>
+    <!-- Before any PDF: one large drop target (the whole page accepts drops too) -->
+    <section id="t2l-start" aria-label="Add thermal PDFs">
+      <div class="lt-dropzone t2l-start-zone" id="source-dropzone">
+        <span class="lt-dropzone-icon" aria-hidden="true">📄</span>
+        <span class="lt-dropzone-title">Drop thermal label PDFs here</span>
+        <span class="lt-dropzone-sub">One label per page. Several files are combined in the order listed. Files stay on this computer; nothing is uploaded.</span>
+        <input id="source-pdf" type="file" accept="application/pdf,.pdf" multiple />
       </div>
     </section>
 
-    <!-- 2 · Sheet -->
-    <section class="lt-tabpanel" role="tabpanel" id="panel-sheet" aria-labelledby="tab-sheet" hidden>
-      <div class="t2l-groups lt-segmented" id="sheet-groups" aria-label="Label size group"></div>
-      <div class="t2l-panel-grid">
-        <div class="lt-card">
+    <div class="lt-workspace t2l-layout" id="t2l-workspace" hidden>
+      <aside class="lt-workspace-rail" aria-label="Files and sheet">
+        <section class="lt-card t2l-card" aria-labelledby="files-title">
+          <div class="lt-card-header">
+            <h2 class="lt-card-title" id="files-title">Thermal PDFs</h2>
+            <span class="lt-count" id="source-count"></span>
+          </div>
+          <div class="lt-stack lt-stack--sm">
+            <div id="source-files"></div>
+            <p class="lt-help" id="source-summary" hidden></p>
+            <div class="lt-alert lt-alert-info" id="source-status" role="status" hidden></div>
+          </div>
+        </section>
+
+        <section class="lt-card t2l-card" id="preset-summary-card" aria-labelledby="preset-summary-title">
           <div class="lt-card-header">
             <div>
-              <h2 class="lt-card-title">Label sheet</h2>
-              <p class="lt-card-desc">Search by name, vendor, SKU or size (e.g. “1.28x0.5”).</p>
+              <h2 class="lt-card-title" id="preset-summary-title">No sheet chosen</h2>
+              <p class="lt-card-desc" id="preset-summary-sub">Pick a preset or enter a custom sheet.</p>
             </div>
+            <span class="lt-badge lt-badge-default" id="preset-summary-badge" hidden></span>
           </div>
-          <div class="lt-stack">
-            <div class="lt-field">
-              <label class="lt-label" for="preset-search">Search presets</label>
-              <input class="lt-input" id="preset-search" type="search" placeholder="CryoClear, 9125-0170, 1.28x0.5…" autocomplete="off" />
-            </div>
-            <div id="preset-picker"></div>
-            <details class="lt-details" id="custom-details">
-              <summary>Custom sheet…</summary>
-              <div class="lt-stack">
-                <p class="lt-help">Inches, measured from the top-left corner of the page. Editing a value switches this group to a custom sheet.</p>
-                <div class="lt-labels-geom" id="preset-editor">
-                  <div class="lt-field lt-labels-geom-full"><label class="lt-label" for="presetName">Name</label><input class="lt-input" id="presetName" type="text" placeholder="e.g. Catalog 9125-0170" /></div>
-                  <div class="lt-field"><label class="lt-label" for="presetVendor">Vendor <span class="lt-opt">optional</span></label><input class="lt-input" id="presetVendor" type="text" /></div>
-                  <div class="lt-field"><label class="lt-label" for="presetSku">SKU <span class="lt-opt">optional</span></label><input class="lt-input" id="presetSku" type="text" /></div>
-                  <div class="lt-field"><label class="lt-label" for="pageWidth">Page width</label><input class="lt-input" id="pageWidth" type="text" inputmode="decimal" /></div>
-                  <div class="lt-field"><label class="lt-label" for="pageHeight">Page height</label><input class="lt-input" id="pageHeight" type="text" inputmode="decimal" /></div>
-                  <div class="lt-field"><label class="lt-label" for="topMargin">Top margin</label><input class="lt-input" id="topMargin" type="text" inputmode="decimal" /></div>
-                  <div class="lt-field"><label class="lt-label" for="sideMargin">Left margin</label><input class="lt-input" id="sideMargin" type="text" inputmode="decimal" /></div>
-                  <div class="lt-field"><label class="lt-label" for="horizontalPitch">Horizontal pitch</label><input class="lt-input" id="horizontalPitch" type="text" inputmode="decimal" /></div>
-                  <div class="lt-field"><label class="lt-label" for="verticalPitch">Vertical pitch</label><input class="lt-input" id="verticalPitch" type="text" inputmode="decimal" /></div>
-                  <div class="lt-field"><label class="lt-label" for="labelWidth">Label width</label><input class="lt-input" id="labelWidth" type="text" inputmode="decimal" /></div>
-                  <div class="lt-field"><label class="lt-label" for="labelHeight">Label height</label><input class="lt-input" id="labelHeight" type="text" inputmode="decimal" /></div>
-                  <div class="lt-field"><label class="lt-label" for="columns">Columns</label><input class="lt-input" id="columns" type="text" inputmode="numeric" /></div>
-                  <div class="lt-field"><label class="lt-label" for="rows">Rows</label><input class="lt-input" id="rows" type="text" inputmode="numeric" /></div>
-                  <div class="lt-field lt-labels-geom-full"><label class="lt-label" for="presetNotes">Notes <span class="lt-opt">optional</span></label><textarea class="lt-textarea" id="presetNotes" rows="2"></textarea></div>
-                </div>
-                <div class="lt-alert lt-alert-warn" id="editor-errors" hidden></div>
-                <div class="lt-row">
-                  <button class="lt-btn lt-btn-secondary lt-btn-sm" id="save-preset-btn" type="button">Save in this browser</button>
-                </div>
-              </div>
-            </details>
+          <dl class="lt-labels-kv" id="preset-kv"></dl>
+          <div class="lt-alert lt-alert-warn" id="preset-status" hidden></div>
+          <div class="t2l-sheet-actions">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="change-sheet-btn" type="button">Change sheet…</button>
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="alignment-btn" type="button">Alignment test page</button>
           </div>
-        </div>
+        </section>
+      </aside>
 
-        <div class="lt-stack">
-          <div class="lt-card" id="preset-summary-card">
-            <div class="lt-card-header">
-              <div>
-                <h2 class="lt-card-title" id="preset-summary-title">No sheet chosen</h2>
-                <p class="lt-card-desc" id="preset-summary-sub">Pick a preset or enter a custom sheet.</p>
-              </div>
-              <span class="lt-badge lt-badge-default" id="preset-summary-badge" hidden></span>
-            </div>
-            <dl class="lt-labels-kv" id="preset-kv"></dl>
-            <div class="lt-alert lt-alert-warn" id="preset-status" hidden></div>
-            <div class="lt-actions">
-              <button class="lt-btn lt-btn-secondary lt-btn-sm" id="alignment-btn" type="button">Alignment test page</button>
-              <button class="lt-btn lt-btn-primary lt-btn-sm" id="to-placement-btn" type="button">Plan placement →</button>
-            </div>
-            <p class="lt-help">Print the alignment page at 100% on plain paper and hold it over a label sheet to check the geometry.</p>
+      <section class="lt-workspace-canvas" aria-label="Placement">
+        <div class="t2l-groups lt-segmented" id="placement-groups" aria-label="Label size group"></div>
+        <div class="lt-card t2l-toolbar">
+          <div class="lt-labels-summary is-muted" id="layout-summary" aria-live="polite">No labels to place yet.</div>
+          <div class="lt-field t2l-start-field">
+            <label class="lt-label" for="start-cell">Start at cell</label>
+            <input class="lt-input" id="start-cell" type="text" inputmode="numeric" value="1" aria-describedby="start-cell-help start-cell-msg" />
           </div>
-
-          <details class="lt-details" id="advanced-details">
-            <summary>Advanced: preset files</summary>
-            <div class="lt-stack">
-              <p class="lt-help">Browser-saved presets stay in this browser only. Export them to share or back up; shipped presets live in <code>assets/js/labtools-label-presets.js</code>.</p>
-              <div class="t2l-advanced-actions">
-                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="export-presets-btn" type="button">Export presets (JSON)</button>
-                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="import-presets-btn" type="button">Import presets…</button>
-                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="copy-snippet-btn" type="button">Copy config snippet</button>
-                <button class="lt-btn lt-btn-ghost lt-btn-sm" id="clear-saved-presets-btn" type="button">Clear saved presets</button>
-              </div>
-              <input id="import-presets-input" type="file" accept="application/json,.json" hidden />
-              <textarea class="lt-textarea t2l-snippet" id="copy-fallback" aria-label="Preset config snippet" readonly hidden></textarea>
-            </div>
-          </details>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3 · Placement -->
-    <section class="lt-tabpanel" role="tabpanel" id="panel-placement" aria-labelledby="tab-placement" hidden>
-      <div class="t2l-groups lt-segmented" id="placement-groups" aria-label="Label size group"></div>
-      <div class="t2l-panel-grid">
-        <div class="lt-card">
-          <div class="lt-card-header">
-            <div>
-              <h2 class="lt-card-title">Sheet preview</h2>
-              <p class="lt-card-desc">Tap a cell to mark it as already used. Labels flow into the free cells in order. Shift-click sets the start cell.</p>
+          <div class="t2l-tap-field">
+            <span class="lt-label" id="tap-mode-label">Click sets</span>
+            <div class="lt-segmented" id="tap-mode" aria-labelledby="tap-mode-label">
+              <button type="button" class="lt-segmented-btn" data-value="start">Start cell</button>
+              <button type="button" class="lt-segmented-btn" data-value="used">Used cell</button>
             </div>
           </div>
-          <div id="sheet-pages"></div>
-        </div>
-        <div class="lt-card t2l-sticky">
-          <div class="lt-stack">
-            <div class="lt-labels-summary is-muted" id="layout-summary" aria-live="polite">No labels to place yet.</div>
-            <div class="lt-field">
-              <label class="lt-label" for="start-cell">Start at cell</label>
-              <input class="lt-input" id="start-cell" type="text" inputmode="numeric" value="1" />
-              <p class="lt-field-msg" id="start-cell-msg" aria-live="polite"></p>
-              <p class="lt-help" id="start-cell-help">Cells before it count as already used.</p>
-            </div>
-            <label class="lt-checkbox-row"><input type="checkbox" id="remember-used" checked /><span>Remember used cells after printing</span></label>
+          <button class="lt-btn lt-btn-secondary lt-btn-sm" id="clear-used-btn" type="button">Clear used cells</button>
+          <label class="lt-checkbox-row"><input type="checkbox" id="remember-used" checked /><span>Remember used cells after printing</span></label>
+          <div class="t2l-toolbar-notes">
+            <p class="lt-field-msg" id="start-cell-msg" aria-live="polite"></p>
+            <p class="lt-help" id="start-cell-help"></p>
             <p class="lt-help" id="memory-note" hidden></p>
-            <div class="lt-row">
-              <button class="lt-btn lt-btn-secondary lt-btn-sm" id="clear-used-btn" type="button">Clear used cells</button>
-            </div>
-            <button class="lt-btn lt-btn-primary" id="to-export-btn" type="button">Continue to export →</button>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- 4 · Export -->
-    <section class="lt-tabpanel" role="tabpanel" id="panel-export" aria-labelledby="tab-export" hidden>
-      <div class="lt-card">
-        <div class="lt-card-header">
-          <div>
-            <h2 class="lt-card-title">Laser sheet PDF</h2>
-            <p class="lt-card-desc">Generate, check the preview, then download. Print at 100% (“Actual size”).</p>
-          </div>
-          <div class="lt-card-actions">
-            <button class="lt-btn lt-btn-primary" id="generate-pdf-btn" type="button">Generate PDF</button>
-            <button class="lt-btn lt-btn-secondary" id="download-pdf-btn" type="button" disabled>Download PDF</button>
-          </div>
-        </div>
-        <div class="lt-alert lt-alert-info" id="output-status" role="status">Generate the PDF after reviewing the sheet previews.</div>
-        <div id="output-preview"></div>
-      </div>
-    </section>
+        <div class="t2l-preview" id="sheet-pages"></div>
+      </section>
+    </div>
   </main>
+
+  <!-- Sheet picker: presets, custom geometry and preset files for the active size group -->
+  <dialog class="lt-dialog t2l-sheet-dialog" id="sheet-dialog" aria-labelledby="sheet-dialog-title">
+    <div class="lt-dialog-form">
+      <div class="t2l-dialog-head">
+        <div>
+          <h2 class="lt-dialog-title" id="sheet-dialog-title">Choose the label sheet</h2>
+          <p class="lt-help" id="sheet-dialog-sub"></p>
+        </div>
+        <button class="lt-btn lt-btn-primary lt-btn-sm" id="sheet-dialog-done" type="button">Done</button>
+      </div>
+      <div class="lt-field">
+        <label class="lt-label" for="preset-search">Search presets</label>
+        <input class="lt-input" id="preset-search" type="search" placeholder="CryoClear, 9125-0170, 1.28x0.5…" autocomplete="off" />
+        <p class="lt-help">Search by name, vendor, SKU or size (e.g. “1.28x0.5”).</p>
+      </div>
+      <div class="t2l-picker-wrap"><div id="preset-picker"></div></div>
+      <details class="lt-details" id="custom-details">
+        <summary>Custom sheet…</summary>
+        <div class="lt-stack">
+          <p class="lt-help">Inches, measured from the top-left corner of the page. Editing a value switches this group to a custom sheet.</p>
+          <div class="lt-labels-geom" id="preset-editor">
+            <div class="lt-field lt-labels-geom-full"><label class="lt-label" for="presetName">Name</label><input class="lt-input" id="presetName" type="text" placeholder="e.g. Catalog 9125-0170" /></div>
+            <div class="lt-field"><label class="lt-label" for="presetVendor">Vendor <span class="lt-opt">optional</span></label><input class="lt-input" id="presetVendor" type="text" /></div>
+            <div class="lt-field"><label class="lt-label" for="presetSku">SKU <span class="lt-opt">optional</span></label><input class="lt-input" id="presetSku" type="text" /></div>
+            <div class="lt-field"><label class="lt-label" for="pageWidth">Page width</label><input class="lt-input" id="pageWidth" type="text" inputmode="decimal" /></div>
+            <div class="lt-field"><label class="lt-label" for="pageHeight">Page height</label><input class="lt-input" id="pageHeight" type="text" inputmode="decimal" /></div>
+            <div class="lt-field"><label class="lt-label" for="topMargin">Top margin</label><input class="lt-input" id="topMargin" type="text" inputmode="decimal" /></div>
+            <div class="lt-field"><label class="lt-label" for="sideMargin">Left margin</label><input class="lt-input" id="sideMargin" type="text" inputmode="decimal" /></div>
+            <div class="lt-field"><label class="lt-label" for="horizontalPitch">Horizontal pitch</label><input class="lt-input" id="horizontalPitch" type="text" inputmode="decimal" /></div>
+            <div class="lt-field"><label class="lt-label" for="verticalPitch">Vertical pitch</label><input class="lt-input" id="verticalPitch" type="text" inputmode="decimal" /></div>
+            <div class="lt-field"><label class="lt-label" for="labelWidth">Label width</label><input class="lt-input" id="labelWidth" type="text" inputmode="decimal" /></div>
+            <div class="lt-field"><label class="lt-label" for="labelHeight">Label height</label><input class="lt-input" id="labelHeight" type="text" inputmode="decimal" /></div>
+            <div class="lt-field"><label class="lt-label" for="columns">Columns</label><input class="lt-input" id="columns" type="text" inputmode="numeric" /></div>
+            <div class="lt-field"><label class="lt-label" for="rows">Rows</label><input class="lt-input" id="rows" type="text" inputmode="numeric" /></div>
+            <div class="lt-field lt-labels-geom-full"><label class="lt-label" for="presetNotes">Notes <span class="lt-opt">optional</span></label><textarea class="lt-textarea" id="presetNotes" rows="2"></textarea></div>
+          </div>
+          <div class="lt-alert lt-alert-warn" id="editor-errors" hidden></div>
+          <div class="lt-row">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="save-preset-btn" type="button">Save in this browser</button>
+          </div>
+        </div>
+      </details>
+      <details class="lt-details" id="advanced-details">
+        <summary>Advanced: preset files</summary>
+        <div class="lt-stack">
+          <p class="lt-help">Browser-saved presets stay in this browser only. Export them to share or back up; shipped presets live in <code>assets/js/labtools-label-presets.js</code>.</p>
+          <div class="t2l-advanced-actions">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="export-presets-btn" type="button">Export presets (JSON)</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="import-presets-btn" type="button">Import presets…</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="copy-snippet-btn" type="button">Copy config snippet</button>
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="clear-saved-presets-btn" type="button">Clear saved presets</button>
+          </div>
+          <input id="import-presets-input" type="file" accept="application/json,.json" hidden />
+          <textarea class="lt-textarea t2l-snippet" id="copy-fallback" aria-label="Preset config snippet" readonly hidden></textarea>
+        </div>
+      </details>
+    </div>
+  </dialog>
+
+  <!-- Output preview: always built fresh from the current settings -->
+  <dialog class="lt-dialog t2l-pdf-dialog" id="pdf-dialog" aria-labelledby="pdf-dialog-title">
+    <div class="lt-dialog-form">
+      <div class="t2l-dialog-head">
+        <div>
+          <h2 class="lt-dialog-title" id="pdf-dialog-title">Laser sheet PDF</h2>
+          <p class="lt-help" id="pdf-dialog-sub">Print at 100% (“Actual size”).</p>
+        </div>
+        <div class="lt-row lt-row--sm">
+          <button class="lt-btn lt-btn-primary lt-btn-sm" id="dialog-download-btn" type="button">Download PDF</button>
+          <button class="lt-btn lt-btn-secondary lt-btn-sm" id="pdf-dialog-close" type="button">Close</button>
+        </div>
+      </div>
+      <iframe class="t2l-pdf-frame" id="pdf-preview" title="Output PDF preview"></iframe>
+    </div>
+  </dialog>
 
   <footer class="lt-footer">LabTools · runs entirely in your browser</footer>
 

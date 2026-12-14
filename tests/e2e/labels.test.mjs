@@ -201,14 +201,30 @@ test('label-generator: placement, used-cell memory, legacy v1 template migration
       sc.value = '5';
       sc.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    // Default tap mode: a click sets the start cell; Shift-click marks used.
+    assert.equal(await page.evaluate(() => document.querySelector('#tap-mode [aria-checked="true"]').dataset.value), 'start');
+    await page.evaluate(() => document.querySelector('#sheet-preview [data-cell="2"]').click());
+    st = await callHook(page, 'label-generator', 'state');
+    assert.equal(st.startAt, 2);
     await page.evaluate(() => {
-      const cell = document.querySelector('#sheet-preview [data-cell="5"]');
-      if (cell) cell.click();
+      const sc = document.getElementById('start-cell');
+      sc.value = '5';
+      sc.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('#sheet-preview [data-cell="5"]').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     });
     st = await callHook(page, 'label-generator', 'state');
     assert.equal(st.startAt, 4);
     assert.deepEqual(st.used, [5]);
     assert.deepEqual(st.labelCells, [4, 6, 7, 8]);
+    // "Click sets: Used cell" (for touch) makes a plain click toggle; it is remembered.
+    await page.evaluate(() => document.querySelector('#tap-mode [data-value="used"]').click());
+    assert.match(await page.evaluate(() => document.getElementById('tap-help').textContent), /^Click a cell to mark it used/);
+    await page.evaluate(() => document.querySelector('#sheet-preview [data-cell="6"]').click());
+    st = await callHook(page, 'label-generator', 'state');
+    assert.deepEqual(st.used, [5, 6]);
+    assert.equal(await page.evaluate(() => localStorage.getItem('labtools:label-sheets:tap-mode:v1')), '"used"');
+    await page.evaluate(() => document.querySelector('#sheet-preview [data-cell="6"]').click());
+    await page.evaluate(() => document.querySelector('#tap-mode [data-value="start"]').click());
 
     // Alignment test page PDF
     const alignPdf = await inspectPdfInPage(page, 'return window.__labtoolsTestHooks["label-generator"].alignmentPdf();');
@@ -277,6 +293,144 @@ test('thermal-to-laser: PDF reflow, auto-match preset, placement, alignment PDF 
     // Alignment test page PDF
     const alignPdf = await inspectPdfInPage(page, 'return window.__labtoolsTestHooks["thermal-to-laser"].alignmentPdf();');
     assert.ok(alignPdf && alignPdf.header === '%PDF-' && alignPdf.pageCount === 1);
+
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('thermal-to-laser: one-page workspace, appending file list, kept placement, fresh preview (D-24)', async () => {
+  await withTool('thermal-to-laser', async (page, errors) => {
+    await page.evaluate(() => localStorage.clear());
+    await page.reload({ waitUntil: 'load' });
+    await waitFor(page, () => !!(window.__labtoolsTestHooks && window.__labtoolsTestHooks['thermal-to-laser']));
+
+    // No steps, no "Choose from Downloads"; a single large drop target until files arrive.
+    const empty = await page.evaluate(() => ({
+      steps: !!document.querySelector('.lt-steps'),
+      downloads: !!document.getElementById('browse-downloads-btn'),
+      start: !document.getElementById('t2l-start').hidden,
+      workspace: !document.getElementById('t2l-workspace').hidden,
+      select: document.querySelector('#source-dropzone [data-lt-dropzone-select]').textContent,
+      download: document.getElementById('download-pdf-btn').disabled,
+    }));
+    assert.deepEqual(empty, { steps: false, downloads: false, start: true, workspace: false, select: 'Select PDFs…', download: true });
+
+    const makePdf = (w, h, n, tag) => page.evaluate(async (w, h, n, tag) => {
+      const doc = await window.PDFLib.PDFDocument.create();
+      const font = await doc.embedFont(window.PDFLib.StandardFonts.Helvetica);
+      for (let i = 1; i <= n; i++) doc.addPage([w * 72, h * 72]).drawText(tag + i, { x: 4, y: 8, size: 8, font });
+      return Array.from(await doc.save());
+    }, w, h, n, tag);
+    const small = await makePdf(1.28, 0.5, 3, 'S');
+    const tall = await makePdf(1.28, 0.75, 2, 'T');
+    const load = (bytes, name) => page.evaluate((b, n) => window.__labtoolsTestHooks['thermal-to-laser'].loadPdfBytes([b], [n]), bytes, name);
+
+    assert.equal(await load(small, 'small.pdf'), true);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById('t2l-start').hidden, document.getElementById('t2l-workspace').hidden,
+      document.getElementById('download-pdf-btn').disabled, document.getElementById('preset-summary-badge').textContent]),
+    [true, false, false, 'Auto-detected']);
+
+    // Mark placement on the small group, then append a second size and a duplicate:
+    // the small group keeps its start cell and used cells.
+    await callHook(page, 'thermal-to-laser', 'setPlacement', { startAt: 2, used: [3] }, 0);
+    assert.equal(await load(tall, 'tall.pdf'), true);
+    assert.equal(await load(small, 'small.pdf'), true);
+    let st = await callHook(page, 'thermal-to-laser', 'state');
+    assert.deepEqual(st.files.map((f) => f.name + (f.duplicate ? '*' : '') + ':' + f.pages), ['small.pdf:3', 'tall.pdf:2', 'small.pdf*:3']);
+    assert.equal(st.sourcePageCount, 8);
+    assert.equal(st.groups.length, 2);
+    const smallGroup = st.groups.find((g) => Math.abs(g.heightPts - 36) < 1);
+    assert.equal(smallGroup.labels, 6);
+    assert.equal(smallGroup.startAt, 2);
+    assert.deepEqual(smallGroup.used, [3]);
+    assert.deepEqual(smallGroup.labelCells, [2, 4, 5, 6, 7, 8]);
+    await waitFor(page, () => [...document.querySelectorAll('.lt-toast')].some((t) => /Added “small\.pdf” again/.test(t.textContent)));
+    assert.equal(await page.evaluate(() => document.querySelectorAll('#source-files .lt-filelist-item.is-duplicate').length), 1);
+    assert.equal(await page.evaluate(() => !document.getElementById('placement-groups').hidden), true, 'size switcher with 2 sizes');
+
+    // Remove the duplicate (row 3) and reorder: tall first.
+    await callHook(page, 'thermal-to-laser', 'removeFile', 2);
+    await callHook(page, 'thermal-to-laser', 'moveFile', 1, 0);
+    st = await callHook(page, 'thermal-to-laser', 'state');
+    assert.deepEqual(st.files.map((f) => f.name), ['tall.pdf', 'small.pdf']);
+    assert.equal(st.sourcePageCount, 5);
+    assert.deepEqual(st.groups.find((g) => Math.abs(g.heightPts - 36) < 1).labelCells, [2, 4, 5]);
+
+    // A non-PDF is listed with an error and left out of the labels.
+    await page.evaluate(() => {
+      const dt = new DataTransfer(); dt.items.add(new File(['x'], 'notes.txt', { type: 'text/plain' }));
+      document.querySelector('#source-files .lt-dropzone').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await waitFor(page, () => window.__labtoolsTestHooks['thermal-to-laser'].state().files.length === 3 &&
+      !!document.querySelector('#source-files .lt-filelist-item.is-error'));
+    st = await callHook(page, 'thermal-to-laser', 'state');
+    assert.equal(st.files[2].error, 'Not a PDF file');
+    assert.equal(st.sourcePageCount, 5);
+    await callHook(page, 'thermal-to-laser', 'removeFile', 2);
+
+    // The tall group has no unique preset match → export is blocked until a sheet is chosen.
+    const tallIndex = st.groups.findIndex((g) => Math.abs(g.heightPts - 54) < 1);
+    if (!st.groups[tallIndex].valid) {
+      assert.equal(await page.evaluate(() => document.getElementById('preview-pdf-btn').disabled), true);
+      await callHook(page, 'thermal-to-laser', 'selectPreset', 'labtools-9125-0170', tallIndex);
+    }
+
+    // Preview builds from the current settings and opens the dialog; a change after closing is reflected next time.
+    await page.click('#preview-pdf-btn');
+    await waitFor(page, () => document.getElementById('pdf-dialog').open && /^blob:/.test(document.getElementById('pdf-preview').src));
+    const firstSrc = await page.evaluate(() => document.getElementById('pdf-preview').src);
+    await page.click('#pdf-dialog-close');
+    await callHook(page, 'thermal-to-laser', 'setPlacement', { startAt: 40, used: [] }, st.groups.findIndex((g) => Math.abs(g.heightPts - 36) < 1));
+    await page.click('#preview-pdf-btn');
+    await waitFor(page, (prev) => document.getElementById('pdf-dialog').open && document.getElementById('pdf-preview').src !== prev, firstSrc);
+    assert.match(await page.evaluate(() => document.getElementById('pdf-dialog-sub').textContent), /^2 pages \(Group 1 /);
+    st = await callHook(page, 'thermal-to-laser', 'state');
+    assert.deepEqual(st.groups.find((g) => Math.abs(g.heightPts - 36) < 1).labelCells, [40, 41, 42]);
+    await page.click('#pdf-dialog-close');
+
+    // Click sets the start cell, Shift-click toggles "used"; re-renders (cell
+    // clicks, group switches) keep the fitted sheet size (owner feedback).
+    await page.setViewport({ width: 1440, height: 900 });
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    const smallIdx = st.groups.findIndex((g) => Math.abs(g.heightPts - 36) < 1);
+    await page.evaluate((i) => document.querySelector(`#placement-groups [data-value="${i}"]`).click(), smallIdx);
+    await callHook(page, 'thermal-to-laser', 'setPlacement', { startAt: 0, used: [] }, smallIdx);
+    await waitFor(page, () => !!document.querySelector('#sheet-pages .lt-sheet-page'));
+    await new Promise((r) => setTimeout(r, 200)); // resize debounce
+    const pageW = () => page.evaluate(() => document.querySelector('#sheet-pages .lt-sheet-page').getBoundingClientRect().width);
+    const w0 = await pageW();
+    await page.click('#sheet-pages [data-cell="6"]');
+    st = await callHook(page, 'thermal-to-laser', 'state');
+    assert.equal(st.groups[smallIdx].startAt, 6, 'click sets the start cell');
+    await page.keyboard.down('Shift');
+    await page.click('#sheet-pages [data-cell="8"]');
+    await page.keyboard.up('Shift');
+    st = await callHook(page, 'thermal-to-laser', 'state');
+    assert.deepEqual(st.groups[smallIdx].used, [8], 'Shift-click marks used');
+    assert.deepEqual(st.groups[smallIdx].labelCells, [6, 7, 9]);
+    await page.click('#tap-mode [data-value="used"]');
+    await page.click('#sheet-pages [data-cell="8"]');
+    assert.deepEqual((await callHook(page, 'thermal-to-laser', 'state')).groups[smallIdx].used, [], '"Used cell" mode: click toggles');
+    await page.click('#tap-mode [data-value="start"]');
+    await page.keyboard.down('Shift');
+    await page.click('#sheet-pages [data-cell="8"]');
+    await page.keyboard.up('Shift');
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate((i) => document.querySelector(`#placement-groups [data-value="${i}"]`).click(), 1 - smallIdx);
+      await page.evaluate((i) => document.querySelector(`#placement-groups [data-value="${i}"]`).click(), smallIdx);
+      await page.click('#sheet-pages [data-cell="2"]');
+    }
+    assert.ok(Math.abs((await pageW()) - w0) < 1, `sheet width stays ${w0}px after re-renders`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true, 'fits 1440×900 without scrolling');
+
+    // The sheet dialog holds the picker; Start over returns to the empty state.
+    await page.click('#change-sheet-btn');
+    await waitFor(page, () => document.getElementById('sheet-dialog').open && !!document.querySelector('#preset-picker [data-value]'));
+    await page.click('#sheet-dialog-done');
+    await page.click('#reset-btn');
+    await waitFor(page, () => !!document.querySelector('dialog.lt-dialog[open]'));
+    await page.evaluate(() => [...document.querySelectorAll('dialog.lt-dialog[open] button')].find((b) => b.textContent === 'Start over').click());
+    await waitFor(page, () => !document.getElementById('t2l-start').hidden && window.__labtoolsTestHooks['thermal-to-laser'].state().files.length === 0);
 
     assert.deepEqual(errors, []);
   });

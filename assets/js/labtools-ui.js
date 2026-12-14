@@ -2,7 +2,7 @@
  * LabTools — Shared UI Behaviours (labtools-ui.js)
  * =================================================
  * DOM helpers every tool page uses: toast, status, tabs/steps, segmented
- * controls, dropzone, number steppers, Enter-to-advance, copy buttons,
+ * controls, dropzone, file list, number steppers, Enter-to-advance, copy buttons,
  * prompt/confirm dialogs, the restore-session notice, and page init
  * (recent tools, app-bar "Tools" menu, skip link).
  *
@@ -507,26 +507,67 @@
 
   // ─── Dropzone ─────────────────────────────────────────────────────────────
 
+  // ─── Dropzone & file list (D-24) ──────────────────────────────────────────
+
+  function canUseOpenPicker() {
+    return !!(window.isSecureContext && typeof window.showOpenFilePicker === 'function');
+  }
+
   /**
-   * Wire a `.lt-dropzone`. Click / Enter / Space open the file input;
-   * drag-over toggles `.is-dragover`; a drop and the input's 'change' event
-   * both call `onFiles(files[])` (tests dispatch 'change' on the input
-   * directly, so put all parsing in onFiles). `accept` is applied to the
-   * picker only — validate dropped files in onFiles.
+   * Build the "open the file picker" action. With `startIn` (opt-in, D-24) the
+   * File System Access picker is used where available: it opens in `startIn`
+   * (e.g. 'downloads') the first time and in the last folder picked with the
+   * same `pickerId` after that. Anywhere else, or when that picker fails, the
+   * plain file input opens (the OS dialog remembers its own last folder).
+   */
+  function makeOpener(input, o, multiple, deliver) {
+    function plain() { try { input.click(); } catch (_) { /* ignore */ } }
+    return function open() {
+      if (!o.startIn || !canUseOpenPicker()) { plain(); return; }
+      var pickerOpts = { multiple: !!multiple, startIn: o.startIn };
+      if (o.pickerId) pickerOpts.id = o.pickerId;
+      if (o.pickerTypes) pickerOpts.types = o.pickerTypes;
+      var picked;
+      try { picked = window.showOpenFilePicker(pickerOpts); } catch (err) { plain(); return; }
+      Promise.resolve(picked).then(function (handles) {
+        return Promise.all(handles.map(function (h) { return h.getFile(); }));
+      }).then(function (files) { deliver(files); }, function (err) {
+        if (!err || err.name !== 'AbortError') plain();
+      });
+    };
+  }
+
+  /**
+   * Wire a `.lt-dropzone` (DESIGN-GUIDE §7.3, D-24). A visible "Select file…"
+   * button is injected (keyboard / screen-reader control); clicking anywhere
+   * else on the zone opens the picker too, and drag-over toggles
+   * `.is-dragover`. A drop and the input's 'change' event both deliver files
+   * (tests dispatch 'change' on the input directly, so put all parsing in
+   * onFiles). `accept` applies to the picker only — validate dropped files in
+   * onFiles.
+   *
+   * Single-file zones (the default) reject a drop of several files with a
+   * toast, and once `setLoaded()` has been called they ask before a new file
+   * replaces the loaded one (`confirmReplace: false` turns that off).
+   * Multi-file zones deliver everything; the tool decides whether it adds or
+   * replaces (see labtoolsFileList for an ordered list).
    *
    * @param {HTMLElement|string} el
    * @param {{
    *   input?: (HTMLInputElement|string),
    *   accept?: string,
    *   multiple?: boolean,
+   *   buttonLabel?: string,
+   *   confirmReplace?: boolean,
+   *   startIn?: string, pickerId?: string, pickerTypes?: Array<object>,
    *   onFiles: function(File[]): void
    * }} opts
-   * @returns {{reset: function(): void, setLoaded: function(string): void}}
+   * @returns {{reset: function(): void, setLoaded: function(string): void, open: function(): void}}
    */
   function labtoolsDropzone(el, opts) {
     var o = opts || {};
     var zone = resolveEl(el);
-    var noop = { reset: function () {}, setLoaded: function () {} };
+    var noop = { reset: function () {}, setLoaded: function () {}, open: function () {} };
     if (!zone) { console.error('labtoolsDropzone: element not found', el); return noop; }
     var input = resolveEl(o.input, zone) || resolveEl(o.input) || zone.querySelector('input[type="file"]');
     if (!input) {
@@ -534,36 +575,64 @@
       input.type = 'file';
       zone.appendChild(input);
     }
+    var multiple = !!o.multiple;
     if (o.accept) input.setAttribute('accept', o.accept);
-    if (o.multiple) input.multiple = true;
+    input.multiple = multiple;
     input.classList.add('lt-dropzone-input');
     input.tabIndex = -1;
 
-    if (!zone.hasAttribute('tabindex')) zone.tabIndex = 0;
-    if (!zone.getAttribute('role')) zone.setAttribute('role', 'button');
-
     var titleEl = zone.querySelector('.lt-dropzone-title');
     var originalTitle = titleEl ? titleEl.textContent : '';
+    var loaded = false;
 
+    // The visible button is the accessible control; the zone is a mouse/drop target.
+    var button = zone.querySelector('[data-lt-dropzone-select]');
+    if (!button) {
+      var actions = document.createElement('span');
+      actions.className = 'lt-dropzone-actions';
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'lt-btn lt-btn-secondary lt-btn-sm';
+      button.setAttribute('data-lt-dropzone-select', '');
+      button.textContent = o.buttonLabel || (multiple ? 'Select files…' : 'Select file…');
+      actions.appendChild(button);
+      zone.appendChild(actions); // after the copy; the input is visually hidden wherever it sits
+    }
+    if (zone.getAttribute('role') === 'button') zone.removeAttribute('role');
+    if (zone.getAttribute('tabindex') === '0') zone.removeAttribute('tabindex');
+    if (zone.hasAttribute('aria-label') && !zone.getAttribute('role')) zone.setAttribute('role', 'group');
+
+    function emit(files) {
+      if (typeof o.onFiles !== 'function') return;
+      try { o.onFiles(files); } catch (err) { console.error('labtoolsDropzone onFiles failed:', err); }
+    }
     function deliver(fileList) {
       var files = Array.prototype.slice.call(fileList || []);
+      // Clear the input so picking the same file again still fires 'change'.
+      try { input.value = ''; } catch (_) { /* ignore */ }
       if (!files.length) return;
-      if (!o.multiple) files = files.slice(0, 1);
-      if (typeof o.onFiles === 'function') {
-        try { o.onFiles(files); } catch (err) { console.error('labtoolsDropzone onFiles failed:', err); }
+      if (!multiple && files.length > 1) {
+        labtoolsToast('This tool reads one file at a time. Choose just one.', { tone: 'warn', duration: 4000 });
+        return;
       }
+      if (!multiple && loaded && o.confirmReplace !== false) {
+        labtoolsConfirmDialog({
+          title: 'Replace the loaded file?',
+          message: '“' + files[0].name + '” will replace the file that is loaded now.',
+          confirmText: 'Replace',
+        }).then(function (ok) { if (ok) emit(files); });
+        return;
+      }
+      emit(files);
     }
-    function open() { try { input.click(); } catch (_) { /* ignore */ } }
+    var open = makeOpener(input, o, multiple, deliver);
 
+    button.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); open(); });
     zone.addEventListener('click', function (e) {
       if (e.target === input) return;
       var interactive = e.target.closest('a, button, input, select, textarea, label');
       if (interactive && interactive !== zone && zone.contains(interactive)) return;
       open();
-    });
-    zone.addEventListener('keydown', function (e) {
-      if (e.target !== zone) return;
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
     });
 
     var depth = 0;
@@ -589,14 +658,211 @@
 
     return {
       reset: function () {
+        loaded = false;
         try { input.value = ''; } catch (_) { /* ignore */ }
         zone.classList.remove('is-loaded', 'is-dragover');
         if (titleEl) titleEl.textContent = originalTitle;
       },
       setLoaded: function (label) {
+        loaded = true;
         zone.classList.add('is-loaded');
         if (titleEl && label) titleEl.textContent = String(label);
       },
+      open: open,
+    };
+  }
+
+  /**
+   * Ordered multi-file list with a compact add zone (D-24). Dropping or
+   * selecting files always appends; each row has ✕ (remove) and, with
+   * `reorderable`, a drag handle plus ↑/↓ buttons. A file with the same name
+   * and size as one already listed is still added, flagged "Duplicate", and
+   * announced with a toast. `onChange(entries)` runs after every change.
+   * Entries are { id, file, name, size, duplicate } (labtoolsFileListAdd).
+   *
+   * @param {HTMLElement|string} el  empty container
+   * @param {{
+   *   accept?: string, reorderable?: boolean, label?: string,
+   *   title?: string, sub?: string, icon?: string, buttonLabel?: string,
+   *   startIn?: string, pickerId?: string, pickerTypes?: Array<object>,
+   *   describe?: function(object): ({meta?: string, error?: string}|null),
+   *   onChange?: function(Array<object>): void
+   * }} opts
+   * @returns {{add: function(File[]): Array<object>, files: function(): Array<object>,
+   *   remove: function(string): void, move: function(string, number): void,
+   *   clear: function(): void, refresh: function(): void, open: function(): void}}
+   */
+  function labtoolsFileList(el, opts) {
+    var o = opts || {};
+    var root = resolveEl(el);
+    var noopApi = { add: function () { return []; }, files: function () { return []; }, remove: function () {},
+      move: function () {}, clear: function () {}, refresh: function () {}, open: function () {} };
+    if (!root) { console.error('labtoolsFileList: element not found', el); return noopApi; }
+    var esc = window.labtoolsEscapeHtml || function (v) { return String(v); };
+    var list = [];
+    var dragId = null;
+
+    root.classList.add('lt-filelist');
+    root.innerHTML = '';
+    var ol = document.createElement('ol');
+    ol.className = 'lt-filelist-items';
+    ol.setAttribute('aria-label', o.label || 'Files');
+    var zoneEl = document.createElement('div');
+    zoneEl.className = 'lt-dropzone lt-dropzone--compact';
+    zoneEl.innerHTML = '<span class="lt-dropzone-icon" aria-hidden="true">' + esc(o.icon || '📄') + '</span>' +
+      '<span class="lt-dropzone-copy"><span class="lt-dropzone-title">' + esc(o.title || 'Drop files here') + '</span>' +
+      (o.sub ? '<span class="lt-dropzone-sub">' + esc(o.sub) + '</span>' : '') + '</span>';
+    root.appendChild(ol);
+    root.appendChild(zoneEl);
+    var zone = labtoolsDropzone(zoneEl, {
+      accept: o.accept, multiple: true, buttonLabel: o.buttonLabel || 'Select files…',
+      startIn: o.startIn, pickerId: o.pickerId, pickerTypes: o.pickerTypes,
+      onFiles: function (files) { add(files); },
+    });
+
+    function changed() {
+      render();
+      if (typeof o.onChange === 'function') {
+        try { o.onChange(list.slice()); } catch (err) { console.error('labtoolsFileList onChange failed:', err); }
+      }
+    }
+
+    function add(files) {
+      var res = window.labtoolsFileListAdd(list, files);
+      if (!res.added.length) return [];
+      list = res.list;
+      changed();
+      if (res.duplicates.length) {
+        var msg = res.duplicates.length === 1
+          ? 'Added “' + res.duplicates[0].name + '” again. Remove it if that wasn’t intended.'
+          : 'Added ' + res.duplicates.length + ' files that are already in the list. Remove them if that wasn’t intended.';
+        labtoolsToast(msg, { tone: 'warn', duration: 5000 });
+      }
+      return res.added;
+    }
+
+    function rowHtml(e, i) {
+      var d = (typeof o.describe === 'function' && o.describe(e)) || {};
+      var name = esc(e.name);
+      var meta = d.error ? '<span class="lt-filelist-error">' + esc(d.error) + '</span>'
+        : (d.meta ? '<span class="lt-filelist-meta">' + esc(d.meta) + '</span>' : '');
+      var reorder = o.reorderable && list.length > 1;
+      return '<li class="lt-filelist-item' + (e.duplicate ? ' is-duplicate' : '') + (d.error ? ' is-error' : '') +
+        '" data-id="' + esc(e.id) + '"' + (reorder ? ' draggable="true"' : '') + '>' +
+        (reorder ? '<span class="lt-filelist-handle" aria-hidden="true" title="Drag to reorder">⠿</span>' : '') +
+        '<span class="lt-filelist-order">' + (i + 1) + '.</span>' +
+        '<span class="lt-filelist-body"><span class="lt-filelist-name" title="' + name + '">' + name + '</span>' + meta + '</span>' +
+        (e.duplicate ? '<span class="lt-badge lt-badge-yellow">Duplicate</span>' : '') +
+        (reorder ? '<span class="lt-filelist-move">' +
+          '<button type="button" class="lt-filelist-btn" data-act="up" aria-label="Move ' + name + ' up"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+          '<button type="button" class="lt-filelist-btn" data-act="down" aria-label="Move ' + name + ' down"' + (i === list.length - 1 ? ' disabled' : '') + '>↓</button>' +
+          '</span>' : '') +
+        '<button type="button" class="lt-filelist-btn lt-filelist-remove" data-act="remove" aria-label="Remove ' + name + '" title="Remove">✕</button>' +
+        '</li>';
+    }
+
+    function render() {
+      ol.innerHTML = list.map(rowHtml).join('');
+      ol.hidden = !list.length;
+      root.classList.toggle('has-files', list.length > 0);
+    }
+
+    function focusRow(id, act) {
+      var row = ol.querySelector('[data-id="' + id + '"]');
+      var target = row && row.querySelector('[data-act="' + act + '"]:not([disabled])');
+      if (!target && row) target = row.querySelector('[data-act="remove"]');
+      if (target) target.focus();
+    }
+
+    ol.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-act]');
+      if (!btn || !ol.contains(btn)) return;
+      var row = btn.closest('[data-id]');
+      var id = row && row.getAttribute('data-id');
+      var index = list.findIndex(function (x) { return x.id === id; });
+      if (index === -1) return;
+      var act = btn.getAttribute('data-act');
+      if (act === 'remove') {
+        var next = list[index + 1] || list[index - 1];
+        list = window.labtoolsFileListRemove(list, id);
+        changed();
+        if (next) focusRow(next.id, 'remove');
+        else { var sel = zoneEl.querySelector('[data-lt-dropzone-select]'); if (sel) sel.focus(); }
+      } else if (act === 'up' || act === 'down') {
+        list = window.labtoolsFileListMove(list, id, index + (act === 'up' ? -1 : 1));
+        changed();
+        focusRow(id, act);
+      }
+    });
+
+    // Drag to reorder (rows) — and dropping files on the list adds them.
+    function hasFiles(e) {
+      var types = e.dataTransfer && e.dataTransfer.types;
+      return !!types && Array.prototype.indexOf.call(types, 'Files') !== -1;
+    }
+    function clearMarks() {
+      Array.prototype.forEach.call(ol.querySelectorAll('.is-drop-before, .is-drop-after, .is-dragging'), function (r) {
+        r.classList.remove('is-drop-before', 'is-drop-after', 'is-dragging');
+      });
+    }
+    function dropTarget(e) {
+      var row = e.target.closest && e.target.closest('[data-id]');
+      if (!row || !ol.contains(row)) return null;
+      var rect = row.getBoundingClientRect();
+      return { row: row, after: e.clientY > rect.top + rect.height / 2 };
+    }
+    ol.addEventListener('dragstart', function (e) {
+      var row = e.target.closest && e.target.closest('[data-id]');
+      if (!row || !o.reorderable) return;
+      dragId = row.getAttribute('data-id');
+      row.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', row.querySelector('.lt-filelist-name').textContent); } catch (_) { /* ignore */ }
+      }
+    });
+    ol.addEventListener('dragover', function (e) {
+      if (!dragId && !hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = dragId ? 'move' : 'copy';
+      if (!dragId) return;
+      var t = dropTarget(e);
+      Array.prototype.forEach.call(ol.querySelectorAll('.is-drop-before, .is-drop-after'), function (r) {
+        r.classList.remove('is-drop-before', 'is-drop-after');
+      });
+      if (t && t.row.getAttribute('data-id') !== dragId) t.row.classList.add(t.after ? 'is-drop-after' : 'is-drop-before');
+    });
+    ol.addEventListener('drop', function (e) {
+      if (!dragId) {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        add(e.dataTransfer.files);
+        return;
+      }
+      e.preventDefault();
+      var t = dropTarget(e);
+      var id = dragId;
+      dragId = null;
+      clearMarks();
+      if (!t) return;
+      var from = list.findIndex(function (x) { return x.id === id; });
+      var to = list.findIndex(function (x) { return x.id === t.row.getAttribute('data-id'); }) + (t.after ? 1 : 0);
+      if (from < to) to -= 1;
+      if (from === -1 || from === to) return;
+      list = window.labtoolsFileListMove(list, id, to);
+      changed();
+    });
+    ol.addEventListener('dragend', function () { dragId = null; clearMarks(); });
+
+    render();
+    return {
+      add: add,
+      files: function () { return list.slice(); },
+      remove: function (id) { var n = window.labtoolsFileListRemove(list, id); if (n.length !== list.length) { list = n; changed(); } },
+      move: function (id, index) { list = window.labtoolsFileListMove(list, id, index); changed(); },
+      clear: function () { if (!list.length) return; list = []; zone.reset(); changed(); },
+      refresh: render,
+      open: zone.open,
     };
   }
 
@@ -1161,6 +1427,7 @@
   window.labtoolsTabs = labtoolsTabs;
   window.labtoolsSegmented = labtoolsSegmented;
   window.labtoolsDropzone = labtoolsDropzone;
+  window.labtoolsFileList = labtoolsFileList;
   window.labtoolsNumberSteppers = labtoolsNumberSteppers;
   window.labtoolsEnterAdvances = labtoolsEnterAdvances;
   window.labtoolsCopyButton = labtoolsCopyButton;

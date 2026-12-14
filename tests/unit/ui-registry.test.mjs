@@ -174,7 +174,7 @@ test('labtoolsToolHref: fromRoot, script-src prefix, data-tool, data-root', () =
 test('labtools-ui.js loads without a live DOM and exposes its API', () => {
   const ui = loadBrowserJs('assets/js/labtools-ui.js');
   for (const fn of [
-    'labtoolsToast', 'labtoolsSetStatus', 'labtoolsTabs', 'labtoolsSegmented', 'labtoolsDropzone',
+    'labtoolsToast', 'labtoolsSetStatus', 'labtoolsTabs', 'labtoolsSegmented', 'labtoolsDropzone', 'labtoolsFileList',
     'labtoolsNumberSteppers', 'labtoolsEnterAdvances', 'labtoolsCopyButton', 'labtoolsPromptDialog',
     'labtoolsConfirmDialog', 'labtoolsRestoreNotice', 'labtoolsInitPage', 'labtoolsRecentTools',
   ]) {

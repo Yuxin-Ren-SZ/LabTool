@@ -689,6 +689,77 @@ function labtoolsDebounce(fn, ms) {
   return debounced;
 }
 
+// ─── File lists (D-24) ───────────────────────────────────────────────────────
+// Pure model behind labtoolsFileList (labtools-ui.js). Entries are plain
+// objects { id, file, name, size, duplicate }; every function returns a new
+// array and never mutates its input.
+
+let _labtoolsFileListSeq = 0;
+
+/**
+ * Identity used to spot a file added twice: same name and same size.
+ * @param {{name?: string, size?: number}} file
+ * @returns {string}
+ */
+function labtoolsFileSignature(file) {
+  const f = file || {};
+  return String(f.name || '') + '\u0000' + (Number.isFinite(f.size) ? f.size : '');
+}
+
+/** Re-flag duplicates: an entry is a duplicate when an earlier one has its signature. */
+function _labtoolsFileListMark(list) {
+  const seen = new Set();
+  return list.map(function (e) {
+    const sig = labtoolsFileSignature(e);
+    const dup = seen.has(sig);
+    seen.add(sig);
+    return dup === e.duplicate ? e : Object.assign({}, e, { duplicate: dup });
+  });
+}
+
+/**
+ * Append files to a list. Duplicates (same name and size as an entry already
+ * in the list, or earlier in this batch) are added too, and flagged.
+ *
+ * @param {Array<object>} list
+ * @param {Array<File|{name: string, size: number}>} files
+ * @returns {{list: Array<object>, added: Array<object>, duplicates: Array<object>}}
+ */
+function labtoolsFileListAdd(list, files) {
+  const added = Array.prototype.slice.call(files || []).filter(Boolean).map(function (file) {
+    _labtoolsFileListSeq += 1;
+    return { id: 'f' + _labtoolsFileListSeq, file: file, name: String(file.name || ''),
+      size: Number.isFinite(file.size) ? file.size : 0, duplicate: false };
+  });
+  const next = _labtoolsFileListMark((list || []).concat(added));
+  const addedIds = new Set(added.map(function (e) { return e.id; }));
+  const fresh = next.filter(function (e) { return addedIds.has(e.id); });
+  return { list: next, added: fresh, duplicates: fresh.filter(function (e) { return e.duplicate; }) };
+}
+
+/**
+ * Remove an entry by id (unknown ids leave the list unchanged).
+ * @returns {Array<object>}
+ */
+function labtoolsFileListRemove(list, id) {
+  return _labtoolsFileListMark((list || []).filter(function (e) { return e.id !== id; }));
+}
+
+/**
+ * Move an entry to a new index (clamped to the list). Unknown ids leave the
+ * list unchanged.
+ * @returns {Array<object>}
+ */
+function labtoolsFileListMove(list, id, toIndex) {
+  const src = (list || []).slice();
+  const from = src.findIndex(function (e) { return e.id === id; });
+  if (from === -1) return src;
+  const to = Math.max(0, Math.min(src.length - 1, Math.floor(Number(toIndex) || 0)));
+  const item = src.splice(from, 1)[0];
+  src.splice(to, 0, item);
+  return _labtoolsFileListMark(src);
+}
+
 // ─── Colors ──────────────────────────────────────────────────────────────────
 
 /**

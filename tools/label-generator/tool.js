@@ -129,7 +129,7 @@
       'static-text-row', 'field-static-input', 'text-style-row', 'field-align-select',
       'field-font-scale', 'props-geom',
       'placement-section', 'placement-grid-badge', 'placement-summary', 'start-cell', 'start-cell-msg',
-      'sheet-preview', 'memory-note', 'remember-used', 'clear-used-btn', 'alignment-btn',
+      'sheet-preview', 'memory-note', 'remember-used', 'clear-used-btn', 'alignment-btn', 'tap-mode', 'tap-help',
       'bottom-info', 'export-status', 'preview-btn', 'generate-btn',
       'pdf-dialog', 'dialog-download-btn', 'pdf-dialog-close', 'pdf-preview',
     ].forEach(function (id) { els[id] = $(id); });
@@ -316,6 +316,8 @@
     });
     els['clear-used-btn'].addEventListener('click', clearUsedCells);
     els['alignment-btn'].addEventListener('click', downloadAlignmentPage);
+    labtoolsSheetTapModeControl(els['tap-mode'], { onChange: renderTapHelp });
+    renderTapHelp();
 
     els['preview-btn'].addEventListener('click', openPdfPreview);
     els['generate-btn'].addEventListener('click', generateAndDownload);
@@ -1070,18 +1072,12 @@
   function onSheetCellClick(index, event) {
     var plan = currentPlan();
     if (!plan) return;
-    if (event && event.shiftKey) {
-      if (index >= plan.cellsPerSheet) {
-        labtoolsToast('Start cell must be on sheet 1 (cells 1–' + plan.cellsPerSheet + ').', { tone: 'info' });
-        return;
-      }
-      state.startAt = index;
-    } else if (plan.cells[index] === 'past') {
-      labtoolsToast('Cells before the start cell already count as used. Lower “Start at cell” to free them.');
-      return;
-    } else {
-      state.used = labtoolsToggleUsedCell(state.used, index);
-    }
+    // The tap mode (default: set the start cell) applies to a plain click; Shift reverses it.
+    var action = labtoolsSheetCellAction(labtoolsSheetTapMode.get(), !!(event && event.shiftKey));
+    var next = labtoolsApplySheetCellClick(state, plan, index, action);
+    if (next.error) { labtoolsToast(next.error, { tone: 'info' }); return; }
+    state.startAt = next.startAt;
+    state.used = next.used;
     markDirty();
     saver.schedule();
     els['sheet-preview']._ltlsRefocus = true;
@@ -1089,6 +1085,10 @@
     renderSamples();
     renderBottomBar();
     els['sheet-preview']._ltlsRefocus = false;
+  }
+
+  function renderTapHelp() {
+    els['tap-help'].textContent = labtoolsSheetTapHelp(labtoolsSheetTapMode.get());
   }
 
   function onStartCellInput() {

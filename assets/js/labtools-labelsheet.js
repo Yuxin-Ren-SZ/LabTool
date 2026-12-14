@@ -39,6 +39,10 @@
  *   labtoolsToggleUsedCell(used, index) → new sorted array
  *   labtoolsUsedCellsAfterPrint(plan) → local indices still occupied on the last
  *       printed sheet ([] when that sheet is full) — what "remember used cells" stores.
+ *   labtoolsSheetCellAction(mode, shiftKey) → 'start'|'used'   tap mode, reversed by Shift
+ *   labtoolsApplySheetCellClick({ startAt, used }, plan, index, action)
+ *       → { startAt, used } | { error }   what a cell click does to a placement
+ *   labtoolsSheetTapHelp(mode) → help sentence for the current tap mode
  *
  * DOM / BROWSER SECTION (functions only touch the DOM when called)
  *   labtoolsLoadUserLabelPresets() / labtoolsSaveUserLabelPresets(list) /
@@ -48,6 +52,9 @@
  *   labtoolsLabelPresetCatalog({ mode }) → { builtin, user, all }
  *   labtoolsSheetMemory  .remember() / .setRemember(bool) / .get(key) / .set(key, used) / .clear(key)
  *       "remember used cells after printing", per preset, in localStorage.
+ *   labtoolsSheetTapMode  .get() / .set('start'|'used')   what a plain click on a cell does
+ *       (default 'start'; `labtools:label-sheets:tap-mode:v1`, shared by the label tools).
+ *   labtoolsSheetTapModeControl(segmentedEl, { onChange }) → labtoolsSegmented API
  *   labtoolsRenderSheetPreview(container, opts)  sheet pages with .lt-sheet-* cells,
  *       delegated click + arrow-key navigation, legend.
  *   labtoolsPresetPicker(container, { onSelect }) → { render({ presets, selectedId, matchIds }), get() }
@@ -66,6 +73,7 @@ var LABTOOLS_LABEL_USER_PRESETS_KEY = 'labtools:label-presets:user:v1';
 var LABTOOLS_LABEL_LEGACY_USER_PRESETS_KEY = 'labtools:thermal-to-laser:user-presets:v1';
 var LABTOOLS_LABEL_USED_CELLS_KEY = 'labtools:label-sheets:used-cells:v1';
 var LABTOOLS_LABEL_REMEMBER_KEY = 'labtools:label-sheets:remember-used:v1';
+var LABTOOLS_LABEL_TAP_MODE_KEY = 'labtools:label-sheets:tap-mode:v1';
 var LABTOOLS_LABEL_PRESET_FIELDS = [
   'id', 'name', 'mode', 'vendor', 'sku',
   'pageWidth', 'pageHeight', 'topMargin', 'leftMargin',
@@ -545,6 +553,53 @@ function labtoolsToggleUsedCell(used, index) {
 }
 
 /**
+ * What a click on a sheet cell does. The tap mode ('start' by default, the
+ * common case) applies to a plain click; Shift reverses it, so mouse users
+ * get both without switching and touch users switch the mode.
+ * @param {string} mode  'start' | 'used'
+ * @param {boolean} shiftKey
+ * @returns {'start'|'used'}
+ */
+function labtoolsSheetCellAction(mode, shiftKey) {
+  var m = mode === 'used' ? 'used' : 'start';
+  if (!shiftKey) return m;
+  return m === 'start' ? 'used' : 'start';
+}
+
+/**
+ * Apply a cell click to a placement. 'start' moves the start cell (sheet 1
+ * only); 'used' toggles the cell (cells before the start already count as
+ * used). Never mutates the input.
+ * @param {{startAt: number, used: number[]}} placement
+ * @param {object} plan  labtoolsPlacementPlan result
+ * @param {number} index  global cell index
+ * @param {'start'|'used'} action
+ * @returns {{startAt: number, used: number[]}|{error: string}}
+ */
+function labtoolsApplySheetCellClick(placement, plan, index, action) {
+  var used = _ltlsUniqueSorted(placement && placement.used, 0);
+  var startAt = placement && Number.isInteger(placement.startAt) ? placement.startAt : 0;
+  if (!plan || !plan.cellsPerSheet) return { error: 'Choose a sheet first.' };
+  if (action === 'start') {
+    if (index >= plan.cellsPerSheet) {
+      return { error: 'The start cell must be on sheet 1 (cells 1–' + plan.cellsPerSheet + ').' };
+    }
+    return { startAt: index, used: used };
+  }
+  if (plan.cells[index] === 'past') {
+    return { error: 'Cells before the start cell already count as used. Set an earlier start cell to free them.' };
+  }
+  return { startAt: startAt, used: labtoolsToggleUsedCell(used, index) };
+}
+
+/** One-line help for the sheet preview in the given tap mode. */
+function labtoolsSheetTapHelp(mode) {
+  return mode === 'used'
+    ? 'Click a cell to mark it used (click again to free it); Shift-click sets the start cell. Labels flow into the free cells in order.'
+    : 'Click a cell to start there; Shift-click marks a cell used (again to free it). Labels flow into the free cells in order.';
+}
+
+/**
  * After printing, which cells of the LAST printed sheet are no longer free
  * (local 0-based indices). Earlier sheets are fully consumed. A full sheet
  * returns [] (the next print starts on a fresh sheet).
@@ -680,6 +735,29 @@ var labtoolsSheetMemory = {
   },
   clear: function (key) { return labtoolsSheetMemory.set(key, []); },
 };
+
+/** What a plain click on a sheet cell does ('start' | 'used'), shared by the label tools. */
+var labtoolsSheetTapMode = {
+  get: function () { return _ltlsStore().get(LABTOOLS_LABEL_TAP_MODE_KEY, 'start') === 'used' ? 'used' : 'start'; },
+  set: function (mode) { _ltlsStore().set(LABTOOLS_LABEL_TAP_MODE_KEY, mode === 'used' ? 'used' : 'start'); },
+};
+
+/**
+ * Wire a "Click sets: Start | Used" segmented control (buttons with
+ * data-value="start" / "used") to labtoolsSheetTapMode.
+ * @param {HTMLElement|string} el
+ * @param {{onChange?: function(string): void}} [opts]
+ */
+function labtoolsSheetTapModeControl(el, opts) {
+  var o = opts || {};
+  return labtoolsSegmented(el, {
+    value: labtoolsSheetTapMode.get(),
+    onChange: function (v) {
+      labtoolsSheetTapMode.set(v);
+      if (typeof o.onChange === 'function') o.onChange(v === 'used' ? 'used' : 'start');
+    },
+  });
+}
 
 function _ltlsEsc(v) {
   if (typeof labtoolsEscapeHtml === 'function') return labtoolsEscapeHtml(v);

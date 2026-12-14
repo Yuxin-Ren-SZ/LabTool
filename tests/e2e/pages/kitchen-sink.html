@@ -252,6 +252,7 @@ A1	22.31</textarea>
               <div class="lt-dropzone-sub">Change file</div>
               <input type="file" />
             </div>
+            <div id="fl"></div>
             <details class="lt-details"><summary>Paste instead</summary><textarea class="lt-textarea" aria-label="Paste"></textarea></details>
             <details class="lt-details" open><summary>How is this calculated?</summary><p class="lt-help">Final concentration = avg × multiplier × DF × 10⁴.</p></details>
           </div>
@@ -328,6 +329,9 @@ KS.files = [];
 KS.dz = labtoolsDropzone('#dz', { onFiles: function (f) { KS.files.push(f.map(function (x) { return x.name; }).join(',')); KS.dz.setLoaded(f[0].name); } });
 KS.dz2 = labtoolsDropzone('#dz2', { onFiles: function () {} });
 KS.dz2.setLoaded('run-2026-12-07.txt · 96 wells');
+KS.flLog = [];
+KS.fl = labtoolsFileList('#fl', { reorderable: true, title: 'Drop PDFs here', describe: function (e) { return { meta: e.size + ' B' }; },
+  onChange: function (list) { KS.flLog.push(list.map(function (e) { return e.name + (e.duplicate ? '*' : ''); }).join(',')); } });
 labtoolsSetStatus('#st1', 'Parsing…', 'info');
 labtoolsSetStatus('#st2', 'Parsed 96 wells', 'success');
 labtoolsSetStatus('#st3', '3 wells flagged', 'warn');

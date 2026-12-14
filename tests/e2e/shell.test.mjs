@@ -441,10 +441,16 @@ test('components: tabs (focus vs select, disabled, done), segmented radiogroup',
   });
 });
 
-test('components: dropzone (keyboard opens picker, change + drop → onFiles), steppers, restore, status', async () => {
+test('components: dropzone (Select button opens picker, change + drop → onFiles, replace confirm), steppers, restore, status', async () => {
   await withPage(KITCHEN, async (page) => {
     await page.evaluate(() => document.getElementById('dz').scrollIntoView({ block: 'center' }));
-    await page.focus('#dz');
+    // D-24: a visible "Select file…" button is the keyboard control; the zone is not a nested button.
+    assert.deepEqual(await page.evaluate(() => {
+      const z = document.getElementById('dz');
+      const b = z.querySelector('[data-lt-dropzone-select]');
+      return [b && b.textContent, z.getAttribute('role'), z.getAttribute('tabindex')];
+    }), ['Select file…', null, null]);
+    await page.focus('#dz [data-lt-dropzone-select]');
     const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 8000 }), page.keyboard.press('Enter')]);
     await chooser.cancel();
     await page.evaluate(() => {
@@ -457,9 +463,29 @@ test('components: dropzone (keyboard opens picker, change + drop → onFiles), s
       window.__over = z.classList.contains('is-dragover');
       z.dispatchEvent(new DragEvent('drop', { dataTransfer: dt2, bubbles: true, cancelable: true }));
     });
+    // A file is loaded, so the drop asks before replacing it.
+    await until(page, () => document.querySelector('dialog.lt-dialog[open]'));
+    assert.match(await page.evaluate(() => document.querySelector('dialog.lt-dialog[open]').textContent), /Replace the loaded file\?.*drop\.csv/);
+    assert.equal(await page.evaluate(() => window.KS.files.join('|')), 'run.txt', 'nothing delivered before confirming');
+    await page.evaluate(() => [...document.querySelectorAll('dialog.lt-dialog[open] button')].find((b) => b.textContent === 'Replace').click());
+    await until(page, () => window.KS.files.length === 2);
     assert.deepEqual(await page.evaluate(() => [window.KS.files.join('|'), window.__over,
       document.getElementById('dz').classList.contains('is-dragover'), document.getElementById('dz').classList.contains('is-loaded')]),
     ['run.txt|drop.csv', true, false, true]);
+    // Cancelling keeps the loaded file; dropping several files on a single-file zone is refused.
+    await page.evaluate(() => {
+      const dt = new DataTransfer(); dt.items.add(new File(['z'], 'other.csv'));
+      document.getElementById('dz').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await until(page, () => document.querySelector('dialog.lt-dialog[open]'));
+    await page.keyboard.press('Escape');
+    await until(page, () => !document.querySelector('dialog.lt-dialog[open]'));
+    await page.evaluate(() => {
+      const dt = new DataTransfer(); dt.items.add(new File(['a'], 'a.csv')); dt.items.add(new File(['b'], 'b.csv'));
+      document.getElementById('dz').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await until(page, () => [...document.querySelectorAll('.lt-toast')].some((t) => /one file at a time/.test(t.textContent)));
+    assert.equal(await page.evaluate(() => window.KS.files.join('|')), 'run.txt|drop.csv');
 
     await page.evaluate(() => { window.__inputs = 0; document.getElementById('reps').addEventListener('input', () => { window.__inputs++; }); });
     await page.click('#reps + [data-step="1"]');
@@ -480,6 +506,46 @@ test('components: dropzone (keyboard opens picker, change + drop → onFiles), s
       ['Parsed 96 wells', 'success', false]);
     await page.evaluate(() => window.labtoolsSetStatus('#st2', ''));
     assert.equal(await page.evaluate(() => document.getElementById('st2').hidden), true);
+  });
+});
+
+test('components: file list appends, flags duplicates, removes and reorders (D-24)', async () => {
+  await withPage(KITCHEN, async (page) => {
+    const names = () => page.evaluate(() => window.KS.fl.files().map((e) => e.name + (e.duplicate ? '*' : '')).join(','));
+    await page.evaluate(() => {
+      const input = document.querySelector('#fl input[type="file"]');
+      const dt = new DataTransfer(); dt.items.add(new File(['1'], 'a.pdf')); dt.items.add(new File(['22'], 'b.pdf')); input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      const dt2 = new DataTransfer(); dt2.items.add(new File(['333'], 'c.pdf')); dt2.items.add(new File(['1'], 'a.pdf'));
+      document.querySelector('#fl .lt-dropzone').dispatchEvent(new DragEvent('drop', { dataTransfer: dt2, bubbles: true, cancelable: true }));
+    });
+    assert.equal(await names(), 'a.pdf,b.pdf,c.pdf,a.pdf*', 'drops append; the second a.pdf is flagged');
+    assert.equal(await page.evaluate(() => document.querySelector('#fl [data-lt-dropzone-select]').textContent), 'Select files…');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('#fl .lt-filelist-item.is-duplicate .lt-badge').length), 1);
+    await until(page, () => [...document.querySelectorAll('.lt-toast')].some((t) => /Added “a\.pdf” again/.test(t.textContent)));
+    assert.equal(await page.evaluate(() => document.querySelector('#fl .lt-filelist-meta').textContent), '1 B');
+
+    // ↑ on row 3 → c moves above b; focus stays on c's ↑ button
+    await page.evaluate(() => document.querySelectorAll('#fl .lt-filelist-item')[2].querySelector('[data-act="up"]').click());
+    assert.equal(await names(), 'a.pdf,c.pdf,b.pdf,a.pdf*');
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Move c.pdf up');
+    // ✕ on the first a.pdf → the remaining copy is no longer a duplicate
+    await page.evaluate(() => document.querySelector('#fl .lt-filelist-item [data-act="remove"]').click());
+    assert.equal(await names(), 'c.pdf,b.pdf,a.pdf');
+
+    // Drag b (row 2) onto the top half of row 1 → b, c, a
+    await page.evaluate(() => {
+      const rows = document.querySelectorAll('#fl .lt-filelist-item');
+      const dt = new DataTransfer();
+      rows[1].dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      const r = rows[0].getBoundingClientRect();
+      const at = { dataTransfer: dt, bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 2 };
+      rows[0].dispatchEvent(new DragEvent('dragover', at));
+      rows[0].dispatchEvent(new DragEvent('drop', at));
+      rows[1].dispatchEvent(new DragEvent('dragend', { bubbles: true }));
+    });
+    assert.equal(await names(), 'b.pdf,c.pdf,a.pdf');
+    assert.equal(await page.evaluate(() => window.KS.flLog.length), 5, 'onChange after each add, move, remove and drag');
   });
 });
 

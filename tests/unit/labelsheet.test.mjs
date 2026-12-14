@@ -293,6 +293,34 @@ test('labtoolsSheetMemory stores and clears used cells per preset key', () => {
   assert.equal(ctx.labtoolsSheetMemory.get('labtools-9125-0170'), null);
 });
 
+test('sheet cell clicks: tap mode reversed by Shift; start on sheet 1; past cells; toggle; tap mode stored', () => {
+  const { ctx } = loadLabelSheetEnv();
+  assert.equal(ctx.labtoolsSheetCellAction('start', false), 'start');
+  assert.equal(ctx.labtoolsSheetCellAction('start', true), 'used');
+  assert.equal(ctx.labtoolsSheetCellAction('used', false), 'used');
+  assert.equal(ctx.labtoolsSheetCellAction('used', true), 'start');
+  assert.equal(ctx.labtoolsSheetCellAction('bogus', false), 'start');
+
+  const plan = ctx.labtoolsPlacementPlan({ cellsPerSheet: 10, labelCount: 4, startAt: 2, used: [4] });
+  const placement = { startAt: 2, used: [4] };
+  const start = ctx.labtoolsApplySheetCellClick(placement, plan, 6, 'start');
+  assert.deepEqual({ startAt: start.startAt, used: [...start.used] }, { startAt: 6, used: [4] });
+  assert.match(ctx.labtoolsApplySheetCellClick(placement, plan, 12, 'start').error, /sheet 1 \(cells 1–10\)/);
+  assert.match(ctx.labtoolsApplySheetCellClick(placement, plan, 1, 'used').error, /before the start cell/);
+  const on = ctx.labtoolsApplySheetCellClick(placement, plan, 7, 'used');
+  assert.deepEqual({ startAt: on.startAt, used: [...on.used] }, { startAt: 2, used: [4, 7] });
+  assert.deepEqual([...ctx.labtoolsApplySheetCellClick(placement, plan, 4, 'used').used], []);
+  assert.deepEqual(placement, { startAt: 2, used: [4] }, 'input not mutated');
+
+  assert.equal(ctx.labtoolsSheetTapMode.get(), 'start');
+  ctx.labtoolsSheetTapMode.set('used');
+  assert.equal(ctx.labtoolsSheetTapMode.get(), 'used');
+  ctx.labtoolsSheetTapMode.set('nonsense');
+  assert.equal(ctx.labtoolsSheetTapMode.get(), 'start');
+  assert.match(ctx.labtoolsSheetTapHelp('start'), /^Click a cell to start there/);
+  assert.match(ctx.labtoolsSheetTapHelp('used'), /^Click a cell to mark it used/);
+});
+
 // ── label-generator-core.js ──────────────────────────────────────────────────
 
 test('lgParseCsv handles BOM, quotes, escaped quotes, delimiters and header modes', () => {

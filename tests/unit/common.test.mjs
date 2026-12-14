@@ -36,7 +36,7 @@ test('loads in a bare node:vm context with no window/document', () => {
     'labtoolsEscapeHtml', 'labtoolsCsvCell', 'labtoolsToCsv', 'labtoolsParseCsv', 'labtoolsDecodeText',
     'labtoolsParseNumber', 'labtoolsToNumber', 'labtoolsClamp', 'labtoolsSlugify', 'labtoolsDebounce',
     'labtoolsRelativeTime', 'labtoolsFormatTimestamp', 'labtoolsContrastText', 'labtoolsRequireGlobal',
-    'labtoolsSaveFile', 'labtoolsAutosave',
+    'labtoolsSaveFile', 'labtoolsAutosave', 'labtoolsFileSignature', 'labtoolsFileListAdd', 'labtoolsFileListRemove', 'labtoolsFileListMove',
     // existing five
     'labtoolsDownloadBlob', 'labtoolsDownloadText', 'labtoolsReadFileAsArrayBuffer', 'labtoolsCopyText',
     'labtoolsSafeJsonParse',
@@ -411,4 +411,39 @@ test('labtoolsAutosave: applyState errors are contained', () => {
   const noKey = ctx.labtoolsAutosave({});
   assert.equal(noKey.saveNow(), false);
   assert.equal(noKey.restore().restored, false);
+});
+
+// ── File lists (D-24) ────────────────────────────────────────────────────────
+
+test('labtoolsFileList*: append, duplicates by name + size, remove, move (pure, no mutation)', () => {
+  const f = (name, size) => ({ name, size });
+  const names = (list) => list.map((e) => e.name + (e.duplicate ? '*' : '')).join(',');
+  assert.equal(c.labtoolsFileSignature(f('a.pdf', 3)), c.labtoolsFileSignature({ name: 'a.pdf', size: 3, type: 'x' }));
+  assert.notEqual(c.labtoolsFileSignature(f('a.pdf', 3)), c.labtoolsFileSignature(f('a.pdf', 4)));
+
+  const r1 = c.labtoolsFileListAdd([], [f('a.pdf', 1), f('b.pdf', 2)]);
+  assert.equal(names(r1.list), 'a.pdf,b.pdf');
+  assert.equal(r1.added.length, 2);
+  assert.equal(r1.duplicates.length, 0);
+  assert.notEqual(r1.list[0].id, r1.list[1].id, 'unique ids');
+
+  // same name + size → duplicate (also within one batch); same name, other size → not
+  const r2 = c.labtoolsFileListAdd(r1.list, [f('a.pdf', 1), f('b.pdf', 9), f('c.pdf', 5), f('c.pdf', 5)]);
+  assert.equal(names(r2.list), 'a.pdf,b.pdf,a.pdf*,b.pdf,c.pdf,c.pdf*');
+  assert.equal(j(r2.duplicates.map((e) => e.name)), j(['a.pdf', 'c.pdf']));
+  assert.equal(names(r1.list), 'a.pdf,b.pdf', 'input list not mutated');
+  assert.equal(c.labtoolsFileListAdd(r1.list, []).added.length, 0);
+
+  // removing the first copy clears the flag on the second
+  const removed = c.labtoolsFileListRemove(r2.list, r2.list[0].id);
+  assert.equal(names(removed), 'b.pdf,a.pdf,b.pdf,c.pdf,c.pdf*');
+  assert.equal(names(c.labtoolsFileListRemove(removed, 'nope')), names(removed));
+
+  // moving recomputes which copy is the duplicate; index is clamped
+  const moved = c.labtoolsFileListMove(removed, removed[4].id, 0);
+  assert.equal(names(moved), 'c.pdf,b.pdf,a.pdf,b.pdf,c.pdf*');
+  assert.equal(names(c.labtoolsFileListMove(moved, moved[0].id, 99)), 'b.pdf,a.pdf,b.pdf,c.pdf,c.pdf*');
+  assert.equal(names(c.labtoolsFileListMove(moved, moved[2].id, -5)), 'a.pdf,c.pdf,b.pdf,b.pdf,c.pdf*');
+  assert.equal(names(c.labtoolsFileListMove(moved, 'nope', 0)), names(moved));
+  assert.equal(moved[1].file.size, 2, 'entries keep their File');
 });

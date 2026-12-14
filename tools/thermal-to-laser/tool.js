@@ -2,18 +2,22 @@
  * tool.js — Thermal → Laser Labels
  *
  * Re-flows one-label-per-page thermal PDFs onto a laser label sheet.
- * Steps: Source PDFs → Sheet → Placement → Export.
+ * One-page workspace (D-24): files + sheet in the left rail, the clickable
+ * sheet preview in the canvas, Preview / Download in the page header.
  *
- *   1. PDFs are read with pdf-lib; pages are grouped by physical size
- *      (±0.5 pt), groups ordered taller → shorter (export order).
- *   2. Each group picks a sheet preset (auto-matched by label size ±0.05 in,
- *      chosen from the shared catalog, or custom geometry).
- *   3. Each group has a placement plan (labtoolsPlacementPlan): start cell +
- *      cells marked used; labels flow into free cells in order. Used cells can
- *      be remembered per preset after downloading.
- *   4. The output PDF draws every source page into its cell, letterboxed and
- *      centred (geometry semantics unchanged: inches, top-left origin, flipped
- *      into PDF space at 72 pt/in).
+ *   • Files live in an ordered labtoolsFileList: drops and "Select files…"
+ *     append, rows can be removed and reordered. Each file is parsed once
+ *     (pdf-lib) and cached by entry id; every list change rebuilds the groups.
+ *   • Pages are grouped by physical size (±0.5 pt), groups ordered taller →
+ *     shorter (export order). A group keeps its sheet, start cell and used
+ *     cells across list changes as long as its size is still present; a new
+ *     size is auto-matched to a preset (±0.05 in) when exactly one fits.
+ *   • Each group has a placement plan (labtoolsPlacementPlan): start cell +
+ *     cells marked used; labels flow into free cells in order. Used cells can
+ *     be remembered per preset after downloading.
+ *   • Preview PDF and Download PDF always build the PDF from the current
+ *     settings. Every source page is drawn into its cell, letterboxed and
+ *     centred (inches, top-left origin, flipped into PDF space at 72 pt/in).
  *
  * Shared code: labtools-labelsheet.js (presets, geometry, plan, preview,
  * memory, alignment page) and labtools-label-presets.js (catalog).
@@ -43,22 +47,27 @@
     hasPdfLib: false,
     catalog: { builtin: [], user: [], all: [] },
     query: '',
+    entries: [],          // labtoolsFileList entries, in order
+    parsed: {},           // entry id → { bytes, pages: [{ widthPts, heightPts }] } | { error }
+    syncing: Promise.resolve(true),
     sourceDocuments: [],
     sourcePageCount: 0,
     groups: [],
     activeGroup: 0,
     // Sheet choice before any PDF is loaded (also the default for unmatched groups).
     draft: makeHolder(),
-    placementReviewed: false,
-    output: { bytes: null, url: '', dirty: true, generating: false, error: '' },
+    output: { bytes: null, url: '', generating: false },
   };
 
   var els = {};
-  var tabs = null;
   var picker = null;
-  var sourceDropzone = null;
-  var groupSegs = {};
+  var startDropzone = null;
+  var fileList = null;
+  var groupSeg = null;
   var saver = null;
+  var syncSeq = 0;
+  var PDF_PICKER = { startIn: 'downloads', pickerId: 'thermal-to-laser-source-pdfs',
+    pickerTypes: [{ description: 'PDF documents', accept: { 'application/pdf': ['.pdf'] } }] };
 
   function $(id) { return document.getElementById(id); }
 
@@ -73,13 +82,15 @@
   document.addEventListener('DOMContentLoaded', init);
 
   function init() {
-    ['lib-error', 'source-dropzone', 'source-pdf', 'browse-downloads-btn', 'source-status', 'source-summary',
-      'to-sheet-btn', 'preset-search', 'preset-picker', 'custom-details', 'editor-errors', 'save-preset-btn',
+    ['lib-error', 't2l-start', 't2l-workspace', 'source-dropzone', 'source-pdf', 'source-files', 'source-count',
+      'source-summary', 'source-status', 'preset-search', 'preset-picker', 'custom-details', 'editor-errors', 'save-preset-btn',
       'preset-summary-title', 'preset-summary-sub', 'preset-summary-badge', 'preset-kv', 'preset-status',
-      'alignment-btn', 'to-placement-btn', 'export-presets-btn', 'import-presets-btn', 'import-presets-input',
-      'copy-snippet-btn', 'clear-saved-presets-btn', 'copy-fallback', 'sheet-pages', 'layout-summary',
-      'start-cell', 'start-cell-msg', 'start-cell-help', 'remember-used', 'memory-note', 'clear-used-btn', 'to-export-btn',
-      'generate-pdf-btn', 'download-pdf-btn', 'output-status', 'output-preview', 'reset-btn'].forEach(function (id) {
+      'change-sheet-btn', 'alignment-btn', 'sheet-dialog', 'sheet-dialog-sub', 'sheet-dialog-done',
+      'export-presets-btn', 'import-presets-btn', 'import-presets-input',
+      'copy-snippet-btn', 'clear-saved-presets-btn', 'copy-fallback', 'placement-groups', 'sheet-pages', 'layout-summary',
+      'start-cell', 'start-cell-msg', 'start-cell-help', 'tap-mode', 'remember-used', 'memory-note', 'clear-used-btn',
+      'preview-pdf-btn', 'download-pdf-btn', 'pdf-dialog', 'pdf-preview', 'dialog-download-btn', 'pdf-dialog-close',
+      'reset-btn'].forEach(function (id) {
       els[id] = $(id);
     });
 
@@ -87,19 +98,19 @@
     els['lib-error'].hidden = state.hasPdfLib;
     reloadCatalog();
 
-    tabs = labtoolsTabs('#flow', {
-      onChange: function (_next, prev) {
-        if (prev === 'placement') state.placementReviewed = true;
-        renderAll();
-      },
-    });
     picker = labtoolsPresetPicker(els['preset-picker'], { onSelect: onPresetPicked, label: 'Label sheet presets' });
-    sourceDropzone = labtoolsDropzone(els['source-dropzone'], {
-      input: els['source-pdf'], accept: 'application/pdf,.pdf', multiple: true,
-      onFiles: function (files) { loadSourceFiles(files); },
-    });
-    els['browse-downloads-btn'].hidden = !canUseOpenFilePicker();
+    fileList = labtoolsFileList(els['source-files'], Object.assign({
+      accept: 'application/pdf,.pdf', reorderable: true, label: 'Thermal PDFs, in export order',
+      title: 'Drop more PDFs here', buttonLabel: 'Add PDFs…', describe: describeEntry,
+      onChange: function () { syncSources(); },
+    }, PDF_PICKER));
+    startDropzone = labtoolsDropzone(els['source-dropzone'], Object.assign({
+      input: els['source-pdf'], accept: 'application/pdf,.pdf', multiple: true, buttonLabel: 'Select PDFs…',
+      onFiles: function (files) { fileList.add(files); },
+    }, PDF_PICKER));
     els['remember-used'].checked = labtoolsSheetMemory.remember();
+    labtoolsSheetTapModeControl(els['tap-mode'], { onChange: renderTapHelp });
+    renderTapHelp();
     bindEvents();
 
     saver = labtoolsAutosave({
@@ -131,10 +142,9 @@
   }
 
   function bindEvents() {
-    els['browse-downloads-btn'].addEventListener('click', browseDownloads);
-    els['to-sheet-btn'].addEventListener('click', function () { tabs.select('sheet', { focus: true }); });
-    els['to-placement-btn'].addEventListener('click', function () { tabs.select('placement', { focus: true }); });
-    els['to-export-btn'].addEventListener('click', function () { tabs.select('export', { focus: true }); });
+    els['change-sheet-btn'].addEventListener('click', openSheetDialog);
+    els['sheet-dialog-done'].addEventListener('click', function () { closeDialog(els['sheet-dialog']); });
+    els['sheet-dialog'].addEventListener('close', renderAll);
     els['preset-search'].addEventListener('input', function () { state.query = els['preset-search'].value; renderPicker(); });
     Object.keys(EDITOR_FIELDS).forEach(function (id) { $(id).addEventListener('input', onEditorInput); });
     if (typeof labtoolsEnterAdvances === 'function') labtoolsEnterAdvances($('preset-editor'));
@@ -148,9 +158,47 @@
     els['start-cell'].addEventListener('input', onStartCellInput);
     els['remember-used'].addEventListener('change', function () { labtoolsSheetMemory.setRemember(els['remember-used'].checked); });
     els['clear-used-btn'].addEventListener('click', clearUsedCells);
-    els['generate-pdf-btn'].addEventListener('click', function () { generateOutputPdf(); });
-    els['download-pdf-btn'].addEventListener('click', downloadOutputPdf);
+    els['preview-pdf-btn'].addEventListener('click', previewOutputPdf);
+    els['download-pdf-btn'].addEventListener('click', function () { downloadOutputPdf(); });
+    els['dialog-download-btn'].addEventListener('click', function () { downloadOutputPdf(state.output.bytes); });
+    els['pdf-dialog-close'].addEventListener('click', function () { closeDialog(els['pdf-dialog']); });
+    els['pdf-dialog'].addEventListener('click', function (e) { if (e.target === els['pdf-dialog']) closeDialog(els['pdf-dialog']); });
     els['reset-btn'].addEventListener('click', startOver);
+    // The whole page accepts dropped PDFs (they are appended); zones and the
+    // file list handle their own drops and call preventDefault first.
+    document.addEventListener('dragover', function (e) {
+      if (e.defaultPrevented || !dragHasFiles(e) || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    });
+    document.addEventListener('drop', function (e) {
+      if (e.defaultPrevented || !dragHasFiles(e) || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      fileList.add(e.dataTransfer.files);
+    });
+    window.addEventListener('resize', labtoolsDebounce(sizePreview, 120));
+  }
+
+  function dragHasFiles(e) {
+    var types = e.dataTransfer && e.dataTransfer.types;
+    return !!types && Array.prototype.indexOf.call(types, 'Files') !== -1;
+  }
+
+  function openDialog(dlg) {
+    if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
+  }
+
+  function closeDialog(dlg) {
+    if (typeof dlg.close === 'function') { if (dlg.open) dlg.close(); } else dlg.removeAttribute('open');
+  }
+
+  function openSheetDialog() {
+    seedEditor();
+    renderPicker();
+    openDialog(els['sheet-dialog']);
+    var selected = els['preset-picker'].querySelector('[aria-checked="true"]');
+    if (selected) selected.scrollIntoView({ block: 'nearest' });
+    els['preset-search'].focus();
   }
 
   // ─── Presets ──────────────────────────────────────────────────────────────
@@ -315,20 +363,6 @@
 
   // ─── Source PDFs ──────────────────────────────────────────────────────────
 
-  function canUseOpenFilePicker() {
-    return !!(window.isSecureContext && typeof window.showOpenFilePicker === 'function');
-  }
-
-  function browseDownloads() {
-    window.showOpenFilePicker({
-      id: 'thermal-to-laser-source-pdfs', multiple: true, startIn: 'downloads',
-      types: [{ description: 'PDF documents', accept: { 'application/pdf': ['.pdf'] } }],
-    }).then(function (handles) {
-      return Promise.all(handles.map(function (h) { return h.getFile(); }));
-    }).then(function (files) { if (files.length) loadSourceFiles(files); })
-      .catch(function (err) { if (!err || err.name !== 'AbortError') els['source-pdf'].click(); });
-  }
-
   function setSourceStatus(message, tone) {
     var el = els['source-status'];
     el.hidden = !message;
@@ -336,62 +370,120 @@
     el.textContent = message || '';
   }
 
-  function loadSourceFiles(files) {
-    var list = Array.prototype.slice.call(files || []);
-    if (!list.length) return Promise.resolve(false);
-    if (!state.hasPdfLib) { setSourceStatus('The PDF library did not load, so PDFs can’t be read.', 'danger'); return Promise.resolve(false); }
-    setSourceStatus(list.length === 1 ? 'Reading PDF…' : 'Reading ' + list.length + ' PDFs…', 'info');
-    return parseSourceFiles(list).then(function (parsed) {
-      applyParsedSource(parsed);
-      var label = state.sourceDocuments.length === 1
-        ? state.sourceDocuments[0].fileName
-        : state.sourceDocuments.length + ' PDF files (' + state.sourcePageCount + ' labels)';
-      sourceDropzone.setLoaded(label);
-      setSourceStatus(buildLoadedSourceMessage(), 'success');
-      renderAll();
-      return true;
-    }).catch(function (err) {
-      if (!state.groups.length) sourceDropzone.reset();
-      setSourceStatus(err && err.message ? err.message : 'Unable to read the selected PDF files.', 'danger');
-      renderAll();
-      return false;
+  function isPdfFile(file) {
+    return /\.pdf$/i.test(file.name || '') || file.type === 'application/pdf';
+  }
+
+  /** Read one list entry with pdf-lib; the result is cached in state.parsed. */
+  function parseEntry(entry) {
+    if (!isPdfFile(entry.file)) {
+      state.parsed[entry.id] = { error: 'Not a PDF file' };
+      return Promise.resolve();
+    }
+    return labtoolsReadFileAsArrayBuffer(entry.file).then(function (buf) {
+      var bytes = new Uint8Array(buf);
+      return PDFLib.PDFDocument.load(bytes).then(function (doc) {
+        var pages = doc.getPages().map(function (page) {
+          var size = page.getSize();
+          return { widthPts: size.width, heightPts: size.height };
+        });
+        state.parsed[entry.id] = pages.length ? { bytes: bytes, pages: pages } : { error: 'This PDF has no pages' };
+      });
+    }).catch(function () {
+      state.parsed[entry.id] = { error: 'Can’t read this file as a PDF' };
     });
   }
 
-  function parseSourceFiles(files) {
+  function describeEntry(entry) {
+    var p = state.parsed[entry.id];
+    if (!p) return { meta: 'Reading…' };
+    if (p.error) return { error: p.error + '. Remove it to continue.' };
+    var sizes = {};
+    p.pages.forEach(function (pg) { sizes[Math.round(pg.widthPts * 2) + 'x' + Math.round(pg.heightPts * 2)] = pg; });
+    var keys = Object.keys(sizes);
+    var meta = p.pages.length + ' label' + (p.pages.length === 1 ? '' : 's') + ' · ';
+    meta += keys.length === 1 ? groupSize(sizes[keys[0]]) : keys.length + ' sizes';
+    return { meta: meta };
+  }
+
+  /**
+   * Re-read the file list: parse new entries, then rebuild groups. Returns a
+   * promise resolving true when every listed file is a readable PDF.
+   */
+  function syncSources() {
+    var entries = fileList.files();
+    var todo = entries.filter(function (e) { return !state.parsed[e.id]; });
+    var seq = ++syncSeq;
+    if (todo.length && !state.hasPdfLib) {
+      todo.forEach(function (e) { state.parsed[e.id] = { error: 'The PDF library did not load' }; });
+      todo = [];
+    }
+    if (todo.length) setSourceStatus(todo.length === 1 ? 'Reading PDF…' : 'Reading ' + todo.length + ' PDFs…', 'info');
+    fileList.refresh();
+    state.syncing = todo.reduce(function (chain, e) {
+      return chain.then(function () { return parseEntry(e); });
+    }, Promise.resolve()).then(function () {
+      if (seq !== syncSeq) return state.syncing;
+      rebuildFromEntries(fileList.files());
+      return state.entries.every(function (e) { return state.parsed[e.id] && !state.parsed[e.id].error; });
+    });
+    return state.syncing;
+  }
+
+  function rebuildFromEntries(entries) {
+    var keep = {};
+    entries.forEach(function (e) { keep[e.id] = true; });
+    Object.keys(state.parsed).forEach(function (id) { if (!keep[id]) delete state.parsed[id]; });
+    var previous = state.groups;
+    var previousActive = previous[state.activeGroup] || null;
     var sourceDocuments = [];
     var pageEntries = [];
-    return files.reduce(function (chain, file, docIndex) {
-      return chain.then(function () {
-        return labtoolsReadFileAsArrayBuffer(file);
-      }).then(function (buf) {
-        var bytes = new Uint8Array(buf);
-        return PDFLib.PDFDocument.load(bytes).catch(function () {
-          throw new Error('Unable to read “' + file.name + '” as a PDF.');
-        }).then(function (doc) {
-          var pages = doc.getPages();
-          if (!pages.length) throw new Error('“' + file.name + '” does not contain any pages.');
-          sourceDocuments.push({ fileName: file.name, bytes: bytes, pageCount: pages.length });
-          pages.forEach(function (page, pageIndex) {
-            var size = page.getSize();
-            pageEntries.push({ sourceDocumentIndex: docIndex, pageIndex: pageIndex, fileName: file.name,
-              widthPts: size.width, heightPts: size.height, originalOrder: pageEntries.length });
-          });
-        });
+    entries.forEach(function (e) {
+      var p = state.parsed[e.id];
+      if (!p || p.error) return;
+      var docIndex = sourceDocuments.length;
+      sourceDocuments.push({ fileName: e.name, bytes: p.bytes, pageCount: p.pages.length });
+      p.pages.forEach(function (pg, pageIndex) {
+        pageEntries.push({ sourceDocumentIndex: docIndex, pageIndex: pageIndex, fileName: e.name,
+          widthPts: pg.widthPts, heightPts: pg.heightPts, originalOrder: pageEntries.length });
       });
-    }, Promise.resolve()).then(function () {
-      return { sourceDocuments: sourceDocuments, sourcePageCount: pageEntries.length, groups: buildSourceGroups(pageEntries) };
     });
+    clearOutput();
+    state.entries = entries;
+    state.sourceDocuments = sourceDocuments;
+    state.sourcePageCount = pageEntries.length;
+    state.groups = buildSourceGroups(pageEntries, previous);
+    state.activeGroup = 0;
+    if (previousActive) {
+      var same = findSameSize(state.groups, previousActive);
+      if (same) state.activeGroup = state.groups.indexOf(same);
+    }
+    var failed = entries.filter(function (e) { return state.parsed[e.id] && state.parsed[e.id].error; }).length;
+    setSourceStatus(failed ? failed + ' file' + (failed === 1 ? '' : 's') + ' could not be read and ' +
+      (failed === 1 ? 'is' : 'are') + ' left out. Remove ' + (failed === 1 ? 'it' : 'them') + ' with ✕.' : '', 'danger');
+    fileList.refresh();
+    seedEditor();
+    renderAll();
   }
 
-  function buildSourceGroups(pageEntries) {
+  function sameSize(a, b) {
+    return Math.abs(a.widthPts - b.widthPts) <= UNIFORM_SIZE_TOLERANCE_PT &&
+      Math.abs(a.heightPts - b.heightPts) <= UNIFORM_SIZE_TOLERANCE_PT;
+  }
+
+  function findSameSize(groups, target) {
+    for (var i = 0; i < groups.length; i++) if (sameSize(groups[i], target)) return groups[i];
+    return null;
+  }
+
+  /**
+   * Group pages by size. A size that was already present in `previous` keeps
+   * that group's sheet and placement (D-24); new sizes are auto-matched.
+   */
+  function buildSourceGroups(pageEntries, previous) {
     var groups = [];
     pageEntries.forEach(function (entry) {
-      var match = null;
-      for (var i = 0; i < groups.length; i++) {
-        if (Math.abs(groups[i].widthPts - entry.widthPts) <= UNIFORM_SIZE_TOLERANCE_PT &&
-            Math.abs(groups[i].heightPts - entry.heightPts) <= UNIFORM_SIZE_TOLERANCE_PT) { match = groups[i]; break; }
-      }
+      var match = findSameSize(groups, entry);
       if (!match) {
         match = Object.assign(makeHolder(), { widthPts: entry.widthPts, heightPts: entry.heightPts,
           firstOrder: entry.originalOrder, pages: [], docs: {} });
@@ -410,6 +502,15 @@
       g.sourceDocumentCount = Object.keys(g.docs).length;
       delete g.docs;
       g.detectedPresetIds = labtoolsMatchLabelPresets(state.catalog.all, g.widthPts, g.heightPts, AUTO_MATCH_TOLERANCE_IN);
+      var prior = findSameSize(previous || [], g);
+      if (prior) {
+        g.presetId = prior.presetId;
+        g.custom = prior.custom;
+        g.startAt = prior.startAt;
+        g.used = prior.used.slice();
+        g.memoryNote = prior.memoryNote;
+        return g;
+      }
       if (g.detectedPresetIds.length === 1) {
         g.presetId = g.detectedPresetIds[0];
       } else if (state.draft.presetId && presetOf(state.draft)) {
@@ -421,26 +522,6 @@
       applyMemory(g);
       return g;
     });
-  }
-
-  function applyParsedSource(parsed) {
-    clearOutput();
-    state.placementReviewed = false;
-    state.sourceDocuments = parsed.sourceDocuments;
-    state.sourcePageCount = parsed.sourcePageCount;
-    state.groups = parsed.groups;
-    state.activeGroup = 0;
-    seedEditor();
-  }
-
-  function buildLoadedSourceMessage() {
-    var pages = state.sourcePageCount + ' label page' + (state.sourcePageCount === 1 ? '' : 's');
-    if (state.groups.length > 1) {
-      return 'Loaded ' + pages + ' from ' + state.sourceDocuments.length + ' PDF(s) in ' + state.groups.length +
-        ' label sizes. Each size gets its own sheet; export runs taller → shorter labels.';
-    }
-    if (state.sourceDocuments.length === 1) return 'Loaded ' + pages + ' from ' + state.sourceDocuments[0].fileName + '.';
-    return 'Loaded ' + pages + ' from ' + state.sourceDocuments.length + ' PDFs in the selected order.';
   }
 
   function groupLabel(group, index) { return 'Group ' + (index + 1); }
@@ -483,22 +564,20 @@
     var h = activeHolder();
     var plan = planOf(h);
     if (!plan) return;
-    if (event && event.shiftKey) {
-      if (index >= plan.cellsPerSheet) {
-        labtoolsToast('Start cell must be on sheet 1 (cells 1–' + plan.cellsPerSheet + ').', { tone: 'info' });
-        return;
-      }
-      h.startAt = index;
-    } else if (plan.cells[index] === 'past') {
-      labtoolsToast('Cells before the start cell already count as used. Lower “Start at cell” to free them.');
-      return;
-    } else {
-      h.used = labtoolsToggleUsedCell(h.used, index);
-    }
+    // The tap mode (default: set the start cell) applies to a plain click; Shift reverses it.
+    var action = labtoolsSheetCellAction(labtoolsSheetTapMode.get(), !!(event && event.shiftKey));
+    var next = labtoolsApplySheetCellClick(h, plan, index, action);
+    if (next.error) { labtoolsToast(next.error, { tone: 'info' }); return; }
+    h.startAt = next.startAt;
+    h.used = next.used;
     markDirty();
     els['sheet-pages']._ltlsRefocus = true;
     renderAll();
     els['sheet-pages']._ltlsRefocus = false;
+  }
+
+  function renderTapHelp() {
+    els['start-cell-help'].textContent = labtoolsSheetTapHelp(labtoolsSheetTapMode.get());
   }
 
   function onStartCellInput() {
@@ -560,12 +639,10 @@
   }
 
   // ─── Output ───────────────────────────────────────────────────────────────
+  // Preview and Download always rebuild the PDF from the current settings, so
+  // what is shown or saved can never be stale (D-24).
 
-  function markDirty() {
-    state.output.dirty = true;
-    state.output.error = '';
-    clearOutput();
-  }
+  function markDirty() { clearOutput(); }
 
   function clearOutput() {
     if (state.output.url) URL.revokeObjectURL(state.output.url);
@@ -577,24 +654,26 @@
     return state.groups.filter(function (g) { return !presetOf(g); });
   }
 
-  function setOutputStatus(message, tone) {
-    state.output.error = tone === 'danger' ? message : '';
-    els['output-status'].className = 'lt-alert lt-alert-' + (tone || 'info');
-    els['output-status'].textContent = message;
+  /** Why export is blocked right now, or '' when it is ready. */
+  function exportBlocker() {
+    if (!state.hasPdfLib) return 'The PDF library did not load.';
+    if (!state.groups.length) return 'Add thermal PDFs first.';
+    var missing = incompleteGroups();
+    if (missing.length) {
+      return 'Choose a valid sheet for ' + missing.map(function (g) {
+        return groupLabel(g, state.groups.indexOf(g)) + ' (' + groupSize(g) + ')';
+      }).join(', ') + ' first.';
+    }
+    return '';
   }
 
   /** @returns {Promise<Uint8Array|null>} */
   function generateOutputPdf() {
-    if (!state.hasPdfLib) { setOutputStatus('The PDF library did not load.', 'danger'); return Promise.resolve(null); }
-    if (!state.groups.length) { setOutputStatus('Load source PDFs first.', 'danger'); return Promise.resolve(null); }
-    var missing = incompleteGroups();
-    if (missing.length) {
-      setOutputStatus('Choose a valid sheet for ' + missing.map(function (g) { return groupLabel(g, state.groups.indexOf(g)) + ' (' + groupSize(g) + ')'; }).join(', ') + ' before exporting.', 'danger');
-      return Promise.resolve(null);
-    }
+    var blocked = exportBlocker();
+    if (blocked) { labtoolsToast(blocked, { tone: 'warn', duration: 4000 }); return Promise.resolve(null); }
+    clearOutput();
     state.output.generating = true;
-    setOutputStatus('Generating the output PDF…', 'info');
-    renderAll();
+    renderExportButtons();
     var outputDoc;
     var embedded = [];
     var summaries = [];
@@ -632,17 +711,16 @@
       return outputDoc.save();
     }).then(function (bytes) {
       state.output.bytes = bytes;
-      state.output.dirty = false;
       state.output.url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      setOutputStatus('Generated ' + totalPages + ' page' + (totalPages === 1 ? '' : 's') + ' (' + summaries.join('; ') +
-        '). Check the preview, then download and print at 100% on the label sheet.', 'success');
+      state.output.summary = totalPages + ' page' + (totalPages === 1 ? '' : 's') +
+        (state.groups.length > 1 ? ' (' + summaries.join('; ') + ')' : '') + '. Print at 100% (“Actual size”).';
       return bytes;
     }).catch(function (err) {
-      setOutputStatus(err && err.message ? err.message : 'Failed to generate the output PDF.', 'danger');
+      labtoolsToast(err && err.message ? err.message : 'Failed to generate the output PDF.', { tone: 'danger', duration: 5000 });
       return null;
     }).then(function (result) {
       state.output.generating = false;
-      renderAll();
+      renderExportButtons();
       return result;
     });
   }
@@ -653,32 +731,40 @@
     return state.sourceDocuments[0].fileName + ' + ' + (state.sourceDocuments.length - 1) + ' more';
   }
 
-  function downloadOutputPdf() {
-    if (!state.output.bytes) return;
-    labtoolsSaveFile(OUTPUT_FILENAME, new Blob([state.output.bytes], { type: 'application/pdf' }), { description: 'PDF document' })
-      .then(function (result) {
-        if (result === 'cancelled') return;
-        setOutputStatus(result === 'saved' ? 'Output PDF saved.' : 'Output PDF downloaded.', 'success');
-        rememberAfterDownload();
-      }).catch(function () { setOutputStatus('The download failed.', 'danger'); });
+  function previewOutputPdf() {
+    return generateOutputPdf().then(function (bytes) {
+      if (!bytes) return;
+      els['pdf-preview'].src = state.output.url;
+      $('pdf-dialog-sub').textContent = state.output.summary;
+      openDialog(els['pdf-dialog']);
+    });
+  }
+
+  /** Save `bytes` (the PDF just previewed) or build a fresh one first. */
+  function downloadOutputPdf(bytes) {
+    return (bytes ? Promise.resolve(bytes) : generateOutputPdf()).then(function (out) {
+      if (!out) return;
+      return labtoolsSaveFile(OUTPUT_FILENAME, new Blob([out], { type: 'application/pdf' }), { description: 'PDF document' })
+        .then(function (result) {
+          if (result === 'cancelled') return;
+          closeDialog(els['pdf-dialog']);
+          labtoolsToast(result === 'saved' ? 'Output PDF saved.' : 'Output PDF downloaded.', { tone: 'success' });
+          rememberAfterDownload();
+        });
+    }).catch(function () { labtoolsToast('The download failed.', { tone: 'danger' }); });
   }
 
   function startOver() {
     var go = function () {
-      clearOutput();
-      state.placementReviewed = false;
-      state.sourceDocuments = [];
-      state.sourcePageCount = 0;
-      state.groups = [];
-      state.activeGroup = 0;
-      state.output.dirty = true;
-      sourceDropzone.reset();
+      closeDialog(els['sheet-dialog']);
+      closeDialog(els['pdf-dialog']);
+      fileList.clear();
+      startDropzone.reset();
+      state.parsed = {};
+      rebuildFromEntries([]);
       setSourceStatus('', 'info');
-      seedEditor();
-      tabs.select('source', { force: true });
-      renderAll();
     };
-    if (!state.groups.length) { go(); return; }
+    if (!state.entries.length) { go(); return; }
     labtoolsConfirmDialog({ title: 'Start over?', message: 'This removes the loaded PDFs and their placement. Your sheet presets are kept.', confirmText: 'Start over', danger: true })
       .then(function (ok) { if (ok) go(); });
   }
@@ -686,80 +772,56 @@
   // ─── Rendering ────────────────────────────────────────────────────────────
 
   function renderAll() {
-    renderSteps();
+    renderLayout();
     renderSourceSummary();
-    renderGroupChoosers();
+    renderGroupChooser();
     renderPicker();
     renderPresetSummary();
     renderPlacement();
-    renderOutput();
+    renderExportButtons();
   }
 
-  function renderSteps() {
-    var loaded = state.groups.length > 0;
-    var outputReady = !!state.output.bytes && !state.output.dirty;
-    tabs.setDisabled('placement', !loaded);
-    tabs.setDisabled('export', !loaded);
-    tabs.setDone('source', loaded);
-    tabs.setDone('sheet', loaded && !incompleteGroups().length);
-    tabs.setDone('placement', loaded && !incompleteGroups().length && (state.placementReviewed || outputReady));
-    tabs.setDone('export', outputReady);
+  function renderLayout() {
+    var has = state.entries.length > 0 || fileList.files().length > 0;
+    els['t2l-start'].hidden = has;
+    els['t2l-workspace'].hidden = !has;
   }
 
   function renderSourceSummary() {
-    var box = els['source-summary'];
-    els['to-sheet-btn'].hidden = !state.groups.length;
-    if (!state.groups.length) {
-      box.innerHTML = '<div class="lt-empty"><div class="lt-empty-icon" aria-hidden="true">🏷️</div>' +
-        '<div class="lt-empty-title">No PDFs yet</div>' +
-        '<p class="lt-empty-text">Labels of different sizes are grouped automatically; each group gets its own sheet.</p></div>';
-      return;
+    var n = state.sourcePageCount;
+    els['source-count'].textContent = n ? n + ' label' + (n === 1 ? '' : 's') : '';
+    els['source-count'].hidden = !n;
+    var summary = els['source-summary'];
+    if (state.groups.length > 1) {
+      summary.hidden = false;
+      summary.textContent = state.groups.length + ' label sizes: each size gets its own sheet. Export runs from taller to shorter labels.';
+    } else {
+      summary.hidden = true;
+      summary.textContent = '';
     }
-    var esc = labtoolsEscapeHtml;
-    box.innerHTML =
-      '<div class="lt-stat-grid">' +
-        stat('Labels', state.sourcePageCount) + stat('Files', state.sourceDocuments.length) + stat('Label sizes', state.groups.length) +
-      '</div>' +
-      '<h3 class="lt-section-title">Label sizes</h3><ol class="t2l-file-list">' +
-      state.groups.map(function (g, i) {
-        var p = presetOf(g);
-        return '<li><span class="t2l-file-order">' + (i + 1) + '.</span><span class="t2l-file-name">' + esc(groupSize(g)) +
-          (p ? ' → ' + esc(p.name) : '') + '</span><span class="t2l-file-meta">' + g.sourcePageCount + ' label' + (g.sourcePageCount === 1 ? '' : 's') + '</span></li>';
-      }).join('') + '</ol>' +
-      '<h3 class="lt-section-title">File order</h3><ol class="t2l-file-list">' +
-      state.sourceDocuments.map(function (d, i) {
-        return '<li><span class="t2l-file-order">' + (i + 1) + '.</span><span class="t2l-file-name">' + esc(d.fileName) +
-          '</span><span class="t2l-file-meta">' + d.pageCount + ' page' + (d.pageCount === 1 ? '' : 's') + '</span></li>';
-      }).join('') + '</ol>';
   }
 
-  function stat(label, value) {
-    return '<div class="lt-stat"><div class="lt-stat-label">' + label + '</div><div class="lt-stat-value">' + value + '</div></div>';
-  }
-
-  function renderGroupChoosers() {
-    ['sheet-groups', 'placement-groups'].forEach(function (id) {
-      var el = $(id);
-      if (state.groups.length < 2) { el.innerHTML = ''; el._t2lHtml = ''; el.hidden = true; return; }
-      el.hidden = false;
-      var html = state.groups.map(function (g, i) {
-        var ok = !!presetOf(g);
-        return '<button type="button" class="lt-segmented-btn" data-value="' + i + '">' + groupLabel(g, i) + ' · ' +
-          labtoolsEscapeHtml(groupSize(g)) + ' (' + g.sourcePageCount + ')' + (ok ? '' : ' · needs sheet') + '</button>';
-      }).join('');
-      if (el._t2lHtml !== html) { el.innerHTML = html; el._t2lHtml = html; }
-      if (!groupSegs[id]) {
-        groupSegs[id] = labtoolsSegmented(el, {
-          value: String(state.activeGroup),
-          onChange: function (v) {
-            state.activeGroup = Number(v) || 0;
-            seedEditor();
-            renderAll();
-          },
-        });
-      }
-      groupSegs[id].set(String(state.activeGroup), { silent: true });
-    });
+  function renderGroupChooser() {
+    var el = els['placement-groups'];
+    if (state.groups.length < 2) { el.innerHTML = ''; el._t2lHtml = ''; el.hidden = true; return; }
+    el.hidden = false;
+    var html = state.groups.map(function (g, i) {
+      var ok = !!presetOf(g);
+      return '<button type="button" class="lt-segmented-btn" data-value="' + i + '">' + groupLabel(g, i) + ' · ' +
+        labtoolsEscapeHtml(groupSize(g)) + ' (' + g.sourcePageCount + ')' + (ok ? '' : ' · needs sheet') + '</button>';
+    }).join('');
+    if (el._t2lHtml !== html) { el.innerHTML = html; el._t2lHtml = html; }
+    if (!groupSeg) {
+      groupSeg = labtoolsSegmented(el, {
+        value: String(state.activeGroup),
+        onChange: function (v) {
+          state.activeGroup = Number(v) || 0;
+          seedEditor();
+          renderAll();
+        },
+      });
+    }
+    groupSeg.set(String(state.activeGroup), { silent: true });
   }
 
   function renderPicker() {
@@ -770,6 +832,9 @@
     els['editor-errors'].hidden = !errs.length;
     els['editor-errors'].textContent = errs[0] || '';
     if (h.presetId === CUSTOM_ID) els['custom-details'].open = true;
+    els['sheet-dialog-sub'].textContent = state.groups.length
+      ? groupLabel(h, state.activeGroup) + ' · ' + groupSize(h) + ' labels · ' + h.sourcePageCount + ' label' + (h.sourcePageCount === 1 ? '' : 's')
+      : '';
   }
 
   function renderPresetSummary() {
@@ -778,12 +843,12 @@
     var valid = !!presetOf(h);
     var badge = els['preset-summary-badge'];
     var detected = h.detectedPresetIds || [];
-    var groupPrefix = state.groups.length ? groupLabel(h, state.activeGroup) + ' · ' + groupSize(h) + ' · ' : '';
+    var groupPrefix = state.groups.length > 1 ? groupLabel(h, state.activeGroup) + ' · ' : '';
     els['preset-summary-title'].textContent = p && p.name ? p.name : (h.presetId === CUSTOM_ID ? 'Custom sheet' : 'No sheet chosen');
     var sub = groupPrefix;
     if (!h.presetId) {
-      sub += detected.length > 1 ? 'Several presets match this label size — pick one.' :
-        (state.groups.length && !detected.length ? 'No preset matched this label size — pick one or enter a custom sheet.' : 'Pick a preset or enter a custom sheet.');
+      sub += detected.length > 1 ? 'Several presets match this label size. Pick one.' :
+        (state.groups.length && !detected.length ? 'No preset matched this label size. Pick one or enter a custom sheet.' : 'Pick a preset or enter a custom sheet.');
     } else if (h.presetId === CUSTOM_ID) sub += 'Custom geometry';
     else sub += (p && p._origin === 'user' ? 'Saved in this browser' : 'Shipped preset') + (p && p.vendor ? ' · ' + p.vendor : '');
     els['preset-summary-sub'].textContent = sub;
@@ -797,8 +862,6 @@
       kv = '<dt>Label</dt><dd>' + fi(p.labelWidth) + ' × ' + fi(p.labelHeight) + ' in</dd>' +
         '<dt>Grid</dt><dd>' + (Number.isFinite(p.columns) ? p.columns : '—') + ' × ' + (Number.isFinite(p.rows) ? p.rows : '—') +
         (valid ? ' = ' + p.columns * p.rows + ' / sheet' : '') + '</dd>' +
-        '<dt>Pitch</dt><dd>' + fi(p.horizontalPitch) + ' × ' + fi(p.verticalPitch) + ' in</dd>' +
-        '<dt>Margins</dt><dd>' + fi(p.topMargin) + ' top · ' + fi(p.leftMargin) + ' left</dd>' +
         '<dt>Page</dt><dd>' + fi(p.pageWidth) + ' × ' + fi(p.pageHeight) + ' in</dd>';
       if (state.groups.length && valid && Math.abs(labtoolsLabelInToPt(p.labelWidth) / labtoolsLabelInToPt(p.labelHeight) - h.widthPts / h.heightPts) > 0.02) {
         kv += '<dt>Fit</dt><dd>source pages are letterboxed</dd>';
@@ -808,8 +871,9 @@
     var errors = h.presetId ? presetErrors(h) : [];
     els['preset-status'].hidden = !errors.length;
     els['preset-status'].textContent = errors[0] || '';
+    els['change-sheet-btn'].textContent = h.presetId ? 'Change sheet…' : 'Choose sheet…';
+    els['change-sheet-btn'].className = 'lt-btn lt-btn-sm ' + (valid ? 'lt-btn-secondary' : 'lt-btn-primary');
     els['alignment-btn'].disabled = !valid || !state.hasPdfLib;
-    els['to-placement-btn'].hidden = !state.groups.length;
     els['save-preset-btn'].disabled = h.presetId !== CUSTOM_ID || !labtoolsValidateLabelPreset(h.custom).valid;
   }
 
@@ -820,19 +884,20 @@
     var container = els['sheet-pages'];
     var summary = els['layout-summary'];
     if (!state.groups.length || !p || !plan) {
-      container.innerHTML = '<div class="lt-alert lt-alert-info">' + (state.groups.length ?
-        labtoolsEscapeHtml(presetErrors(h)[0]) : 'Load source PDFs to plan the label placement.') + '</div>';
+      container.innerHTML = state.groups.length
+        ? '<div class="lt-alert lt-alert-info">' + labtoolsEscapeHtml(presetErrors(h)[0]) + '</div>' : '';
       summary.textContent = 'No labels to place yet.';
       summary.classList.add('is-muted');
       els['start-cell'].disabled = true;
       var disabledFld = els['start-cell'].closest('.lt-field');
       if (disabledFld) disabledFld.classList.remove('is-invalid');
-      if (els['start-cell-msg']) els['start-cell-msg'].textContent = '';
+      els['start-cell-msg'].textContent = '';
       els['clear-used-btn'].disabled = true;
       els['memory-note'].hidden = true;
       return;
     }
     labtoolsRenderSheetPreview(container, { preset: p, plan: plan, onCellClick: onSheetCellClick });
+    sizePreview();
     summary.textContent = labtoolsPlacementSummary(plan);
     summary.classList.remove('is-muted');
     els['start-cell'].disabled = false;
@@ -840,37 +905,53 @@
       els['start-cell'].value = String(h.startAt + 1);
       var fld = els['start-cell'].closest('.lt-field');
       if (fld) fld.classList.remove('is-invalid');
-      if (els['start-cell-msg']) els['start-cell-msg'].textContent = '';
+      els['start-cell-msg'].textContent = '';
     }
-    els['start-cell-help'].textContent = 'Cells 1–' + (p.columns * p.rows) + ' on sheet 1. Cells before it count as already used.';
+    els['start-cell'].title = 'Cells 1–' + (p.columns * p.rows) + ' on sheet 1. Cells before it count as already used.';
     els['clear-used-btn'].disabled = !h.used.length && !h.startAt;
     els['memory-note'].hidden = !h.memoryNote;
     els['memory-note'].textContent = h.memoryNote;
   }
 
-  function renderOutput() {
-    var o = state.output;
-    var ready = !!o.bytes && !o.dirty;
-    els['generate-pdf-btn'].disabled = !state.groups.length || o.generating || !state.hasPdfLib;
-    els['generate-pdf-btn'].textContent = o.generating ? 'Generating…' : (ready ? 'Regenerate PDF' : 'Generate PDF');
-    els['generate-pdf-btn'].className = 'lt-btn ' + (ready ? 'lt-btn-secondary' : 'lt-btn-primary');
-    els['download-pdf-btn'].disabled = !ready;
-    els['download-pdf-btn'].className = 'lt-btn ' + (ready ? 'lt-btn-primary' : 'lt-btn-secondary');
-    var preview = els['output-preview'];
-    if (!ready) {
-      if (preview.firstChild) preview.innerHTML = '';
-      if (!o.generating) {
-        var missing = incompleteGroups();
-        if (!state.groups.length) setOutputStatus('Load source PDFs, choose the sheet, then generate the PDF here.', 'info');
-        else if (missing.length) setOutputStatus('Choose a valid sheet for ' + missing.map(function (g) { return groupLabel(g, state.groups.indexOf(g)); }).join(', ') + ' first.', 'warn');
-        else if (!o.error) setOutputStatus('Ready — generate the PDF to preview it before downloading.', 'info');
-      }
-      return;
-    }
-    var frame = preview.querySelector('iframe');
-    if (!frame || frame.getAttribute('src') !== o.url) {
-      preview.innerHTML = '<iframe class="t2l-preview" title="Output PDF preview" src="' + o.url + '"></iframe>';
-    }
+  /**
+   * Fit sheets to the viewport height so a 16:10 laptop shows the whole page,
+   * sheet and footer without scrolling. The chrome around the sheet stage
+   * (sheet head, rulers, legend, footer…) is measured, not guessed. Sheets
+   * sit side by side and only the preview scrolls sideways. Narrow screens
+   * stack and use the full width.
+   */
+  function sizePreview() {
+    var c = els['sheet-pages'];
+    var p = presetOf();
+    if (!p || window.innerWidth < 960 || els['t2l-workspace'].hidden) { c.style.removeProperty('--t2l-page-w'); return; }
+    var stage = c.querySelector('.lt-sheet-stage');
+    var pageEl = c.querySelector('.lt-sheet-page');
+    if (!stage || !pageEl) return;
+    var stageRect = stage.getBoundingClientRect();
+    var above = stageRect.top + window.scrollY;                                  // everything above the stage
+    // Below the stage: the rest of the preview (page padding, legend), the
+    // main padding and the footer. Measured from elements whose size does not
+    // depend on the stage, so re-renders are stable (never from scrollHeight,
+    // which includes the empty space when the content is short).
+    var main = $('main');
+    var footer = document.querySelector('.lt-footer');
+    var below = (c.getBoundingClientRect().bottom - stageRect.bottom) +
+      (main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0) +
+      (footer ? footer.getBoundingClientRect().height : 0);
+    var stageH = Math.max(260, window.innerHeight - above - below - 4);
+    var gutter = pageEl.getBoundingClientRect().width - stageRect.width;          // ruler + page padding
+    var w = stageH * (p.pageWidth / p.pageHeight) + gutter;
+    c.style.setProperty('--t2l-page-w', Math.round(Math.min(640, Math.max(240, w))) + 'px');
+  }
+
+  function renderExportButtons() {
+    var blocked = exportBlocker();
+    var busy = state.output.generating;
+    ['preview-pdf-btn', 'download-pdf-btn'].forEach(function (id) {
+      els[id].disabled = !!blocked || busy;
+      els[id].title = blocked || '';
+    });
+    els['download-pdf-btn'].textContent = busy ? 'Generating…' : 'Download PDF';
   }
 
   // ─── Test hooks ───────────────────────────────────────────────────────────
@@ -882,7 +963,10 @@
           notes: $('presetNotes').value,
           sourcePageCount: state.sourcePageCount,
           activeGroup: state.activeGroup,
-          outputReady: !!state.output.bytes && !state.output.dirty,
+          files: fileList.files().map(function (e) {
+            var p = state.parsed[e.id];
+            return { name: e.name, duplicate: e.duplicate, pages: p && p.pages ? p.pages.length : 0, error: p && p.error ? p.error : '' };
+          }),
           groups: state.groups.map(function (g) {
             var plan = planOf(g);
             return { widthPts: g.widthPts, heightPts: g.heightPts, labels: g.sourcePageCount, presetId: g.presetId,
@@ -891,12 +975,27 @@
           }),
         };
       },
-      /** @param {Array<Uint8Array|number[]>} list @param {string[]} [names] */
+      /**
+       * Append PDFs to the file list (like a drop). Resolves true when every
+       * listed file is a readable PDF.
+       * @param {Array<Uint8Array|number[]>} list @param {string[]} [names]
+       */
       loadPdfBytes: function (list, names) {
         var files = (list || []).map(function (bytes, i) {
           return new File([bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)], (names && names[i]) || ('label-' + (i + 1) + '.pdf'), { type: 'application/pdf' });
         });
-        return loadSourceFiles(files);
+        fileList.add(files);
+        return state.syncing;
+      },
+      removeFile: function (index) {
+        var e = fileList.files()[index];
+        if (e) fileList.remove(e.id);
+        return state.syncing;
+      },
+      moveFile: function (from, to) {
+        var e = fileList.files()[from];
+        if (e) fileList.move(e.id, to);
+        return state.syncing;
       },
       selectPreset: function (id, groupIndex) {
         if (typeof groupIndex === 'number') state.activeGroup = groupIndex;

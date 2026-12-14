@@ -25,6 +25,7 @@
 .lg-dropzone.is-loaded .lt-dropzone-icon { grid-row: 1 / span 2; }
 .lg-dropzone.is-loaded .lt-dropzone-title,
 .lg-dropzone.is-loaded .lt-dropzone-sub { grid-column: 2; }
+.lg-dropzone.is-loaded .lt-dropzone-actions { grid-column: 2; justify-self: start; margin: var(--sp-1) 0 0; }
 .lg-dropzone.is-loaded .lt-dropzone-title { font-size: var(--fs-base); overflow-wrap: break-word; }
 .lg-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
 .lg-chips:empty { display: none; }
