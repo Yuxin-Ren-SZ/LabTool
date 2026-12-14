@@ -451,8 +451,13 @@ test('components: dropzone (Select button opens picker, change + drop → onFile
       return [b && b.textContent, z.getAttribute('role'), z.getAttribute('tabindex')];
     }), ['Select file…', null, null]);
     await page.focus('#dz [data-lt-dropzone-select]');
-    const [chooser] = await Promise.all([page.waitForFileChooser({ timeout: 8000 }), page.keyboard.press('Enter')]);
-    await chooser.cancel();
+    assert.equal(await page.evaluate(() => document.activeElement.hasAttribute('data-lt-dropzone-select')), true);
+    // Count picker opens rather than waiting for Chrome's native file chooser:
+    // CI's headless Chrome intermittently never reports it (waitForFileChooser timed out on dev pushes).
+    await page.evaluate(() => { window.__picks = 0; document.getElementById('fileInput').click = () => { window.__picks++; }; });
+    await page.keyboard.press('Enter');
+    await until(page, () => window.__picks === 1);
+    await page.evaluate(() => { delete document.getElementById('fileInput').click; });
     await page.evaluate(() => {
       const input = document.getElementById('fileInput');
       const dt = new DataTransfer(); dt.items.add(new File(['x'], 'run.txt')); input.files = dt.files;
