@@ -1,9 +1,8 @@
 # `dev` vs `refactor/ui-redesign` — comparison for PR #26
 
 > **Historical.** Option A was taken: PR #26 merged into `dev` on 2026-12-12
-> (D-21), and `dev` now carries v2. As of 2026-12-14 `release`, and so
-> GitHub Pages, still serves the August shared-layer build (PR #25) until the
-> owner publishes. The branch table in §7 is a dated snapshot.
+> (D-21), and v2 reached `release`, and so GitHub Pages, on 2026-12-14
+> (PR #32). The branch table in §7 is a dated snapshot.
 
 Date: 2026-12-11. Purpose: decide how `refactor/ui-redesign` (PR #26, this
 redesign) should land, given that `dev` already carries a different v2

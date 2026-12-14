@@ -27,12 +27,12 @@ follow-up list is [docs/design/DESIGN-DELIVERY.md](docs/design/DESIGN-DELIVERY.m
 - [x] **Drawn SVG tool icons (PR #30)** — `labtools-icons.js` and `docs/design/icons/ICON-GUIDE.md`
 - [x] **dilution-planner (D-25, D-26)** — new `solutions` category; Simple C₁V₁, multi-step, serial and custom plans on the shared dilution core (`labtools-dilution.js`, `labtools-dilution-ui.js`)
 - [x] **Hub** — GitHub link in the app bar; type-to-confirm **Clear all data** (`labtoolsClearAllData`)
+- [x] **Published v2 (PR #32, 2026-12-14)** — `release`, and so GitHub Pages, now serves v2; the pre-v2 Drug Dosage data is deleted on load (unused, D-22)
 
 ## OPEN
 
 ### Release & process
 
-- [ ] **Publish v2** — `release` (GitHub Pages) still serves the August 2026 shared-layer build (PR #25); merge `dev` into `release` when the owner decides
 - [ ] **D-19 independent reviews** — code and UI reviews are still outstanding for T9 (drug-dosage), T10 (stain-timer), T12 and T13 (dilution-planner)
 - [ ] **drug-dosage manual checks** — folder export in Chrome/Edge (headless tests cover only the download fallback) and the PowerShell sort script on Windows (T9)
 
