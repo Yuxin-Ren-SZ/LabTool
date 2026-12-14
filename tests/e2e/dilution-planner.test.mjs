@@ -1,6 +1,7 @@
 /**
- * Dilution & Serial Dilution Planner (D-25): the three modes, MW conversion,
- * low-volume preference, Workbench round-trip and hand-offs, CSV export.
+ * Dilution & Serial Dilution Planner (D-25, D-26): the Simple calculator
+ * (blank-field preview, Calculate, log), multi-step, serial and custom modes,
+ * MW conversion, low-volume preference, Workbench round-trip and hand-offs, CSV.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,55 +34,228 @@ const fresh = async (page) => {
   await waitFor(page, (t) => !!(window.__labtoolsTestHooks && window.__labtoolsTestHooks[t]), TOOL);
 };
 
-test('single: solves V₁ live with the bench callout and table', async () => {
+const field = (page, k) => page.evaluate((key) => {
+  const el = document.getElementById('dp-s-' + key);
+  return {
+    value: el.value, placeholder: el.placeholder,
+    preview: el.classList.contains('is-preview'), calculated: el.classList.contains('is-calculated'),
+    tag: document.getElementById('dp-s-' + key + '-tag').hidden ? '' : document.getElementById('dp-s-' + key + '-tag').textContent,
+  };
+}, k);
+const simpleUi = (page) => page.evaluate(() => ({
+  status: document.getElementById('dp-s-status').textContent,
+  calcDisabled: document.getElementById('dp-s-calc').disabled,
+  heroMuted: document.getElementById('dp-hero').classList.contains('is-muted'),
+  hero: document.getElementById('dp-hero-value').textContent,
+  heroLabel: document.getElementById('dp-hero-label').textContent,
+  callout: document.getElementById('dp-callout').textContent,
+  calloutPreview: document.getElementById('dp-callout').classList.contains('dp-preview'),
+}));
+
+test('simple: the blank field is previewed in grey, Calculate confirms it and logs it (scenarios 1 and 3)', async () => {
   await withTool(TOOL, async (page, errors) => {
     await fresh(page);
-    await click(page, '#dp-v2-pills [data-value="mL"]');
-    await typeInto(page, { 'dp-stock': '10', 'dp-c2': '100', 'dp-v2': '1' });
-    const out = await page.evaluate(() => ({
-      v1: document.getElementById('dp-v1').value,
-      hero: document.getElementById('dp-hero-value').textContent,
-      callout: document.getElementById('dp-callout').textContent,
-      rows: document.querySelectorAll('#dp-table tbody tr').length,
+    const chrome = await page.evaluate(() => ({
+      stockCard: document.getElementById('dp-stock-card').hidden,
+      tubes: document.getElementById('dp-tubes-card').hidden,
+      log: document.getElementById('dp-log-card').hidden,
+      optAvail: !!document.querySelector('#dp-options-body [data-dp-field="avail"]'),
+      copy: document.getElementById('dp-copy-btn').textContent,
+      solveSeg: !!document.getElementById('dp-solve'),
     }));
-    // 10 mM → 100 µM in 1 mL: 10 µL stock + 990 µL diluent
-    assert.equal(out.v1, '10');
-    assert.equal(out.hero, '10.0 µL');
-    assert.match(out.callout, /Add 990 µL diluent to 10\.0 µL stock → 1\.00 mL at 100 µM/);
-    assert.equal(out.rows, 1);
-    const st = await callHook(page, TOOL, 'state');
-    assert.equal(st.ok, true);
-    assert.equal(st.rows[0].name, 'S1');
-    // Solve for C₂ instead: V₁ becomes editable and keeps 10
-    await click(page, '#dp-solve [data-value="c2"]');
-    await typeInto(page, { 'dp-v1': '50' });
-    const c2 = await page.evaluate(() => document.getElementById('dp-c2').value);
-    assert.equal(c2, '500');
+    assert.deepEqual(chrome, { stockCard: true, tubes: true, log: false, optAvail: true, copy: 'Copy result', solveSeg: false });
+
+    await click(page, '#dp-s-v2-unit [data-value="mL"]');
+    await typeInto(page, { 'dp-s-c1': '10', 'dp-s-c2': '100', 'dp-s-v2': '1' });
+    // 10 mM → 100 µM in 1 mL: V₁ = 10 µL, shown at once in grey
+    let v1 = await field(page, 'v1');
+    assert.deepEqual(v1, { value: '', placeholder: '10', preview: true, calculated: false, tag: 'preview' });
+    let ui = await simpleUi(page);
+    assert.equal(ui.calcDisabled, false);
+    assert.equal(ui.heroMuted, true);
+    assert.equal(ui.hero, '10.0 µL');
+    assert.match(ui.heroLabel, /^Preview: V₁/);
+    assert.ok(ui.calloutPreview);
+    let st = await callHook(page, TOOL, 'state');
+    assert.deepEqual([st.kind, st.solve, st.committed, st.ok], ['preview', 'v1', false, true]);
+
+    // Scenario 3: before Calculate, the grey answer follows the inputs
+    await typeInto(page, { 'dp-s-c2': '50' });
+    assert.equal((await field(page, 'v1')).placeholder, '5');
+
+    // Calculate: black, tagged, logged
+    await click(page, '#dp-s-calc');
+    v1 = await field(page, 'v1');
+    assert.deepEqual(v1, { value: '5', placeholder: '', preview: false, calculated: true, tag: 'calculated' });
+    ui = await simpleUi(page);
+    assert.equal(ui.calcDisabled, true);
+    assert.equal(ui.heroMuted, false);
+    assert.match(ui.heroLabel, /^Calculated: V₁/);
+    assert.equal(ui.calloutPreview, false);
+    assert.match(ui.callout, /Add 995 µL diluent to 5\.00 µL stock → 1\.00 mL at 50\.0 µM/);
+    st = await callHook(page, TOOL, 'state');
+    assert.deepEqual([st.kind, st.committed, st.logCount], ['calculated', true, 1]);
+    assert.ok(Math.abs(st.stockUL - 5) < 1e-9, String(st.stockUL));   // unrounded maths
+    const entry = await page.evaluate(() => document.querySelector('#dp-log .dp-log-entry').textContent);
+    assert.match(entry, /10\.0 mM × 5\.00 µL.*50\.0 µM × 1\.00 mL/);
+    assert.match(entry, /V₁ calculated/);
+    // The stock typed on Simple is the stock of the other tabs
+    assert.equal(await page.evaluate(() => document.getElementById('dp-stock').value), '10');
     assert.deepEqual(errors, []);
   });
 });
 
-test('single: molar ↔ mass needs a molecular weight', async () => {
+test('simple: edits after Calculate go back to grey; clearing another field solves for it (scenario 2, Q8)', async () => {
   await withTool(TOOL, async (page, errors) => {
     await fresh(page);
-    await typeInto(page, { 'dp-stock': '1', 'dp-c2': '5.844', 'dp-v2': '1000' });
-    await selectUnit(page, 'dp-stock-unit', 'M');
-    await selectUnit(page, 'dp-c2-unit', 'mg/mL');
-    const before = await page.evaluate(() => ({
-      mwHidden: document.getElementById('dp-mw-field').hidden,
-      alert: document.getElementById('dp-alerts').textContent,
+    await typeInto(page, { 'dp-s-c1': '10', 'dp-s-v1': '5', 'dp-s-c2': '50' });
+    await click(page, '#dp-s-v2-unit [data-value="mL"]');
+    // V₂ = 10 mM × 5 µL / 50 µM = 1000 µL = 1 mL
+    assert.equal((await field(page, 'v2')).placeholder, '1');
+    await page.focus('#dp-s-c2');
+    await page.keyboard.press('Enter');                       // Enter = Calculate
+    assert.equal((await field(page, 'v2')).value, '1');
+    assert.equal((await callHook(page, TOOL, 'state')).committed, true);
+
+    // Scenario 2: changing C₂ turns V₂ back into a live grey preview
+    await typeInto(page, { 'dp-s-c2': '100' });
+    let v2 = await field(page, 'v2');
+    assert.deepEqual([v2.value, v2.placeholder, v2.preview], ['', '0.5', true]);
+    assert.equal((await callHook(page, TOOL, 'state')).committed, false);
+    await click(page, '#dp-s-calc');
+
+    // Q8: erasing C₁ character by character solves for C₁; V₂ keeps its number
+    await typeInto(page, { 'dp-s-c1': '1' });
+    assert.equal((await field(page, 'v2')).preview, true);   // mid-erase: an edit
+    await typeInto(page, { 'dp-s-c1': '' });
+    v2 = await field(page, 'v2');
+    assert.deepEqual([v2.value, v2.preview, v2.calculated], ['0.5', false, false]);
+    const c1 = await field(page, 'c1');
+    assert.deepEqual([c1.placeholder, c1.preview], ['10', true]);       // 100 µM × 500 µL / 5 µL = 10 mM
+    // Retyping C₁ instead: V₂ goes back to a preview rather than tripping the four-value check
+    await typeInto(page, { 'dp-s-c1': '20' });
+    v2 = await field(page, 'v2');
+    assert.deepEqual([v2.value, v2.placeholder, v2.preview], ['', '1', true]);
+    // Typing into the calculated field makes it the user's own value
+    await click(page, '#dp-s-calc');
+    await typeInto(page, { 'dp-s-v2': '2' });
+    v2 = await field(page, 'v2');
+    assert.deepEqual([v2.value, v2.calculated], ['2', false]);
+    assert.equal((await callHook(page, TOOL, 'state')).kind, 'mismatch');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('simple: four filled values — balanced is fine, otherwise a warning asks to clear one (scenario 4)', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await fresh(page);
+    // 10 mM × 5 µL = 50 µM × 1000 µL
+    await typeInto(page, { 'dp-s-c1': '10', 'dp-s-v1': '5', 'dp-s-c2': '50', 'dp-s-v2': '1000' });
+    let ui = await simpleUi(page);
+    let st = await callHook(page, TOOL, 'state');
+    assert.equal(st.kind, 'balanced');
+    assert.match(ui.status, /All four values balance/);
+    assert.equal(ui.calcDisabled, false);
+    await click(page, '#dp-s-calc');
+    st = await callHook(page, TOOL, 'state');
+    assert.deepEqual([st.committed, st.logCount], [true, 1]);
+    // 3 s.f. rounding still balances (0.1 % off)
+    await typeInto(page, { 'dp-s-c1': '3', 'dp-s-v1': '333', 'dp-s-c2': '1', 'dp-s-v2': '1000' });
+    await selectUnit(page, 'dp-s-c1-unit', 'uM');
+    assert.equal((await callHook(page, TOOL, 'state')).kind, 'balanced');
+    // Off by 1 %: warned, nothing to calculate
+    await typeInto(page, { 'dp-s-v1': '340' });
+    ui = await simpleUi(page);
+    st = await callHook(page, TOOL, 'state');
+    assert.equal(st.kind, 'mismatch');
+    assert.equal(st.ok, false);
+    assert.match(ui.status, /don’t balance \(C₁V₁ = 1,020 µM·µL, C₂V₂ = 1,000 µM·µL\)\. Clear the one you want calculated/);
+    assert.ok(await page.evaluate(() => document.getElementById('dp-s-status').classList.contains('lt-alert-warn')));
+    assert.equal(ui.calcDisabled, true);
+    assert.equal(ui.heroMuted, true);
+    // Clearing one resolves it
+    await typeInto(page, { 'dp-s-v1': '' });
+    assert.equal((await field(page, 'v1')).placeholder, '333.3');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('simple: molar ↔ mass needs a molecular weight; impossible dilutions are flagged', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await fresh(page);
+    await selectUnit(page, 'dp-s-c1-unit', 'M');
+    await selectUnit(page, 'dp-s-c2-unit', 'mg/mL');
+    await typeInto(page, { 'dp-s-c1': '1', 'dp-s-c2': '5.844', 'dp-s-v2': '1000' });
+    let mw = await page.evaluate(() => ({
+      hidden: document.getElementById('dp-s-mw-field').hidden,
+      msg: document.getElementById('dp-s-mw-msg').textContent,
       ok: window.__labtoolsTestHooks['dilution-planner'].state().ok,
     }));
-    assert.equal(before.mwHidden, false);
-    assert.match(before.alert, /molecular weight/);
-    assert.equal(before.ok, false);
-    await typeInto(page, { 'dp-mw': '58.44' });
-    const v1 = await page.evaluate(() => document.getElementById('dp-v1').value);
-    assert.equal(v1, '100');                // 0.1 M from 1 M in 1000 µL
-    // Incompatible families are refused
-    await selectUnit(page, 'dp-c2-unit', 'x');
-    const bad = await page.evaluate(() => document.querySelector('#dp-alerts .lt-alert-danger')?.textContent || '');
-    assert.match(bad, /can’t be converted/);
+    assert.deepEqual([mw.hidden, mw.ok], [false, false]);
+    assert.match(mw.msg, /molar and mass/);
+    await typeInto(page, { 'dp-s-mw': '58.44' });
+    assert.equal((await field(page, 'v1')).placeholder, '100');   // 0.1 M from 1 M in 1000 µL
+    // Incompatible families
+    await selectUnit(page, 'dp-s-c2-unit', 'x');
+    assert.match(await page.evaluate(() => document.getElementById('dp-s-status').textContent), /can’t be converted/);
+    // A target above the stock
+    await selectUnit(page, 'dp-s-c2-unit', 'M');
+    await typeInto(page, { 'dp-s-c2': '2' });
+    const ui = await simpleUi(page);
+    assert.match(ui.status, /more concentrated than the stock/);
+    assert.equal(ui.calcDisabled, true);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('simple: log export, copy, persistence and clear; the round-trip keeps the calculated field', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await fresh(page);
+    await typeInto(page, { 'dp-s-c1': '10', 'dp-s-c2': '100', 'dp-s-v2': '500', 'dp-diluent': 'PBS' });
+    await click(page, '#dp-s-calc');
+    const copied = await page.evaluate(() => new Promise((resolve) => {
+      const orig = window.labtoolsCopyText;
+      window.labtoolsCopyText = (t) => { window.labtoolsCopyText = orig; resolve(t); return Promise.resolve(); };
+      document.getElementById('dp-copy-btn').click();
+    }));
+    assert.equal(copied, 'C₁ 10.0 mM × V₁ 5.00 µL = C₂ 100 µM × V₂ 500 µL (V₁ calculated)\nAdd 495 µL PBS to 5.00 µL stock.');
+    const csv = await page.evaluate(() => new Promise((resolve) => {
+      const orig = window.labtoolsDownloadText;
+      window.labtoolsDownloadText = (name, text) => { window.labtoolsDownloadText = orig; resolve({ name, text }); };
+      document.getElementById('dp-csv-btn').click();
+    }));
+    assert.match(csv.name, /^dilution-log-\d{4}-\d{2}-\d{2}\.csv$/);
+    const lines = csv.text.split('\r\n');
+    assert.equal(lines[0], 'Time,C1,C1 unit,V1 (µL),C2,C2 unit,V2 (µL),Diluent (µL),Diluent,Calculated');
+    assert.match(lines[1], /,10,mM,5,100,µM,500,495,PBS,V₁$/);
+
+    const p1 = await callHook(page, TOOL, 'serialize');
+    const check = await page.evaluate((p) => window.validateWorkbenchType('dilution-plan', p), p1);
+    assert.ok(check.valid, check.errors.join('; '));
+    assert.equal(p1.single.calc, 'v1');
+    assert.ok(Math.abs(p1.results.stockUL - 5) < 1e-9, String(p1.results.stockUL));
+
+    // The log and the session survive a reload; the calculated field stays calculated
+    await page.reload({ waitUntil: 'load' });
+    await waitFor(page, (t) => !!(window.__labtoolsTestHooks && window.__labtoolsTestHooks[t]), TOOL);
+    assert.equal((await callHook(page, TOOL, 'state')).logCount, 1);
+    assert.equal((await field(page, 'v1')).calculated, true);
+
+    await callHook(page, TOOL, 'reset');
+    await callHook(page, TOOL, 'apply', p1, 'dilution-plan');
+    assert.deepEqual(await callHook(page, TOOL, 'serialize'), p1);
+
+    // A preview is not a result: nothing is saved as results
+    await typeInto(page, { 'dp-s-c2': '50' });
+    assert.equal((await callHook(page, TOOL, 'serialize')).results, null);
+
+    // Clear asks first (the reset hook above emptied the log: add one entry)
+    await click(page, '#dp-s-calc');
+    assert.equal((await callHook(page, TOOL, 'state')).logCount, 1);
+    await click(page, '#dp-log-clear');
+    await waitFor(page, () => !!document.querySelector('dialog[open]'));
+    await page.evaluate(() => [...document.querySelectorAll('dialog[open] button')].find((b) => /^Clear$/.test(b.textContent.trim())).click());
+    await waitFor(page, (t) => window.__labtoolsTestHooks[t].state().logCount === 0, TOOL);
     assert.deepEqual(errors, []);
   });
 });
@@ -164,8 +338,8 @@ test('low-volume threshold: warning, multi-step prompt, remembered across reload
   await withTool(TOOL, async (page, errors) => {
     await fresh(page);
     assert.equal(await page.evaluate(() => document.getElementById('dp-min').value), '0.1');
-    await selectUnit(page, 'dp-c2-unit', 'nM');
-    await typeInto(page, { 'dp-stock': '10', 'dp-c2': '1', 'dp-v2': '100' });   // 0.01 µL of 10 mM
+    await selectUnit(page, 'dp-s-c2-unit', 'nM');
+    await typeInto(page, { 'dp-s-c1': '10', 'dp-s-c2': '1', 'dp-s-v2': '100' });   // 0.01 µL of 10 mM
     let alert = await page.evaluate(() => document.getElementById('dp-alerts').textContent);
     assert.match(alert, /One volume is below 0\.100 µL/);
     assert.match(alert, /Plan in multiple steps/);          // replaces the single-step pre-dilution hint
@@ -182,7 +356,7 @@ test('low-volume threshold: warning, multi-step prompt, remembered across reload
       notice: !!document.querySelector('#dp-notices .lt-restore'),
     }));
     assert.equal(after.min, '0.5');
-    assert.equal(after.stock, '10');       // session restored too
+    assert.equal(after.stock, '10');       // session restored too (the typed C₁ is the stock)
     assert.ok(after.notice);
     assert.equal((await callHook(page, TOOL, 'state')).minUL, 0.5);
     assert.deepEqual(errors, []);
@@ -228,13 +402,19 @@ test('workbench: loading a multi-sample list asks which sample is the stock', as
     const st = await page.evaluate(() => ({
       stock: document.getElementById('dp-stock').value,
       unit: document.getElementById('dp-stock-unit').value,
-      c2unit: document.getElementById('dp-c2-unit').value,
+      c1: document.getElementById('dp-s-c1').value,
+      c1unit: document.getElementById('dp-s-c1-unit').value,
+      c2unit: document.getElementById('dp-s-c2-unit').value,
+      mtunit: document.getElementById('dp-mt-unit').value,
     }));
     assert.equal(st.stock, '1416');        // CSF_02, 4 s.f.
     assert.equal(st.unit, 'ng/uL');
-    assert.equal(st.c2unit, 'ng/uL');      // untouched target follows the stock family
+    assert.deepEqual([st.c1, st.c1unit], ['1416', 'ng/uL']);   // Simple's C₁ too
+    assert.equal(st.c2unit, 'ng/uL');      // untouched blank target follows the stock family
+    assert.equal(st.mtunit, 'ng/uL');
 
     // conc-data with one row: no dialog; unknown unit leaves the unit blank
+    await click(page, '#tab-serial');
     await callHook(page, TOOL, 'apply', { results: [{ sample: 'X', conc: 3, unit: 'OD' }] }, 'conc-data');
     const odd = await page.evaluate(() => ({
       stock: document.getElementById('dp-stock').value,
@@ -266,11 +446,11 @@ test('hand-off: the tube list loads into Label Generator as a sample-list', asyn
   });
 });
 
-test('multi-step: Single prompts when the stock volume is too small, and carries C₂ and V₂ over', async () => {
+test('multi-step: Simple prompts when the stock volume is too small, and carries C₁, C₂ and V₂ over', async () => {
   await withTool(TOOL, async (page, errors) => {
     await fresh(page);
-    await selectUnit(page, 'dp-c2-unit', 'nM');
-    await typeInto(page, { 'dp-stock': '10', 'dp-c2': '5', 'dp-v2': '200' });   // 0.0001 µL of 10 mM
+    await selectUnit(page, 'dp-s-c2-unit', 'nM');
+    await typeInto(page, { 'dp-s-c1': '10', 'dp-s-c2': '5', 'dp-s-v2': '200' });   // 0.0001 µL of 10 mM
     assert.ok(await page.evaluate(() => !!document.querySelector('#dp-alerts [data-action="to-multistep"]')));
     await click(page, '#dp-alerts [data-action="to-multistep"]');
     const ui = await page.evaluate(() => ({
@@ -283,6 +463,7 @@ test('multi-step: Single prompts when the stock volume is too small, and carries
     }));
     assert.equal(ui.tab, 'true');
     assert.deepEqual([ui.mt, ui.unit, ui.vol], ['5', 'nM', '200']);
+    assert.equal(await page.evaluate(() => document.getElementById('dp-stock-card').hidden), false);
     assert.match(ui.callout, /Make I1: 2\.00 µL stock \+ 18\.0 µL diluent, mix\./);
     assert.match(ui.choice, /instead of ±19 %/);
     let st = await callHook(page, TOOL, 'state');
@@ -308,7 +489,7 @@ test('multi-step: Single prompts when the stock volume is too small, and carries
 test('available stock: shortfall is an error in every mode; multi-step best plan stays within it', async () => {
   await withTool(TOOL, async (page, errors) => {
     await fresh(page);
-    await typeInto(page, { 'dp-stock': '10', 'dp-c2': '1000', 'dp-v2': '1000', 'dp-avail': '50' });   // 1 mM from 10 mM: 100 µL
+    await typeInto(page, { 'dp-s-c1': '10', 'dp-s-c2': '1000', 'dp-s-v2': '1000', 'dp-avail': '50' });   // 1 mM from 10 mM: 100 µL
     assert.match(await page.evaluate(() => document.querySelector('#dp-alerts .lt-alert-danger')?.textContent || ''),
       /Not enough stock.*needs 100 µL of stock; you have 50\.0 µL/);
     await typeInto(page, { 'dp-avail': '105' });

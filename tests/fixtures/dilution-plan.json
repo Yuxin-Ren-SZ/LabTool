@@ -6,10 +6,12 @@
   "diluent": "PBS",
   "names": { "prefix": "S", "start": "1" },
   "single": {
-    "solve": "v1",
-    "c2": { "value": "", "unit": "ug/mL" },
+    "c1": { "value": "", "unit": "mg/mL" },
     "v1": { "value": "", "unit": "uL" },
-    "v2": { "value": "", "unit": "uL" }
+    "c2": { "value": "", "unit": "ug/mL" },
+    "v2": { "value": "", "unit": "uL" },
+    "mw": { "value": "", "unit": "g/mol" },
+    "calc": null, "confirmed": false, "unitTouched": []
   },
   "serial": {
     "top": { "value": "500", "unit": "ug/mL" },

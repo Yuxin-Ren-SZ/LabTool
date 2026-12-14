@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Dilution &amp; Serial Dilution Planner · LabTools</title>
   <link rel="stylesheet" href="../../assets/css/labtools.css" />
+  <link rel="stylesheet" href="../../assets/css/labtools-dilution.css" />
   <link rel="stylesheet" href="./tool.css" />
   <script src="../../assets/js/labtools-common.js"></script>
   <script src="../../assets/js/labtools-registry.js"></script>
@@ -12,9 +13,10 @@
   <script src="../../assets/js/labtools-ui.js"></script>
   <script src="../../assets/js/labtools-types.js"></script>
   <script src="../../assets/js/labtools-workbench.js"></script>
-  <!-- Only for labtoolsFormatSci (same scientific form as Cell Count); see issue #29. -->
+  <!-- Only for labtoolsFormatSci (same scientific form as Cell Count). -->
   <script src="../../assets/js/labtools-hemocytometer.js"></script>
-  <script src="./dilution-core.js"></script>
+  <script src="../../assets/js/labtools-dilution.js"></script>
+  <script src="../../assets/js/labtools-dilution-ui.js"></script>
 </head>
 <body data-tool="dilution-planner">
 
@@ -48,7 +50,7 @@
   <div class="lt-split lt-no-print">
     <div class="lt-split-main">
       <!-- ═══ Stock ═══ -->
-      <section class="lt-card" aria-labelledby="dp-stock-title">
+      <section class="lt-card" id="dp-stock-card" aria-labelledby="dp-stock-title">
         <div class="lt-card-header">
           <h2 class="lt-card-title" id="dp-stock-title">Stock</h2>
         </div>
@@ -91,7 +93,7 @@
             <p class="lt-field-msg" id="dp-avail-msg" aria-live="polite"></p>
           </div>
 
-          <div class="lt-field dp-short-field">
+          <div class="lt-field dp-short-field" id="dp-diluent-field">
             <label class="lt-label" for="dp-diluent">Diluent <span class="lt-opt">optional</span></label>
             <input class="lt-input" id="dp-diluent" type="text" autocomplete="off" maxlength="60" placeholder="e.g. PBS" />
           </div>
@@ -105,58 +107,19 @@
         </div>
         <div class="lt-stack lt-stack--lg">
           <nav class="lt-tabs" role="tablist" aria-label="Dilution type" id="dp-mode-tabs">
-            <button class="lt-tab" role="tab" type="button" id="tab-single" aria-controls="panel-single" aria-selected="true">Single</button>
+            <button class="lt-tab" role="tab" type="button" id="tab-single" aria-controls="panel-single" aria-selected="true">Simple</button>
             <button class="lt-tab" role="tab" type="button" id="tab-multistep" aria-controls="panel-multistep" aria-selected="false">Multi-step</button>
             <button class="lt-tab" role="tab" type="button" id="tab-serial" aria-controls="panel-serial" aria-selected="false">Serial</button>
             <button class="lt-tab" role="tab" type="button" id="tab-custom" aria-controls="panel-custom" aria-selected="false">Custom series</button>
           </nav>
 
-          <!-- Single -->
+          <!-- Simple: the shared C₁V₁ calculator (labtools-dilution-ui.js) -->
           <div class="lt-tabpanel lt-stack lt-stack--lg" role="tabpanel" id="panel-single" aria-labelledby="tab-single">
-            <div class="lt-row lt-row--between">
-              <span class="dp-equation">C₁V₁ = C₂V₂</span>
-              <div class="lt-row lt-row--sm">
-                <span class="lt-label" id="dp-solve-label">Solve for</span>
-                <div class="lt-segmented" id="dp-solve" aria-labelledby="dp-solve-label">
-                  <button class="lt-segmented-btn" type="button" data-value="v1">V₁</button>
-                  <button class="lt-segmented-btn" type="button" data-value="v2">V₂</button>
-                  <button class="lt-segmented-btn" type="button" data-value="c2">C₂</button>
-                  <button class="lt-segmented-btn" type="button" data-value="c1">C₁</button>
-                </div>
-              </div>
-            </div>
-            <div class="lt-field" data-dp-field="c2">
-              <label class="lt-label" for="dp-c2">C₂ · final concentration</label>
-              <div class="dp-conc-row">
-                <input class="lt-input lt-input-float dp-conc-input" id="dp-c2" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dp-c2-msg" />
-                <select class="lt-select dp-unit-select" id="dp-c2-unit" aria-label="Final concentration unit"></select>
-              </div>
-              <p class="lt-field-msg" id="dp-c2-msg" aria-live="polite"></p>
-            </div>
-            <div class="lt-grid-2">
-              <div class="lt-field" data-dp-field="v1">
-                <label class="lt-label" for="dp-v1">V₁ · volume of stock</label>
-                <div class="dp-conc-row">
-                  <input class="lt-input lt-input-float dp-conc-input" id="dp-v1" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dp-v1-msg" />
-                  <div class="lt-pill-group dp-pills" id="dp-v1-pills" aria-label="V₁ unit">
-                    <button class="lt-pill" type="button" data-value="uL">µL</button>
-                    <button class="lt-pill" type="button" data-value="mL">mL</button>
-                  </div>
-                </div>
-                <p class="lt-field-msg" id="dp-v1-msg" aria-live="polite"></p>
-              </div>
-              <div class="lt-field" data-dp-field="v2">
-                <label class="lt-label" for="dp-v2">V₂ · final volume</label>
-                <div class="dp-conc-row">
-                  <input class="lt-input lt-input-float dp-conc-input" id="dp-v2" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dp-v2-msg" />
-                  <div class="lt-pill-group dp-pills" id="dp-v2-pills" aria-label="V₂ unit">
-                    <button class="lt-pill" type="button" data-value="uL">µL</button>
-                    <button class="lt-pill" type="button" data-value="mL">mL</button>
-                  </div>
-                </div>
-                <p class="lt-field-msg" id="dp-v2-msg" aria-live="polite"></p>
-              </div>
-            </div>
+            <div id="dp-solver"></div>
+            <details class="lt-details dp-options" id="dp-options">
+              <summary>Options <span class="dp-options-hint">available stock, diluent, low-volume flag</span></summary>
+              <div class="lt-stack" id="dp-options-body"></div>
+            </details>
           </div>
 
           <!-- Multi-step -->
@@ -369,11 +332,11 @@
             <p class="lt-field-msg" id="dp-min-msg" aria-live="polite"></p>
           </div>
 
-          <div class="lt-actions">
+          <div class="lt-actions" id="dp-save-samples-row">
             <button class="lt-btn lt-btn-secondary" id="dp-save-samples-btn" type="button">Save tubes as Sample List</button>
           </div>
 
-          <details class="lt-details">
+          <details class="lt-details" id="dp-formula">
             <summary>How this is calculated</summary>
             <div class="dp-formula-list">
               <div class="dp-formula">C₁ × V₁ = C₂ × V₂ · diluent = V₂ − V₁</div>
@@ -385,6 +348,19 @@
             </div>
           </details>
         </div>
+      </section>
+
+      <!-- Simple: calculation log (kept in this browser) -->
+      <section class="lt-card dp-log-card" id="dp-log-card" aria-labelledby="dp-log-title" hidden>
+        <div class="lt-card-header">
+          <h2 class="lt-card-title" id="dp-log-title">Calculation log</h2>
+          <div class="lt-row lt-row--sm">
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="dp-log-copy" type="button">Copy all</button>
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="dp-log-clear" type="button">Clear</button>
+          </div>
+        </div>
+        <p class="lt-help" id="dp-log-empty">Each Calculate adds the result here (last 50, kept in this browser).</p>
+        <ol class="dp-log" id="dp-log" aria-labelledby="dp-log-title"></ol>
       </section>
     </aside>
   </div>
