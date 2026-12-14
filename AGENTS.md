@@ -7,6 +7,7 @@ LabTools is a zero-dependency static site. The root `index.html` is a registry-d
 - `labtools-calc.js` — pure bench math & qPCR statistics (no DOM)
 - `labtools-common.js` — HTML escaping, CSV build/parse (D-18 guard), text decode, number parsing, storage/autosave, file save/download, file-list model (D-24)
 - `labtools-registry.js` — single registry driving the hub and app-bar tool menu
+- `labtools-icons.js` — drawn SVG tool icons (`labtoolsToolIconSvg`), kept identical to `docs/design/icons/tools/*.svg`
 - `labtools-ui.js` — app bar enhancement, tabs/steps, segmented/pill/tile radiogroups, dropzone (visible Select button, replace confirm) and ordered file list (D-24), steppers, Enter-advance, copy button, `<dialog>` prompt/confirm, restore notice, toast
 - `labtools-types.js` — Workbench data-contract registry and strict schema validator
 - `labtools-workbench.js` — IndexedDB store, right-side drawer, picker, `labtoolsWireWorkbench`, `labtoolsRegisterTestHooks`
@@ -17,7 +18,7 @@ LabTools is a zero-dependency static site. The root `index.html` is a registry-d
 
 Each shipped tool is self-contained under `tools/<tool-name>/` with `index.html`, `tool.js` (plus optional `*-core.js` pure logic and `tool.css`), and `README.md`.
 
-Current tools are `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-plate-planner`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, and `drug-dosage` *(live under D-22; ships no protocols)*. Reference content and design documentation belong in `docs/` (`docs/design/DESIGN-GUIDE.md` is the v2 build contract). Built-in browser-editable data lives in `assets/js/labtools-label-presets.js` and, for Stain Timer protocols (D-23), `tools/stain-timer/stain-protocols.js`.
+Current tools are `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-plate-planner`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, and `drug-dosage` *(live under D-22; ships no protocols)*. Reference content and design documentation belong in `docs/` (`docs/design/DESIGN-GUIDE.md` is the v2 build contract; tool icons are drawn to `docs/design/icons/ICON-GUIDE.md`). Built-in browser-editable data lives in `assets/js/labtools-label-presets.js` and, for Stain Timer protocols (D-23), `tools/stain-timer/stain-protocols.js`.
 
 ## Build, Test, And Development Commands
 

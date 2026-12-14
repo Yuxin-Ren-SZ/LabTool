@@ -38,6 +38,7 @@ LabTools/
 │   │   ├── labtools-calc.js             # Shared pure bench math & qPCR statistics
 │   │   ├── labtools-common.js           # Escaping, CSV, decode, storage, autosave, save
 │   │   ├── labtools-registry.js         # Tool catalog, categories, workflows, roadmap
+│   │   ├── labtools-icons.js            # Drawn SVG tool icons
 │   │   ├── labtools-ui.js               # App bar, tabs/steps, dialogs, toast, dropzone, file list
 │   │   ├── labtools-types.js            # Workbench data-contract registry & validation
 │   │   ├── labtools-workbench.js        # IndexedDB store, right drawer, picker, wiring

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#37352f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <!-- LabTools tool icon: Stain Timer (Cell culture). Small weight; see ../ICON-GUIDE.md -->
+  <rect x="3" y="3.5" width="4.5" height="4.5" rx="1"/>
+  <path d="M4.2 5.8l1 1 1.7-2" stroke="#009e73" stroke-width="0.87"/>
+  <path d="M10 5.75h10"/>
+  <rect x="3" y="10" width="4.5" height="4.5" rx="1"/>
+  <path d="M4.2 12.3l1 1 1.7-2" stroke="#009e73" stroke-width="0.87"/>
+  <path d="M10 12.25h4.5"/>
+  <rect x="3" y="16.5" width="4.5" height="4.5" rx="1"/>
+  <path d="M10 18.75h1.5"/>
+  <circle cx="17.5" cy="16.5" r="4.5" fill="#c7ebdf"/>
+  <path d="M17.5 14.2v2.3l1.5 1"/>
+</svg>

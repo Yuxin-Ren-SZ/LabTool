@@ -40,6 +40,7 @@ component.
 | `assets/js/labtools-calc.js` | pure | Bench math + formatting (`fmt`, `fmtSig`, stats). No DOM. |
 | `assets/js/labtools-common.js` | pure-ish | Escaping, CSV build/parse, text decode, storage, autosave, download/save, number parsing, misc utils. Must load in a Node `vm` without a DOM (no DOM access at load time). |
 | `assets/js/labtools-registry.js` | data | Tool registry, categories, workflows, roadmap |
+| `assets/js/labtools-icons.js` | data | Drawn SVG tool icons (`labtoolsToolIconSvg`); rules in [icons/ICON-GUIDE.md](icons/ICON-GUIDE.md) |
 | `assets/js/labtools-ui.js` | DOM | App bar enhancement, tabs/steps, segmented, dropzone, file list, number steppers, dialogs, toast, status, restore notice, copy button, Enter-advance |
 | `assets/js/labtools-types.js` | data | Workbench data-contract registry (unchanged API) |
 | `assets/js/labtools-workbench.js` | DOM | Workbench store, drawer, picker, `labtoolsWireWorkbench` |
@@ -67,6 +68,7 @@ keep working from `file://`. Shared function names use the `labtools` prefix
 <script src="../../assets/js/labtools-calc.js"></script>       <!-- if needed -->
 <script src="../../assets/js/labtools-common.js"></script>
 <script src="../../assets/js/labtools-registry.js"></script>
+<script src="../../assets/js/labtools-icons.js"></script>
 <script src="../../assets/js/labtools-ui.js"></script>
 <script src="../../assets/js/labtools-types.js"></script>
 <script src="../../assets/js/labtools-workbench.js"></script>
@@ -75,7 +77,7 @@ keep working from `file://`. Shared function names use the `labtools` prefix
 
 Tool code loads at the end of `<body>`: `<script src="./tool.js"></script>`.
 Order rule: `labtools-types.js` before `labtools-workbench.js`; `common` before
-`ui`; shared modules before tool code.
+`ui`; `registry` then `icons` before `ui`; shared modules before tool code.
 
 ### 2.3 Tool folder layout
 
@@ -157,7 +159,7 @@ it can be added later.
   <main class="lt-main lt-main--split" id="main">
     <header class="lt-page-header">
       <div class="lt-page-heading">
-        <h1 class="lt-page-title"><span class="lt-page-icon" aria-hidden="true">🧮</span>Cell Count</h1>
+        <h1 class="lt-page-title"><span class="lt-page-icon" data-tool-icon="cell-count" aria-hidden="true"></span>Cell Count</h1>
         <p class="lt-page-desc">Hemocytometer count with Trypan Blue viability.</p>
       </div>
       <div class="lt-page-actions">
@@ -501,6 +503,16 @@ labtoolsToolHref(id, fromRoot = false) → relative URL from the current page
 ```
 Every tool page and the hub load it. A unit test asserts registry ids match
 `tools/*/` folders and that produces/consumes match `labtools-types.js`.
+
+Every tool also has a drawn SVG icon in `labtools-icons.js`
+(`labtoolsToolIconSvg(id, { size, weight, label })`). The hub cards and
+workflow chips, the app-bar Tools menu and the page title (an empty
+`<span class="lt-page-icon" data-tool-icon="<id>">`, filled by
+`labtoolsInitPage`) render it; `icon` (emoji) is the fallback when no drawing
+exists. A new tool needs a drawing made to
+[icons/ICON-GUIDE.md](icons/ICON-GUIDE.md), saved as
+`icons/tools/<id>.svg` and copied into `labtools-icons.js`; a unit test keeps
+the two identical.
 
 ### 6.5 `labtools-plate.js`
 Shared plate *model and interaction*. Rendering stays in each tool (DOM grid,

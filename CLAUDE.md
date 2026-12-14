@@ -27,6 +27,7 @@ LabTools/
 │   │   ├── labtools-calc.js             # Shared pure bench math & qPCR statistics
 │   │   ├── labtools-common.js           # Escaping, CSV, decode, storage, autosave, save
 │   │   ├── labtools-registry.js         # Single source of truth for hub & app-bar menu
+│   │   ├── labtools-icons.js            # Drawn SVG tool icons (labtoolsToolIconSvg)
 │   │   ├── labtools-ui.js               # App bar, tabs/steps, segmented, dropzone, file list, dialogs, toast
 │   │   ├── labtools-types.js            # Data-contract registry (workbench payload schemas)
 │   │   ├── labtools-workbench.js        # IndexedDB store, right drawer, picker, labtoolsWireWorkbench
@@ -58,6 +59,7 @@ LabTools/
     ├── counting-modes.html              # Hemocytometer mode reference (driven by MODES/makeDiagram)
     ├── plate-dimensions.template.json   # Plate geometry reference template
     └── design/                          # DESIGN-GUIDE.md & DESIGN-DELIVERY.md
+        └── icons/                       # Tool icon style guide (ICON-GUIDE.md) & SVG set
 ```
 
 ## Shared Libraries
@@ -68,6 +70,7 @@ All shared JS files are plain browser scripts with globals (`labtools*` / `LABTO
 - **`assets/js/labtools-common.js`**: `labtoolsEscapeHtml`, `labtoolsCsvCell`, `labtoolsToCsv` (D-18 non-numeric formula-injection guard), `labtoolsParseCsv`, `labtoolsDecodeText`, `labtoolsParseNumber`, `labtoolsToNumber`, `labtoolsClamp`, `labtoolsSlugify`, `labtoolsDebounce`, `labtoolsRelativeTime`, `labtoolsFormatTimestamp`, `labtoolsContrastText`, `labtoolsRequireGlobal`, `labtoolsSaveFile`, `labtoolsDownloadBlob`, `labtoolsDownloadText`, `labtoolsReadFileAsArrayBuffer`, `labtoolsCopyText`, `labtoolsSafeJsonParse`, `labtoolsStore`, `labtoolsAutosave`, `labtoolsFileSignature`, `labtoolsFileListAdd`/`Remove`/`Move` (D-24 file-list model).
 - **`assets/js/labtools-ui.js`**: `labtoolsToast`, `labtoolsSetStatus`, `labtoolsTabs`, `labtoolsSegmented`, `labtoolsDropzone` (visible Select button, replace confirm, opt-in Downloads picker), `labtoolsFileList` (ordered multi-file list, D-24), `labtoolsNumberSteppers`, `labtoolsEnterAdvances`, `labtoolsCopyButton`, `labtoolsPromptDialog`, `labtoolsConfirmDialog`, `labtoolsRestoreNotice`, `labtoolsInitPage`.
 - **`assets/js/labtools-types.js`** & **`assets/js/labtools-workbench.js`**: `DATA_TYPES`, `validateWorkbenchType`, `labtoolsRegisterToolTypes`, `workbench`, `showPicker`, `showToast`, `labtoolsWireWorkbench`, `labtoolsRegisterTestHooks`. Load `labtools-types.js` BEFORE `labtools-workbench.js`.
+- **`assets/js/labtools-icons.js`**: `LABTOOLS_TOOL_ICONS`, `labtoolsToolIconSvg(id, { size, weight, label })`, `labtoolsHasToolIcon`. Load after `labtools-registry.js`, before `labtools-ui.js`.
 - **Domain modules**: `labtools-plate.js` (6–1536 selection model + ARIA grid binder), `labtools-chart.js` (ticks, scales, SVG/PNG export), `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js`, `labtools-export-dir.js` (optional export folders with a flat-name download fallback; prototype used by Drug Dosage).
 
 ## Shared Design System & Anatomy
@@ -85,6 +88,7 @@ Tools must not import from each other. Shared components and data live under `as
 
 1. Create `tools/<tool-name>/` with `index.html`, `tool.js` (plus optional `<id>-core.js`, `tool.css`), and `README.md`.
 2. Add an entry to `assets/js/labtools-registry.js` (the hub and app-bar menu render from it) and update `assets/js/labtools-types.js` if it produces/consumes Workbench types.
+   Draw its icon to `docs/design/icons/ICON-GUIDE.md` (`docs/design/icons/tools/<id>.svg` plus its body in `assets/js/labtools-icons.js`).
 3. Register `labtoolsRegisterToolTypes` (literal arrays) and `labtoolsRegisterTestHooks` (`serialize`/`apply`/`state`).
 4. Add unit tests (`tests/unit/`) and e2e tests (`tests/e2e/`).
 5. Update top-level docs (`README.md`, `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`) and `.github/ISSUE_TEMPLATE/*.yml`.

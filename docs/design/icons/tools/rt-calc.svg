@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#37352f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <!-- LabTools tool icon: RT Calculator (Molecular biology). Small weight; see ../ICON-GUIDE.md -->
+  <path d="M3.5 6c1.4-1.9 2.85-1.9 4.25 0s2.85 1.9 4.25 0 2.85-1.9 4.25 0 2.85 1.9 4.25 0" stroke="#0072b2"/>
+  <path d="M12 9.5v4M10.3 11.8l1.7 1.7 1.7-1.7"/>
+  <path d="M6 16v4M9 16v4M12 16v4M15 16v4M18 16v4" stroke-width="0.67"/>
+  <path d="M3.5 16h17M3.5 20h17"/>
+</svg>
