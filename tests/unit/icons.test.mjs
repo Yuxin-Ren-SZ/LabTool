@@ -32,7 +32,7 @@ function fileBody(id) {
 const ALLOWED_COLOURS = new Set([
   '#37352f', '#d6d4cf', '#ffffff', 'none',
   '#009e73', '#c7ebdf', '#0072b2', '#cce3f0', '#cc79a7', '#f3dbe8',
-  '#e69f00', '#fae5b8', '#d55e00', '#f6d5bf',
+  '#e69f00', '#fae5b8', '#d55e00', '#f6d5bf', '#56b4e9', '#daeefa',
   '#d6ecc6', '#c9b9dc', '#9a7cc4', '#6b46a8', // BCA reagent ramp (colour as content)
 ]);
 const SMALL_WIDTHS = new Set(['1', '0.87', '0.8', '0.67', '0.6']);

@@ -157,7 +157,13 @@ var LABTOOLS_TOOL_ICONS = {
     '<path d="M8 9.5v1.6M10.5 9.5v1.6M13 9.5v1.6" stroke-width="0.67"/>' +
     '<path d="M12 9.9v4.2"/>' +
     '<path d="M17 8v8M17 12h4.5M21.5 9.8v4.4"/>' +
-    '</g>'
+    '</g>',
+  'dilution-planner':
+    '<path d="M3 12.5h4v6a2 2 0 0 1-4 0z" fill="#56b4e9" stroke="none"/>' +
+    '<path d="M10 12.5h4v6a2 2 0 0 1-4 0z" fill="#daeefa" stroke="none"/>' +
+    '<path d="M17 12.5h4" stroke-width="0.67"/>' +
+    '<path d="M3 8v10.5a2 2 0 0 0 4 0V8M10 8v10.5a2 2 0 0 0 4 0V8M17 8v10.5a2 2 0 0 0 4 0V8"/>' +
+    '<path d="M6.5 6.5C7.2 3.6 10.8 3.6 11.5 6.5M10.37 5.67L11.5 6.5l.62-1.25M13.5 6.5C14.2 3.6 17.8 3.6 18.5 6.5M17.37 5.67L18.5 6.5l.62-1.25" stroke-width="0.87"/>'
 };
 
 /**
