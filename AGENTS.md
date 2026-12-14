@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-LabTools is a zero-dependency static site. The root `index.html` is a registry-driven tool hub. Shared styling lives in `assets/css/labtools.css` plus modular component sheets (`labtools-hemocytometer.css`, `labtools-rows.css`, `labtools-labelsheet.css`). Shared JS modules live in `assets/js/`:
+LabTools is a zero-dependency static site. The root `index.html` is a registry-driven tool hub. Shared styling lives in `assets/css/labtools.css` plus modular component sheets (`labtools-hemocytometer.css`, `labtools-rows.css`, `labtools-labelsheet.css`, `labtools-dilution.css`). Shared JS modules live in `assets/js/`:
 
 - `labtools-calc.js` — pure bench math & qPCR statistics (no DOM)
 - `labtools-common.js` — HTML escaping, CSV build/parse (D-18 guard), text decode, number parsing, storage/autosave, file save/download, file-list model (D-24)
@@ -13,12 +13,15 @@ LabTools is a zero-dependency static site. The root `index.html` is a registry-d
 - `labtools-workbench.js` — IndexedDB store, right-side drawer, picker, `labtoolsWireWorkbench`, `labtoolsRegisterTestHooks`
 - `labtools-plate.js` & `labtools-chart.js` — 6–1536 plate selection model/binder and chart scales/ticks/SVG+PNG export
 - `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js` — shared domain components
+- `labtools-dilution.js` (pure dilution maths: unit families + molar ↔ mass/volume, C₁V₁ with blank-field detection, multi-step/serial/custom plans, ISO 8655-2 pipette model) and `labtools-dilution-ui.js` (`labtoolsMountDilutionSolver`, the reusable C₁V₁ calculator) — D-26
 - `labtools-export-dir.js` — optional export folders (File System Access, flat-name download fallback; `assets/scripts/labtools-sort.*` files the downloads)
 - `assets/vendor/` — single shared copies of `pdf-lib.min.js` and `bwip-js.min.js`
 
+**Dilution maths is shared (D-26):** a tool that dilutes, converts concentration units or needs C₁V₁ uses `labtools-dilution.js` / `labtools-dilution-ui.js` and never re-implements them. Tools still on their own copy (Cell Seeding, BCA loading, RT input volume, plate-map dilution labels) are tracked in issue #31.
+
 Each shipped tool is self-contained under `tools/<tool-name>/` with `index.html`, `tool.js` (plus optional `*-core.js` pure logic and `tool.css`), and `README.md`.
 
-Current tools are `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-plate-planner`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, and `drug-dosage` *(live under D-22; ships no protocols)*. Reference content and design documentation belong in `docs/` (`docs/design/DESIGN-GUIDE.md` is the v2 build contract; tool icons are drawn to `docs/design/icons/ICON-GUIDE.md`). Built-in browser-editable data lives in `assets/js/labtools-label-presets.js` and, for Stain Timer protocols (D-23), `tools/stain-timer/stain-protocols.js`.
+Current tools are `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-plate-planner`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, `drug-dosage` *(live under D-22; ships no protocols)*, and `dilution-planner` *(D-25; a wrapper on the shared dilution core, D-26)*. Reference content and design documentation belong in `docs/` (`docs/design/DESIGN-GUIDE.md` is the v2 build contract; tool icons are drawn to `docs/design/icons/ICON-GUIDE.md`). Built-in browser-editable data lives in `assets/js/labtools-label-presets.js` and, for Stain Timer protocols (D-23), `tools/stain-timer/stain-protocols.js`.
 
 ## Build, Test, And Development Commands
 

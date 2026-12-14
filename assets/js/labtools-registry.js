@@ -61,6 +61,7 @@ var LABTOOLS_CATEGORIES = [
   { id: 'protein',       name: 'Protein',           description: 'Quantify protein and plan gel loading.' },
   { id: 'plates-labels', name: 'Plates & labels',   description: 'Plan plate layouts and print labels.' },
   { id: 'animal',        name: 'Animal work',       description: 'In vivo dosing.' },
+  { id: 'solutions',     name: 'Solutions & reagents', description: 'Make stocks, dilutions and buffers.' },
 ];
 
 /**
@@ -226,6 +227,20 @@ var LABTOOLS_REGISTRY = [
     produces: ['dose-protocol'],
     consumes: ['dose-protocol'],
   },
+  {
+    id: 'dilution-planner',
+    name: 'Dilution & Serial Dilution Planner',
+    shortName: 'Dilution Planner',
+    icon: '💧',
+    category: 'solutions',
+    path: 'tools/dilution-planner/',
+    summary: 'C₁V₁ = C₂V₂ solver, multi-step, serial and custom dilutions, with unit and molar ↔ mass conversion.',
+    keywords: ['dilution', 'serial dilution', 'c1v1', 'c1v1=c2v2', 'stock', 'working solution', 'molarity',
+               'molecular weight', 'standard curve', 'fold', 'titration', 'diluent', 'mg/ml', 'µm'],
+    status: 'live',
+    produces: ['dilution-plan', 'sample-list'],
+    consumes: ['dilution-plan', 'conc-data', 'sample-list'],
+  },
 ];
 
 /** @type {Array<{id: string, name: string, steps: string[], note: string}>} */
@@ -246,8 +261,6 @@ var LABTOOLS_WORKFLOWS = [
 
 /** @type {Array<{name: string, icon: string, summary: string}>} */
 var LABTOOLS_ROADMAP = [
-  { name: 'Dilution & Serial Dilution Planner', icon: '💧',
-    summary: 'C₁V₁ = C₂V₂ solver with a stepwise series mode for stock solutions and serial dilutions.' },
   { name: 'Buffer Recipe Calculator', icon: '⚖️',
     summary: 'Component masses for a target molarity and volume, with Tris, PBS, RIPA, TAE and TBS-T presets.' },
   { name: 'Doubling-Time & Split Scheduler', icon: '⏳',

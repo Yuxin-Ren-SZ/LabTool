@@ -98,6 +98,7 @@ test('categories: unique ids, each used, expected membership', () => {
   assert.equal(j(members('protein')), j(['bca-assay']));
   assert.equal(j(members('plates-labels')), j(sorted(['microplate-layout-planner', 'label-generator', 'thermal-to-laser'])));
   assert.equal(j(members('animal')), j(['drug-dosage']));
+  assert.equal(j(members('solutions')), j(['dilution-planner']));
 });
 
 test('search keywords cover common aliases', () => {
@@ -109,6 +110,8 @@ test('search keywords cover common aliases', () => {
   assert.match(kw('rt-calc'), /lunascript/);
   assert.match(kw('rt-calc'), /nanodrop/);
   assert.match(kw('seeding-calc'), /c1v1/);
+  assert.match(kw('dilution-planner'), /serial dilution/);
+  assert.match(kw('dilution-planner'), /c1v1/);
   assert.match(kw('microplate-layout-planner'), /96-well/);
 });
 
@@ -123,7 +126,8 @@ test('workflows reference real tools; roadmap entries complete', () => {
   assert.equal(byId['rna-cdna-qpcr'], 'rt-calc>qpcr-analysis');
   assert.equal(byId['qpcr-plan-analyse'], 'qpcr-plate-planner>qpcr-analysis');
   assert.equal(byId['plate-analyse'], 'microplate-layout-planner>qpcr-analysis');
-  assert.equal(ROADMAP.length, 7);
+  assert.equal(ROADMAP.length, 6);
+  assert.ok(!ROADMAP.some((r) => /dilution/i.test(r.name)), 'Dilution Planner shipped (D-25)');
   for (const r of ROADMAP) assert.ok(r.name && r.icon && r.summary, r.name);
 });
 

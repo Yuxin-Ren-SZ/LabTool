@@ -1,0 +1,94 @@
+/* Dilution Planner only (prefix: dp-) */
+
+/* Value + unit on one line; the µL/mL control is exactly the input's height. */
+.dp-conc-row { display: flex; align-items: stretch; gap: var(--sp-2); }
+.dp-conc-row > .dp-conc-input { flex: 1 1 0; width: auto; min-width: 0; }
+.dp-conc-row > .dp-unit-select { flex: 0 1 150px; width: auto; min-width: 88px; }
+.dp-conc-row > .dp-seg { flex: none; align-self: stretch; flex-wrap: nowrap; }
+.dp-seg .lt-segmented-btn { padding: 0 var(--sp-3); min-width: 44px; }
+.dp-short-field { max-width: 320px; }
+.dp-span-2 { grid-column: 1 / -1; margin-top: calc(-1 * var(--sp-2)); }
+
+/* Custom-series rows editor */
+.dp-rows-table td { vertical-align: middle; }
+.dp-rows-table .dp-row-num { width: 2.5em; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.dp-rows-table .lt-table-input { min-width: 80px; }
+.dp-rows-table .dp-row-remove { width: 1%; }
+.dp-rows-table tr.is-bad input[data-field="conc"] { border-color: var(--red-dark); }
+.dp-row-err { display: block; margin-top: 2px; font-size: var(--fs-xs); color: var(--red-dark); }
+
+/* Result */
+.dp-hero-value { font-size: clamp(1.75rem, 1.1rem + 2.2vw, 2.5rem); overflow-wrap: anywhere; }
+.dp-alerts { display: flex; flex-direction: column; gap: var(--sp-2); }
+.dp-alerts:empty { display: none; }
+.dp-callout-line + .dp-callout-line { margin-top: var(--sp-1); }
+.dp-steps { margin: 0; padding-left: var(--sp-5); }
+.dp-tubes-card { margin-top: var(--sp-6); }
+.dp-table td, .dp-table th { vertical-align: top; }
+.dp-table .dp-conc-main { display: block; font-weight: 600; white-space: nowrap; }
+.dp-table .dp-conc-sub { display: block; font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; }
+.dp-table .dp-note { display: block; font-size: var(--fs-xs); color: var(--text-muted); }
+.dp-table td.dp-low { color: var(--yellow-dark); font-weight: 700; }
+.dp-low-mark { margin-left: 2px; }
+.dp-min-field { max-width: 360px; }
+.dp-min-group { max-width: 180px; }
+.dp-formula-list { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); }
+.dp-formula { font-family: var(--font-mono); color: var(--text); }
+
+/* Tube strip (SVG) */
+.dp-strip-wrap { overflow-x: auto; padding-bottom: var(--sp-1); }
+.dp-strip { display: block; height: auto; }
+.dp-strip .dp-tube-body { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.5; }
+.dp-strip .dp-tube-fill { fill: var(--blue-dark); }
+.dp-strip .dp-stock-fill { fill: var(--text-secondary); }
+.dp-strip .dp-tube-name { font-size: 11px; font-weight: 700; fill: var(--text); }
+.dp-strip .dp-tube-conc { font-size: 10px; fill: var(--text-secondary); }
+.dp-strip .dp-arrow { stroke: var(--text-muted); stroke-width: 1.5; fill: none; }
+.dp-strip .dp-arrow-head { fill: var(--text-muted); }
+.dp-strip .dp-arrow-label { font-size: 9.5px; fill: var(--text-secondary); }
+
+/* Workbench sample picker dialog */
+.dp-pick-list { display: flex; flex-direction: column; gap: var(--sp-2); max-height: 50vh; overflow: auto; padding: 3px; }
+.dp-pick-list .lt-btn { justify-content: space-between; text-align: left; }
+.dp-pick-conc { font-variant-numeric: tabular-nums; color: var(--text-secondary); font-weight: 400; }
+
+/* Bench sheet (print only) */
+.dp-sheet { font-size: 11pt; color: var(--text); }
+.dp-sheet h2 { font-size: 16pt; margin-bottom: 4pt; }
+.dp-sheet h3 { font-size: 12pt; margin: 14pt 0 6pt; }
+.dp-sheet-meta { color: var(--text-secondary); margin-bottom: 8pt; }
+.dp-sheet table { width: 100%; border-collapse: collapse; }
+.dp-sheet th, .dp-sheet td { border: 1px solid var(--border-strong); padding: 4pt 6pt; text-align: left; vertical-align: top; }
+.dp-sheet .num { text-align: right; font-variant-numeric: tabular-nums; }
+.dp-sheet .dp-box { width: 18pt; text-align: center; }
+.dp-sheet ol { margin: 0; padding-left: 16pt; }
+.dp-sheet li + li { margin-top: 3pt; }
+.dp-sheet-notes { margin-top: 14pt; min-height: 60pt; border: 1px solid var(--border-strong); padding: 6pt; color: var(--text-muted); }
+
+.dp-rows-head { align-items: center; }
+.dp-rows-head .lt-label { margin: 0; }
+.dp-rows-head .dp-unit-select { width: auto; }
+
+/* Multi-step */
+.dp-panel-intro { margin-top: calc(-1 * var(--sp-2)); }
+.dp-choice { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); }
+.dp-choice-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.dp-choice-text { font-size: var(--fs-sm); color: var(--text-secondary); }
+.dp-choice-text strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.dp-choice-note { font-size: var(--fs-xs); color: var(--text-muted); }
+.dp-table tr.dp-inter th, .dp-table tr.dp-inter td { color: var(--text-secondary); }
+
+/* Simple: options panel, grey (unconfirmed) bench sentence, calculation log */
+.dp-options > summary { cursor: pointer; }
+.dp-options-hint { font-weight: 400; color: var(--text-muted); font-size: var(--fs-sm); }
+.dp-options[open] > summary { margin-bottom: var(--sp-3); }
+.lt-callout.dp-preview { color: var(--text-muted); background: var(--surface-subtle); border-color: var(--border-subtle); }
+.lt-callout.dp-preview strong { color: var(--text-secondary); }
+.dp-log-card { margin-top: var(--sp-4); }
+.dp-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 420px; overflow-y: auto; }
+.dp-log-entry { padding: var(--sp-2) 0; border-top: 1px solid var(--border-subtle); }
+.dp-log-entry:first-child { border-top: 0; }
+.dp-log-eq { font-size: var(--fs-sm); color: var(--text); font-variant-numeric: tabular-nums; }
+.dp-log-solved { color: var(--blue-dark); }
+.dp-log-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--text-muted); }

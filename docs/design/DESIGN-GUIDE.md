@@ -36,6 +36,7 @@ component.
 | `assets/css/labtools.css` | CSS | Tokens, base, all `lt-` components, print + reduced-motion rules |
 | `assets/css/labtools-hemocytometer.css` | CSS | Styles for the shared hemocytometer counting component |
 | `assets/css/labtools-rows.css` | CSS | Styles for the shared editable ordered-rows table (stacked cards < 600 px) |
+| `assets/css/labtools-dilution.css` | CSS | Styles for the shared C₁V₁ calculator (prefix `lt-dil-`; stacked < 720 px) |
 | `assets/css/labtools-labelsheet.css` | CSS | Styles for the shared label-sheet preset picker and sheet preview |
 | `assets/js/labtools-calc.js` | pure | Bench math + formatting (`fmt`, `fmtSig`, stats). No DOM. |
 | `assets/js/labtools-common.js` | pure-ish | Escaping, CSV build/parse, text decode, storage, autosave, download/save, number parsing, misc utils. Must load in a Node `vm` without a DOM (no DOM access at load time). |
@@ -48,6 +49,8 @@ component.
 | `assets/js/labtools-chart.js` | pure + DOM | Nice ticks, scales, palette, SVG/PNG export |
 | `assets/js/labtools-hemocytometer.js` | DOM + pure | Shared counting component (cell-count, seeding-calc) |
 | `assets/js/labtools-rows.js` | DOM | Editable ordered-rows table (stain-timer, drug-dosage) |
+| `assets/js/labtools-dilution.js` | Pure | Dilution maths: units/MW, C₁V₁ detection and solver, multi-step/serial/custom plans, ISO 8655-2 pipette model (dilution-planner; D-26) |
+| `assets/js/labtools-dilution-ui.js` | DOM | `labtoolsMountDilutionSolver`, the C₁V₁ calculator (dilution-planner; more tools in issue #31) |
 | `assets/js/labtools-labelsheet.js` | pure + DOM | Label-sheet presets, geometry, placement plan, sheet preview (label tools) |
 | `assets/js/labtools-label-presets.js` | data | Shipped label-sheet + thermal catalog |
 | `assets/js/labtools-export-dir.js` | pure + DOM/IDB | Optional export folders (`<root>/<tool>/<sub>/`), flat-name download fallback (prototype, D-22; Drug Dosage) |

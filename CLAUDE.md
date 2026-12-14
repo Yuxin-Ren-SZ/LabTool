@@ -22,6 +22,7 @@ LabTools/
 │   │   ├── labtools.css                 # Shared v2 design tokens & lt- components
 │   │   ├── labtools-hemocytometer.css   # Shared hemocytometer styles
 │   │   ├── labtools-rows.css            # Shared editable rows styles
+│   │   ├── labtools-dilution.css        # Shared C₁V₁ calculator styles (D-26)
 │   │   └── labtools-labelsheet.css      # Shared label-sheet picker & preview styles
 │   ├── js/
 │   │   ├── labtools-calc.js             # Shared pure bench math & qPCR statistics
@@ -35,6 +36,8 @@ LabTools/
 │   │   ├── labtools-chart.js            # Palette, nice ticks, scales, SVG/PNG export
 │   │   ├── labtools-hemocytometer.js    # Shared hemocytometer counting component
 │   │   ├── labtools-rows.js             # Shared editable ordered-rows component
+│   │   ├── labtools-dilution.js         # Shared dilution maths: units/MW, C₁V₁, series, pipette model (D-26)
+│   │   ├── labtools-dilution-ui.js      # Shared C₁V₁ calculator component (D-26)
 │   │   ├── labtools-label-presets.js    # Shared laser-sheet & thermal label catalog
 │   │   ├── labtools-labelsheet.js       # Label geometry, placement, memory, alignment PDF
 │   │   └── labtools-export-dir.js       # Optional export folders (prototype; Drug Dosage)
@@ -54,7 +57,8 @@ LabTools/
 │   ├── microplate-layout-planner/       # 6–1536 well plate layout designer
 │   ├── label-generator/                 # Cryo/tube label designer with optional barcodes
 │   ├── thermal-to-laser/                # Thermal PDF to laser sheet converter (one-page workspace, D-24)
-│   └── drug-dosage/                     # Per-animal dose hints, locked protocols & audited log (D-22)
+│   ├── drug-dosage/                     # Per-animal dose hints, locked protocols & audited log (D-22)
+│   └── dilution-planner/                # Wrapper on the shared dilution core: Simple C₁V₁, multi-step, serial & custom (D-25, D-26)
 └── docs/
     ├── counting-modes.html              # Hemocytometer mode reference (driven by MODES/makeDiagram)
     ├── plate-dimensions.template.json   # Plate geometry reference template
@@ -72,6 +76,7 @@ All shared JS files are plain browser scripts with globals (`labtools*` / `LABTO
 - **`assets/js/labtools-types.js`** & **`assets/js/labtools-workbench.js`**: `DATA_TYPES`, `validateWorkbenchType`, `labtoolsRegisterToolTypes`, `workbench`, `showPicker`, `showToast`, `labtoolsWireWorkbench`, `labtoolsRegisterTestHooks`. Load `labtools-types.js` BEFORE `labtools-workbench.js`.
 - **`assets/js/labtools-icons.js`**: `LABTOOLS_TOOL_ICONS`, `labtoolsToolIconSvg(id, { size, weight, label })`, `labtoolsHasToolIcon`. Load after `labtools-registry.js`, before `labtools-ui.js`.
 - **Domain modules**: `labtools-plate.js` (6–1536 selection model + ARIA grid binder), `labtools-chart.js` (ticks, scales, SVG/PNG export), `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js`, `labtools-export-dir.js` (optional export folders with a flat-name download fallback; prototype used by Drug Dosage).
+- **`assets/js/labtools-dilution.js`** (pure, `labtoolsDil*` / `LABTOOLS_DIL_*`) & **`assets/js/labtools-dilution-ui.js`** (`labtoolsMountDilutionSolver`, styles in `labtools-dilution.css`): the one copy of LabTools' dilution maths and the C₁V₁ calculator (D-26). Any tool that dilutes, converts concentration units or needs C₁V₁ uses them; never re-implement them. Tools still on their own copy are listed in issue #31.
 
 ## Shared Design System & Anatomy
 

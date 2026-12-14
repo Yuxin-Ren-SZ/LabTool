@@ -585,6 +585,205 @@ and **Consequences**.
 - **Deferred.** Multi-file input for BCA and the other single-file tools, and
   moving qPCR's file handling onto the list, are separate decisions per tool.
 
+### D-25 Dilution & Serial Dilution Planner ships (new `solutions` category)
+- **Context.** The roadmap listed a dilution planner. The owner settled its
+  design in an interview on 2026-12-13/14. D-24 is reserved for the Thermal →
+  Laser workspace work (T11), which happened at the same time on `dev`.
+- **Decision (owner, 2026-12-13/14).**
+  - **Tool.** `tools/dilution-planner/` ("Dilution & Serial Dilution Planner",
+    short name "Dilution Planner", 💧), `live`, in a new `solutions` category
+    ("Solutions & reagents"), which the Buffer Recipe Calculator will join.
+    It is removed from the roadmap.
+  - **Modes.**
+    - *Single*: C₁V₁ = C₂V₂, solving for V₁, V₂, C₂ or C₁. *Superseded by
+      D-26: the tab is now **Simple**, the shared calculator, and the blank
+      field is the one solved.*
+    - *Serial*: constant 1:F, up to 96 tubes. Tube 1 is made from stock; each
+      later tube holds `T(F−1)` diluent and receives `T = V/(F−1)`, with
+      `V = need × (1 + overage)`. The top concentration defaults to
+      stock ÷ F. "Discard T from the last tube" is on by default.
+    - *Custom series*: targets typed per row; *serial* (volumes worked out
+      from the last tube up) or *parallel* (each tube from stock).
+    - Presets, standard-curve templates and multi-component mixtures are out
+      of scope for v1.
+  - **Units.** Families:
+    - molar (M…pM)
+    - mass/volume (mg/mL, µg/mL, ng/µL, ng/mL, pg/mL, g/L, % w/v = 10 g/L)
+    - % v/v
+    - ×
+    - U/mL, U/µL
+    - cells/mL with k, M and B prefixes
+
+    Conversion happens within a family, plus molar ↔ mass/volume with a
+    molecular weight (g/mol or kDa). The MW field appears only when it is
+    needed. Every other pair is refused.
+  - **Display (owner, 2026-12-14; trial).** Concentrations show the compact
+    form in the automatically chosen prefix as the main line, and the
+    scientific form in the user's chosen unit as the second line (omitted
+    when identical). Only prefix units are swapped automatically; notations
+    picked on purpose (ng/µL, g/L, % w/v, ×, U) are kept. Volumes switch
+    automatically between µL and mL. There is no display-unit override.
+    *Fallback if this doesn't work well:* a "Display unit" select (Auto or any
+    unit of the family) above the table, and the same for volumes, both saved
+    with the session.
+  - **Multi-step (amendment, owner, 2026-12-14).** A fourth tab, between
+    Single and Serial, for targets that one step can't reach without
+    pipetting too little stock. The payload gets a `mode: 'multistep'` value,
+    `multistep` settings, `stock.available` and `results.errorRel`.
+    - *Regular plan* (default): the fewest steps such that no draw is below
+      **Aim for at least** (default 1 µL). Intermediates are 1:10 (editable)
+      and the last step takes the remainder. Each intermediate is the
+      smallest allowed: the next draw × overage, fold × floor, and
+      **Smallest intermediate** (default 20 µL). Both defaults are browser
+      preferences.
+    - *Best accuracy plan* (optional button, not the default):
+      - Searches ≤ 6 steps with intermediates from 1:2 to 1:100, and the last
+        step at least 1:2.
+      - Error model: ISO 8655-2:2002 Table 1 limits for P2.5, P10, P20, P100,
+        P200 and P1000. The largest volume's limits apply over 10–100 % of the
+        range (§7.4), and P2.5 uses the 5 µL row (§7.2). The draw and diluent
+        errors combine per step; steps combine in quadrature.
+      - Plans within 25 % of the best estimate are equal; then the fewest
+        steps, the least stock, and more 1:10 steps win.
+      - Picks from plans that fit the available stock; if none fits, it shows
+        the most accurate plan and the stock error.
+      - The button shows the gain and a short note: ISO limits; brand and
+        calibration are not considered.
+    - *Scope.* The pipette set is fixed (not editable this phase). There is
+      no per-volume pipette label, no manual override of steps or folds, and
+      no "one step is enough" note.
+    - *Single → Multi-step.* When V₁ is below the floor, the pre-dilution
+      hint is replaced by **Plan in multiple steps →**, which carries C₂ and
+      V₂ over. Serial and Custom series keep their hint.
+    - *Available stock.* An optional field in the Stock card, checked in
+      every mode: a red error when exceeded, a warning at ≥ 90 %.
+    - *Overage.* Stays 10 % in every mode (standard reagent-prep practice),
+      and also applies to intermediates.
+  - **Precision.** The maths is never rounded. The screen shows 3 significant
+    figures; the CSV has 4; Workbench payloads keep full precision.
+    Volumes are not rounded to pipette increments.
+  - **Low volumes.** Any pipetted volume below a threshold is flagged, with a
+    hint to pre-dilute the stock by the smallest power of ten that brings the
+    volume up to the threshold. The tool never inserts an intermediate step
+    itself. The default is **0.1 µL** (owner: a 0.1–2.5 µL pipette is about
+    5 % accurate there); 0 turns the check off. The value is a browser
+    preference (`labtools:dilution-planner:prefs:v1`), kept apart from the
+    session and Workbench payloads.
+  - **Names.** A diluent name and a tube prefix + start number (S1…Sn), used
+    in the table, CSV, bench sheet and sample list.
+  - **Workbench.**
+    - Produces a new `dilution-plan` type (inputs as typed plus `results`;
+      strict apply→serialize identity).
+    - Produces `sample-list` through a second, button-less wiring behind
+      **Save tubes as Sample List**.
+    - Consumes `dilution-plan`, `sample-list` and `conc-data`. For
+      `sample-list` and `conc-data`, a dialog picks the sample when there are
+      several. An unknown unit leaves the stock unit blank with a warning.
+  - **Exports.** **Export CSV** (`dilution-<mode>-YYYY-MM-DD.csv`), **Copy
+    table** (TSV) and **Print bench sheet** (steps, tube table with a ✓
+    column, totals, notes).
+  - **Shared code.** The unit/MW conversion and the C₁V₁ solver stay in
+    `dilution-core.js` for now. They are marked with a REUSE NOTICE and are
+    tracked for promotion to `labtools-calc.js` (with Cell Seeding's
+    `scSolveDilution` and `labtoolsFormatSci`/`labtoolsFormatCompact`) in
+    issue #29. `CLAUDE.md` and `AGENTS.md` tell later sessions to promote it
+    rather than copy it. *Superseded by D-26: the code moved to
+    `assets/js/labtools-dilution.js` before the tool merged.*
+- **Why.** Dilutions are the most common bench calculation not yet covered.
+  Serial math, overage and carry-over are where hand calculations go wrong.
+  Molar ↔ mass conversion is needed for most reagent stocks, and will become
+  a shared tool later.
+
+### D-26 Shared dilution core; Simple C₁V₁ calculator with blank-field detection (amends D-25)
+- **Context.** The owner reviewed the Dilution Planner on 2026-12-14 before
+  it merged: the first tab had too many elements, while the most common use
+  is a plain C₁V₁ = C₂V₂. Dilution maths is also needed by many other tools,
+  so it should be one shared core with the tool as a wrapper. The design was
+  settled in a design interview the same day.
+- **Decision (owner, 2026-12-14).**
+  - **Shared core.** All dilution maths moves to
+    `assets/js/labtools-dilution.js` (pure; `labtoolsDil*` /
+    `LABTOOLS_DIL_*`): unit families and molar ↔ mass/volume conversion,
+    the C₁V₁ solver, `labtoolsDilDetect` (which field is blank) and
+    `labtoolsDilBalance` (four values), multi-step/serial/custom plans, the
+    ISO 8655-2 pipette model and formatting. It is a separate module, not
+    part of `labtools-calc.js` (as issue #29 proposed), because it is about
+    1,000 lines and every tool loads `labtools-calc.js`.
+  - **Shared calculator.** `assets/js/labtools-dilution-ui.js`
+    (`labtoolsMountDilutionSolver`) with `assets/css/labtools-dilution.css`
+    (prefix `lt-dil-`): a host can lock a field it fills itself (e.g. Cell
+    Seeding's C₁ from step 1), limit the units, change labels, and get
+    `onChange`/`onCommit`. The Multi-step, Serial and Custom screens stay in
+    the tool until a second tool needs them.
+  - **Wrapper.** The Dilution Planner keeps the tabs, the other modes, the
+    log, exports and Workbench.
+  - **Migration.** Other tools with their own dilution maths (Cell Seeding,
+    BCA loading, RT input volume, plate-map dilution labels, the shared
+    formatters) are listed in issue #31; #29 closes when this merges.
+  - **Simple tab** (replaces Single; default; mode id stays `single`). No
+    "Solve for" switch.
+    - *Layout.* The stock (source: C₁, V₁) and the final dilution (target:
+      C₂, V₂) sit side by side with an arrow between them, stacked on phones,
+      so the source → target direction is clear at a glance. The molecular
+      weight appears only when needed.
+    - *Moved off the first page.* The Stock card, tube names, Tubes card,
+      Save tubes as Sample List and "How this is calculated" are hidden on
+      Simple. Available stock, diluent name (optional) and the low-volume
+      flag move into a collapsed **Options** panel. A typed C₁ is shared with
+      the other tabs' stock both ways; a calculated C₁ is never carried over.
+  - **Field states.** Typed, preview (grey), calculated (black, tagged).
+    - Exactly one blank field with three valid values → it shows the answer
+      at once in grey, as its placeholder, so you can type over it (scenario
+      1). Before Calculate, the grey answer follows every input change
+      (scenario 3).
+    - **Calculate** (or Enter) writes it into the field in black with a
+      "calculated" tag; the result turns black and can be logged, copied
+      and saved.
+    - Editing any other value afterwards turns it back into a live grey
+      preview (scenario 2). Typing into the calculated field makes it a
+      typed value. Changing a unit only reformats a calculated or preview
+      value.
+    - Two or more blanks → "Fill in three of the four values"; Calculate is
+      disabled.
+    - Clearing a different field after Calculate solves for that field; the
+      calculated value stays as a typed number. *Implementation detail:*
+      until the cleared field is filled again that number is provisional;
+      refilling the cleared field turns it back into a grey preview, so
+      erasing and retyping a value never trips the four-value check.
+  - **Four typed values** (scenario 4) are accepted when C₁V₁ and C₂V₂ agree
+    within 0.5 % (what 3-significant-figure rounding produces); Calculate
+    logs them as they are. Otherwise an amber warning shows both products
+    and asks to clear the one to calculate; nothing is calculated. The
+    problem checks (target above stock, V₁ > V₂, the low-volume Multi-step
+    prompt) also show during the grey preview.
+  - **Changing a unit is an edit (owner, 2026-12-14).** On a typed value the
+    number stays and its meaning changes (1 µL → 1 mL, 10 mM → 10 M), exactly
+    like typing a new number: a calculated answer goes back to a grey preview
+    and is recomputed. On the solved field a unit change only changes how
+    the answer reads. This applies to every volume and concentration unit in
+    the Dilution Planner (it replaces the earlier convert-the-number
+    behaviour of the µL/mL pills) and to tools that adopt the calculator.
+    The µL/mL control is a full-height segmented control aligned with its
+    input.
+  - **Units of a solved value.** Shown in the field's unit; if the user
+    never picked that unit and the value would be below 0.1 or 10,000 and
+    above, it switches to a unit that reads better. A blank target whose
+    unit was never picked follows the stock's family.
+  - **Calculation log.** Calculate adds an entry: time, the four values with
+    units (the calculated one marked), the diluent to add and its name if
+    given. Newest first, last 50, kept in the browser
+    (`labtools:dilution-planner:log:v1`). Each entry has Copy; the card has
+    Copy all and Clear (confirmed). On Simple the header buttons become
+    **Export log CSV**, **Copy result** (the confirmed result) and **Print
+    log**.
+  - **Workbench.** `single` now stores C₁, V₁, C₂, V₂, the molecular weight
+    and which field was calculated (`calc`); `results` is only filled once a
+    result is confirmed.
+- **Why.** The plain C₁V₁ case should take four fields and one button.
+  Detecting the blank field removes the "Solve for" step, and the grey
+  preview shows the answer without committing to it. One shared core stops
+  the dilution maths drifting apart between tools.
+
 ## 6. Per-tool design briefs
 
 Each brief has four parts: the problems it addresses (from the audits), the
@@ -1055,6 +1254,45 @@ Layout Planner and qPCR Analysis both load it.
 Layout Planner and → qPCR (pending then applied after import); keyboard-only
 run; 390 px without horizontal scroll; no console errors.
 
+### 6.11 Dilution Planner (`tools/dilution-planner`) — T12, T13, D-25, D-26
+**Design.** *Simple tab (D-26):* only the shared calculator (stock → final
+dilution panels, Calculate, status line) and a collapsed Options panel; the
+aside shows the hero (grey until Calculate), the bench sentence, warnings
+and the Calculation log card. The rest of this brief describes the other
+tabs.
+- Uses `lt-main--split`:
+  - Left: a *Stock* card (C₁ + unit select, conditional molecular weight,
+    diluent) and a *Dilution* card (tabs Single / Serial / Custom series, tube
+    prefix and start number).
+  - Tabs: Simple (was Single, D-26) · Multi-step · Serial · Custom series. The Stock card also
+    holds the optional available stock.
+  - Right: a sticky *Pipette this* aside (hero; the Multi-step plan choice
+    box; numbered bench steps; warnings; low-volume threshold; Save tubes as
+    Sample List; "How this is calculated").
+  - Below the split: a full-width *Tubes* card with the SVG tube strip and
+    the table.
+
+  The table moved out of the aside because six columns don't fit at 1280 px.
+- Page header: Load → Save → Export CSV, Copy table, Print bench sheet → Reset.
+- Live recompute. Field messages appear after the field is touched.
+  Impossible requests are `lt-alert-danger`; a missing MW is `warn`.
+
+**Contract.**
+- Produces `dilution-plan` and `sample-list`; consumes `dilution-plan`,
+  `sample-list` and `conc-data`.
+- Test hooks: `serialize`, `apply`, `state`, `sampleList`, `reset`.
+- Storage: `labtools:dilution-planner:session:v1` and
+  `labtools:dilution-planner:prefs:v1` (`{ minUL, floorUL, minInterUL }`).
+- State hook adds `best` and `errorRel`; D-26 adds `committed`, `kind`,
+  `solve` and `logCount`. Log: `labtools:dilution-planner:log:v1`.
+
+**Acceptance.**
+- Unit tests for every family, MW conversion, the solvers (hand-worked
+  values), pre-dilution hints and formatting.
+- E2E: each mode, MW, threshold persistence, round-trip identity, the picker
+  dialog, and the Label Generator hand-off.
+- Works at 360 px and 1280 px with no console errors.
+
 ## 7. Bugs found by the audit
 All 21 bugs identified in the v1 audit were resolved during the v2 refactor; see §9 for per-group review verification.
 
@@ -1367,6 +1605,66 @@ the final test status.
   stable across cell clicks and group switches; click / Shift-click / tap
   mode in both label tools). Unit: tap-mode action, cell-click rules, stored
   mode.
+
+### T12 — Dilution & Serial Dilution Planner (D-25)
+- **Implementer.** New `tools/dilution-planner/`:
+  - `dilution-core.js`: unit families, MW conversion, `dpSolveSingle`,
+    `dpSerialPlan`, `dpCustomPlan`, `dpPreDilution`, formatting.
+  - `tool.js`, `tool.css`, `index.html`, `README.md`.
+  - Registry entry and the `solutions` category; the roadmap entry is
+    removed.
+  - `dilution-plan` schema; `dilution-planner` added to the `sample-list`
+    producers/consumers and the `conc-data` consumers.
+  - Fixture `tests/fixtures/dilution-plan.json`.
+- **Tests.**
+  - `tests/unit/dilution-planner.test.mjs` (17 tests); registry/types tests
+    updated (new category, roadmap 6 entries, fixture).
+  - `tests/e2e/dilution-planner.test.mjs` (8 tests); the hub card count goes
+    from 11 to 12.
+  - Full suites green: 337 unit, 143 e2e.
+- **Self-review** against `reviewer-rules.md`. Screenshots at 360 px and
+  1280 px, plus print media. These led to moving the table and strip into a
+  full-width card and fixing the strip's arrow labels.
+- **Multi-step amendment.**
+  - Core: `dpMultiStepPlan` (regular and best), plus a second REUSE-NOTICE
+    block with `DP_PIPETTES`, `dpPipetteFor`, `dpStepError` and
+    `dpPlanError` (ISO 8655-2:2002 Table 1, read from the standard's text).
+  - UI: the Multi-step tab, the plan choice box, available stock, the Single
+    → Multi-step prompt, and the two new preferences.
+  - Tests: 6 more unit tests (23 total) and 3 more e2e tests (11 total).
+    Full suites green: 343 unit, 146 e2e.
+  - During implementation the best-accuracy search first preferred eight 1:2
+    steps and a "1:1" last step. Fixed with a minimum last fold of 1:2, a 6-step
+    cap and the 25 % tolerance. It now gives bench-style plans (1:100 ×3 →
+    1:10 for 10 mM → 1 nM) in ~30 ms.
+- **Not yet done.** The independent code and UI reviews of D-19.
+
+### T13 — Shared dilution core and the Simple calculator (D-26)
+- **Implementer.**
+  - Rebased `feat/dilution-planner` onto `dev` (D-24, drawn icons) and drew
+    the Dilution Planner icon (tube series; new `solutions` accent `--viz-6`
+    sky blue, tint `#daeefa`; ICON-GUIDE §4, §6, §7 updated).
+  - `tools/dilution-planner/dilution-core.js` → `assets/js/labtools-dilution.js`
+    (`dp*` → `labtoolsDil*`, `DP_*` → `LABTOOLS_DIL_*`; REUSE NOTICEs
+    removed) plus `labtoolsDilDetect`, `labtoolsDilBalance`,
+    `labtoolsDilBestVolumeUnit`, `labtoolsDilBestUnitIfAwkward`.
+  - New `assets/js/labtools-dilution-ui.js` and
+    `assets/css/labtools-dilution.css`.
+  - Dilution Planner: Simple tab on the component, Options panel (nodes
+    moved between the stock card/aside and the panel), mode-aware header
+    buttons, Calculation log, stock/MW sync with the calculator, new
+    `single` payload shape (fixture updated).
+  - Issue #31 opened for the remaining migrations; #29 commented.
+- **Tests.**
+  - `tests/unit/dilution-planner.test.mjs` → `tests/unit/dilution.test.mjs`
+    (26 tests: detection, balance tolerance and auto units added).
+  - E2E (14 tests): scenarios 1–4, clear-to-solve, molar ↔ mass and
+    problems, log CSV/copy/persistence/clear, round-trip of a calculated
+    field; the existing low-volume, picker, Multi-step and available-stock
+    tests moved onto the calculator.
+  - Full suites green: 353 unit, 153 e2e; fixtures up to date.
+- **Self-review.** Screenshots at 390 px and 1280 px (preview, calculated,
+  options, Multi-step hand-off), no console errors.
 - **Not yet done.** The independent code and UI reviews of D-19.
 
 ## 10. Deferred and follow-ups
@@ -1388,4 +1686,6 @@ the final test status.
 - **Excel multi-cell TSV paste handler** — built locally in BCA Assay manual tables; could promote into `labtools-rows.js` or `labtools-ui.js`.
 - **Multi-choice / custom-body dialog** — built locally as `ddDialog` in Drug Dosage (three-way export guard, override-with-reason, blocking acknowledgement); `labtoolsConfirmDialog` / `labtoolsPromptDialog` cover only two buttons and one text field.
 - **Export folders** — `assets/js/labtools-export-dir.js` is shared but only Drug Dosage uses it (D-22 prototype); other tools can adopt it for their exports.
+- ~~**Concentration units, MW conversion, C₁V₁ and the ISO 8655 pipette-accuracy model (issue #29)**~~ — promoted to `assets/js/labtools-dilution.js` and `labtools-dilution-ui.js` (D-26). Moving the other tools onto it (Cell Seeding's `scSolveDilution` and seeding volumes, BCA loading, RT input volume, plate-map dilution labels) and moving `labtoolsFormatSci`/`labtoolsFormatCompact` out of `labtools-hemocytometer.js` is issue #31.
+- **Sample-picker dialog** — built locally as `pickSample` in the Dilution Planner (choose one item of a multi-sample Workbench payload); Cell Seeding and RT Calculator take the first sample instead.
 - **Optional CSS consolidation** — `labtools-hemocytometer.css`, `labtools-rows.css`, and `labtools-labelsheet.css` are currently modular and documented in `DESIGN-GUIDE.md` §2.1; they can be merged into `assets/css/labtools.css` later if fewer HTTP requests are preferred.

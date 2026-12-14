@@ -1,0 +1,83 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   LabTools — C₁V₁ calculator component (labtools-dilution.css), D-26
+   Styles for labtoolsMountDilutionSolver (assets/js/labtools-dilution-ui.js).
+   Link AFTER labtools.css. Prefix: lt-dil-. Tokens only — no raw colors.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.lt-dil { display: flex; flex-direction: column; gap: var(--sp-4); }
+
+.lt-dil-equation { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin: 0; }
+.lt-dil-eq { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 700; color: var(--text); }
+.lt-dil-eq-help { font-size: var(--fs-sm); color: var(--text-muted); }
+
+/* Source → target: two panels with an arrow between them (stacked on phones). */
+.lt-dil-sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--sp-3);
+}
+.lt-dil-side {
+  display: flex; flex-direction: column; gap: var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.lt-dil-side--source { border-left: 3px solid var(--blue); }
+.lt-dil-side--target { border-left: 3px solid var(--green); }
+.lt-dil-side-title {
+  display: flex; align-items: center; gap: var(--sp-2);
+  margin: 0; font-size: var(--fs-base); font-weight: 700; color: var(--text);
+}
+.lt-dil-side-kicker {
+  padding: 1px var(--sp-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-2xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.lt-dil-side--source .lt-dil-side-kicker { background: var(--blue-bg); color: var(--blue-dark); }
+.lt-dil-side--target .lt-dil-side-kicker { background: var(--green-bg); color: var(--green-dark); }
+.lt-dil-flow { display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
+.lt-dil-flow svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+@media (max-width: 720px) {
+  .lt-dil-sides { grid-template-columns: minmax(0, 1fr); }
+  .lt-dil-flow svg { transform: rotate(90deg); }
+}
+
+/* Fields */
+.lt-dil-field { gap: var(--sp-1); }
+.lt-dil-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1); }
+.lt-dil-sym { font-family: var(--font-mono); font-weight: 700; color: var(--text); }
+.lt-dil-tag {
+  margin-left: auto;
+  padding: 0 var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+  color: var(--text-muted);
+  font-size: var(--fs-2xs); font-weight: 600;
+}
+.lt-dil-tag.is-calculated { background: var(--blue-bg); color: var(--blue-dark); }
+.lt-dil-tag[hidden] { display: none; }
+/* Value + unit on one line; the unit control is exactly the input's height. */
+.lt-dil-input-row { display: flex; align-items: stretch; gap: var(--sp-2); }
+.lt-dil-input-row > .lt-dil-input { flex: 1 1 0; width: auto; min-width: 0; }
+.lt-dil-input-row > .lt-dil-unit { flex: 0 1 130px; width: auto; min-width: 88px; }
+.lt-dil-input-row > .lt-dil-seg { flex: none; align-self: stretch; flex-wrap: nowrap; }
+.lt-dil-seg .lt-segmented-btn { padding: 0 var(--sp-3); min-width: 44px; }
+
+/* Preview (grey, not yet confirmed) and calculated (black, confirmed). */
+.lt-dil-input.is-preview { border-style: dashed; background: var(--surface); }
+.lt-dil-input.is-preview::placeholder { color: var(--text-muted); font-style: italic; opacity: 1; }
+.lt-dil-input.is-calculated { font-weight: 700; color: var(--text); border-color: var(--blue-border); background: var(--blue-tint); }
+
+.lt-dil-mw { max-width: 360px; }
+
+/* Calculate + status line */
+.lt-dil-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.lt-dil-status { margin: 0; flex: 1 1 220px; font-size: var(--fs-sm); color: var(--text-muted); }
+.lt-dil-status:empty { display: none; }
+.lt-dil-status.is-good { color: var(--green-dark); }
+.lt-dil-status.is-warn { color: var(--yellow-dark); font-weight: 600; }
+.lt-dil-status.is-bad  { color: var(--red-dark); font-weight: 600; }

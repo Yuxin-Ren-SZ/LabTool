@@ -109,7 +109,7 @@ test('hub: searching hides recent/workflows/roadmap; Escape clears; empty state 
     await page.focus('#toolSearch');
     await page.keyboard.press('Escape');
     assert.deepEqual(await page.evaluate(() => [document.getElementById('toolSearch').value,
-      document.getElementById('hubFlows').hidden, document.querySelectorAll('.hub-card:not([hidden])').length]), ['', false, 11]);
+      document.getElementById('hubFlows').hidden, document.querySelectorAll('.hub-card:not([hidden])').length]), ['', false, 12]);
 
     await typeQuery(page, '<img src=x onerror=alert(1)>');
     assert.deepEqual(await page.evaluate(() => [document.getElementById('hubEmpty').hidden,

@@ -95,6 +95,7 @@ areas (liquid, the fill behind a ring, a ramp):
 | Protein (`protein`) | `#cc79a7` | `#f3dbe8` | `--viz-5` reddish purple |
 | Plates & labels (`plates-labels`) | `#e69f00` | `#fae5b8` | `--viz-2` orange |
 | Animal work (`animal`) | `#d55e00` | `#f6d5bf` | `--viz-4` vermillion |
+| Solutions & reagents (`solutions`) | `#56b4e9` | `#daeefa` | `--viz-6` sky blue (tint 22 % over white) |
 
 - **New category:** take the next unused colour-blind-safe token
   (`--viz-6` `#56b4e9`, `--viz-7` `#882255`, `--viz-8` `#999933`), make the
@@ -154,6 +155,7 @@ files; copy and adapt them.
 | Double strand (DNA) | two parallel lines with rungs at 0.67 | RT Calculator |
 | Checklist + clock | rounded checkboxes, accent checks at 0.87, tint-filled clock face | Stain Timer |
 | Syringe | drawn horizontally, accent liquid, graduations at 0.67, rotated −45° | Drug Dosage |
+| Test tube | `M3 8v10.5a2 2 0 0 0 4 0V8`, liquid drawn first; accent → tint → meniscus line only for strong → weak | Dilution Planner |
 
 ## 7. The set
 
@@ -170,6 +172,7 @@ files; copy and adapt them.
 | `label-generator` | Label + 2D code | a label with a DataMatrix-style code and text lines |
 | `thermal-to-laser` | Strip → next cell | perforated thermal label strip, arrow into the sheet's next free cell |
 | `drug-dosage` | Syringe | graduated syringe with the dose in accent |
+| `dilution-planner` | Tube series | three test tubes, stock (accent) → diluted (tint) → clear, with transfer arcs |
 
 ## 8. Workflow for a new icon
 

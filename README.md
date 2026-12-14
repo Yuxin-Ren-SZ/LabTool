@@ -18,6 +18,7 @@ Open any tool directly in a browser or use the GitHub Pages site; there is no in
 | [Label Generator](tools/label-generator/) | Design printable cryo/tube labels from CSV or Workbench items with optional DataMatrix, QR, or Code 128 barcodes for laser sheets or thermal rolls. |
 | [Thermal → Laser Labels](tools/thermal-to-laser/) | Re-flow one-label-per-page thermal-printer PDFs onto laser label sheets on one page: an ordered file list, auto-matched shared presets, clickable placement with remembered used cells, and alignment test pages. |
 | [Drug Dosage](tools/drug-dosage/) | Per-animal dose hints from your own protocols (weight, age, area or fixed; strict/regular modes) with locked protocols, overrides with reasons, and an audited dosing log. LabTools ships no protocols. |
+| [Dilution Planner](tools/dilution-planner/) | Simple `C₁V₁ = C₂V₂` calculator (fill any three, the blank one is calculated; calculation log), multi-step dilutions (regular or best-accuracy plan from ISO 8655 pipette limits), serial (1:F) and custom dilution series: unit families incl. k/M/B cells/mL, molar ↔ mass conversion by molecular weight, available-stock checks, low-volume warnings, CSV, bench sheet, and tube lists for the Workbench. |
 
 ## Structure
 
@@ -33,6 +34,7 @@ LabTools/
 │   │   ├── labtools.css                 # Shared v2 design tokens & lt- components
 │   │   ├── labtools-hemocytometer.css   # Shared hemocytometer UI styles
 │   │   ├── labtools-rows.css            # Shared editable ordered-rows table styles
+│   │   ├── labtools-dilution.css        # Shared C₁V₁ calculator styles
 │   │   └── labtools-labelsheet.css      # Shared label-sheet picker & preview styles
 │   ├── js/
 │   │   ├── labtools-calc.js             # Shared pure bench math & qPCR statistics
@@ -46,6 +48,8 @@ LabTools/
 │   │   ├── labtools-chart.js            # Nice ticks, scales, palette, SVG/PNG export
 │   │   ├── labtools-hemocytometer.js    # Shared hemocytometer component
 │   │   ├── labtools-rows.js             # Shared editable ordered-rows component
+│   │   ├── labtools-dilution.js         # Shared dilution maths (units/MW, C₁V₁, series, pipette model)
+│   │   ├── labtools-dilution-ui.js      # Shared C₁V₁ calculator component
 │   │   ├── labtools-label-presets.js    # Shipped laser-sheet & thermal label catalog
 │   │   ├── labtools-labelsheet.js       # Label geometry, placement, memory, test page
 │   │   └── labtools-export-dir.js       # Optional export folders (prototype; Drug Dosage)
@@ -65,7 +69,8 @@ LabTools/
 │   ├── microplate-layout-planner/       # index.html, tool.css, planner-core.js, tool.js, README.md
 │   ├── label-generator/                 # index.html, tool.css, label-generator-core.js, tool.js, README.md
 │   ├── thermal-to-laser/                # index.html, tool.js, README.md
-│   └── drug-dosage/                     # index.html, tool.css, drug-core.js, tool.js, README.md
+│   ├── drug-dosage/                     # index.html, tool.css, drug-core.js, tool.js, README.md
+│   └── dilution-planner/                # index.html, tool.css, tool.js, README.md
 └── docs/
     ├── counting-modes.html              # Hemocytometer mode reference diagrams
     ├── plate-dimensions.template.json   # Plate geometry reference template
