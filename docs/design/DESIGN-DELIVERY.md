@@ -64,7 +64,7 @@ end users is also out of scope (see D-15).
 | A-02 | One user, data stays in their browser, no accounts. | `localStorage` and IndexedDB are acceptable persistence. Users are told where data lives. |
 | A-03 | Pages must keep working from `file://` and on GitHub Pages. | Plain scripts with globals, no ES modules, no build step. Features degrade gracefully when the File System Access API or Notifications are missing. |
 | A-04 | Instrument formats stay the same: Agilent AriaMx/Mx, SoftMax Pro text, NanoDrop TSV. | Parsers are moved, not rewritten. Snapshots lock their output. |
-| A-05 | Only scientific defaults that already exist are shipped: LunaScript kits, Pierce/Basic BCA standards, hemocytometer modes. | No invented protocols. Stain Timer ships no staining templates. |
+| A-05 | Only scientific defaults that already exist are shipped: LunaScript kits, Pierce/Basic BCA standards, hemocytometer modes. | No invented protocols. Stain Timer's built-in staining protocols (D-23) are taken from published sources, cited per protocol, and editable. |
 | A-06 | Vessel presets in the seeding planner use typical manufacturer growth areas and working volumes. They are labelled "typical — edit to match your vessel". | This is the one new set of defaults (D-14). Values are listed in the tool README. |
 | A-07 | Accessibility target is WCAG 2.1 AA for shared components: keyboard, focus, contrast and labels. Complex canvases get keyboard selection and labels on a best-effort basis. | Shared components carry ARIA and focus handling, so tools inherit it. |
 | A-08 | No telemetry. The "recent tools" list lives in `localStorage` only. | — |
@@ -490,6 +490,40 @@ and **Consequences**.
 - **Deferred.** The Demo button (a shared button for every tool, separate
   work; `TODO(demo)` marks the hook point), volume-from-stock, more CSV columns.
 
+### D-23 Stain Timer ships built-in staining protocols and step notes (amends A-05)
+- **Context.** A-05 kept the Stain Timer free of staining templates. The
+  owner reviewed a researched list of common protocols on 2026-12-13 and asked
+  for all of them, plus IF/ICC, PAS, Golgi-Cox and the other common special
+  stains.
+- **Decision (owner, 2026-12-13).**
+  - **Built-ins.** 17 protocols in `tools/stain-timer/stain-protocols.js`
+    (`STAIN_BUILTIN_PROTOCOLS`): H&E; Nissl (cresyl violet, thionin); myelin
+    (Luxol fast blue + cresyl violet, Black-Gold II); Fluoro-Jade C; Masson's
+    trichrome; PAS; Perls Prussian blue; Congo red; toluidine blue; Oil Red O;
+    Sudan Black B; Bielschowsky silver; Golgi-Cox (impregnation and slide
+    development); IF/ICC for cultured cells. Each has a stable `id` and a
+    `source`; times are typical published values, with ranges in the notes.
+    Temperatures that matter go in the solution name. Slots are left empty.
+  - **Treated as regular protocols.** Each built-in is added to the saved
+    library once per browser (`labtools:stain-timer:builtins:v1` records the
+    ids offered). After that users load, edit, overwrite, rename or delete it
+    like any saved protocol; a deleted built-in is not re-added. A saved
+    protocol with the same name is never overwritten. **Restore built-ins (n)**
+    re-adds the missing ones. The "Test run" demo stays the default.
+  - **Step notes.** Steps gain an optional `note` (≤ 300 characters), shown
+    under the solution on the run screen and in the step list. Additive
+    contract changes (D-17): the `protocol` schema gets an optional `note`
+    string, left out of payloads when empty, so existing items and the
+    apply→serialize identity are unchanged; `stain-protocol.csv` appends a
+    `Note` column; import accepts `Note`/`Notes`/`Comment`/`Instructions`.
+    `stain-results.csv` is unchanged.
+  - **Display.** Step durations from one hour read "16 h", from two days
+    "13 d" (step list and Next strip only; exports unchanged).
+- **Why.** Typing a 20-step protocol on a bench tablet is the main source of
+  friction; published starting points that the user then adjusts are safer
+  than retyping them. Notes carry the end points (differentiation, development)
+  that a fixed timer can't.
+
 ## 6. Per-tool design briefs
 
 Each brief has four parts: the problems it addresses (from the audits), the
@@ -628,7 +662,8 @@ Same implementer as 6.1.
   - Reorder with up/down or a drag handle that works on touch.
   - Settings: alarm on/off, repeat alarm until acknowledged, notifications (permission button), keep screen awake.
   - Validation: duplicate or empty slots, zero durations.
-  - No shipped staining templates (A-05). Keep the short demo protocol as "Test run".
+  - Built-in staining protocols seeded once into the library and editable (D-23). Keep the short demo protocol as "Test run" as the default.
+  - Optional per-step note shown on the run screen (D-23).
 - **Run.**
   - Countdown at `--fs-display`, with current solution and slot, progress, and next step.
   - One giant primary button that cycles Start → Next step.
@@ -646,7 +681,7 @@ Same implementer as 6.1.
 - the `protocol` type and schema
 - hooks `serialize`/`apply`/`state() → { stepCount, solutions }`
 - CSV formats:
-  - `stain-protocol.csv`: `Step,Solution,Duration Min,Duration Sec,Slot`
+  - `stain-protocol.csv`: `Step,Solution,Duration Min,Duration Sec,Slot` (`Note` appended in D-23)
   - `stain-results.csv`: as before, with `Paused (min)` appended
 - Actual duration now excludes pauses. This is documented as a change.
 - Import by header name, tolerating a BOM.
@@ -1233,6 +1268,20 @@ the final test status.
   check of the folder export in Chrome/Edge (headless tests cover only the
   download fallback) and of the PowerShell script on Windows.
 - **Final.** 318 unit and 134 e2e tests pass (after the off-target warning fix).
+
+### T10 — Stain Timer built-in protocols and step notes (D-23)
+- **Implementer.** New `tools/stain-timer/stain-protocols.js` (17 sourced
+  protocols); `stain-core.js` gains `note` in normalized steps, the protocol
+  key and CSV, `stainPayloadStep`, `stainSeedBuiltins`,
+  `stainMissingBuiltins`, and hour/day step-duration display; `tool.js` seeds
+  built-ins once, adds the Note column, run-screen and step-list notes and
+  **Restore built-ins**; `protocol` schema gets optional `note`.
+- **Tests.** Unit: every built-in validates with no warnings, unique ids and
+  names, spot checks of sourced times, seeding/restore semantics, Note CSV
+  round-trip, payload note omission, duration formatting. E2E: built-ins
+  seeded on a fresh browser, notes in editor, payload and run screen, delete
+  survives reload, restore brings it back.
+- **Not yet done.** The independent code and UI reviews of D-19.
 
 ## 10. Deferred and follow-ups
 

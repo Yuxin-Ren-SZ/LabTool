@@ -17,7 +17,7 @@ LabTools is a zero-dependency static site. The root `index.html` is a registry-d
 
 Each shipped tool is self-contained under `tools/<tool-name>/` with `index.html`, `tool.js` (plus optional `*-core.js` pure logic and `tool.css`), and `README.md`.
 
-Current tools are `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-plate-planner`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, and `drug-dosage` *(live under D-22; ships no protocols)*. Reference content and design documentation belong in `docs/` (`docs/design/DESIGN-GUIDE.md` is the v2 build contract). Built-in browser-editable data lives in `assets/js/labtools-label-presets.js`.
+Current tools are `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-plate-planner`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, and `drug-dosage` *(live under D-22; ships no protocols)*. Reference content and design documentation belong in `docs/` (`docs/design/DESIGN-GUIDE.md` is the v2 build contract). Built-in browser-editable data lives in `assets/js/labtools-label-presets.js` and, for Stain Timer protocols (D-23), `tools/stain-timer/stain-protocols.js`.
 
 ## Build, Test, And Development Commands
 

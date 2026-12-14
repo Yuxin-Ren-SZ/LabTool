@@ -9,7 +9,7 @@ Open any tool directly in a browser or use the GitHub Pages site; there is no in
 |---|---|
 | [Cell Count](tools/cell-count/) | Hemocytometer counts with Trypan Blue viability, four counting modes, dual-chamber averaging, session log, copy, and CSV export. |
 | [Cell Seeding](tools/seeding-calc/) | Two-step count-to-seeding planner: vessel presets (cells/well, cells/mL, cells/cm²) with overage plus a live `C₁V₁ = C₂V₂` custom dilution tab. |
-| [Stain Timer](tools/stain-timer/) | Step-by-step staining protocol timer with wall-clock catch-up, slide slots, pause-excluding timing, alarms, Wake Lock, and CSV import/export. |
+| [Stain Timer](tools/stain-timer/) | Step-by-step staining protocol timer with 17 editable built-in protocols (H&E, Nissl, myelin, special stains, Golgi-Cox, IF/ICC), per-step notes, wall-clock catch-up, slide slots, pause-excluding timing, alarms, Wake Lock, and CSV import/export. |
 | [RT Calculator](tools/rt-calc/) | Reverse-transcription setup from NanoDrop exports: per-sample RNA/water volumes, purity flags, master mix with overage, and printable bench sheet. |
 | [qPCR Plate Planner](tools/qpcr-plate-planner/) | Multi-plate qPCR layouts from sample factor combinations: reference-anchored gene bands, replicate wells, NTC rows, skip exceptions, and one-click hand-off to the Layout Planner or qPCR Analysis. |
 | [qPCR Analysis](tools/qpcr-analysis/) | Five-step Agilent AriaMx/Mx analyzer: multi-plate annotation, MIQE QC with well exclusion, amplification & standard curves, ΔΔCq statistics, and reports. |
@@ -56,7 +56,7 @@ LabTools/
 ├── tools/
 │   ├── cell-count/                      # index.html, tool.js, README.md
 │   ├── seeding-calc/                    # index.html, seeding-core.js, tool.js, README.md
-│   ├── stain-timer/                     # index.html, stain-core.js, tool.js, README.md
+│   ├── stain-timer/                     # index.html, stain-core.js, stain-protocols.js, tool.js, README.md
 │   ├── rt-calc/                         # index.html, rt-core.js, tool.js, README.md
 │   ├── qpcr-plate-planner/              # index.html, tool.css, qpp-core.js, tool.js, README.md
 │   ├── qpcr-analysis/                   # index.html, tool.css, qpcr-core.js, tool.js, README.md

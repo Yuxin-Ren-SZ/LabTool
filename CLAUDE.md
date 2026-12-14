@@ -45,7 +45,7 @@ LabTools/
 ├── tools/
 │   ├── cell-count/                      # Hemocytometer calculator
 │   ├── seeding-calc/                    # Count-to-seeding planner & C1V1 solver
-│   ├── stain-timer/                     # Staining protocol timer
+│   ├── stain-timer/                     # Staining protocol timer with built-in protocols (D-23)
 │   ├── rt-calc/                         # Reverse-transcription calculator
 │   ├── qpcr-plate-planner/              # Multi-plate qPCR layout from sample factors
 │   ├── qpcr-analysis/                   # 5-step Agilent AriaMx/Mx qPCR analyzer
