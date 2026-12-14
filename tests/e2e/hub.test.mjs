@@ -104,7 +104,7 @@ test('hub: "/" focuses search, alias matches, Enter opens the top match', async 
 test('hub: searching hides recent/workflows/roadmap; Escape clears; empty state is safe', async () => {
   await withHub(async (page) => {
     await typeQuery(page, 'plate');
-    assert.deepEqual(await page.evaluate(() => ['hubFlows', 'hubRoadmapSection'].map((id) => document.getElementById(id).hidden)), [true, true]);
+    assert.deepEqual(await page.evaluate(() => ['hubFlows', 'hubRoadmapSection', 'hubDataSection'].map((id) => document.getElementById(id).hidden)), [true, true, true]);
     assert.match(await page.evaluate(() => document.getElementById('hubToolsTitle').textContent), /matching tool/);
     await page.focus('#toolSearch');
     await page.keyboard.press('Escape');
@@ -171,5 +171,74 @@ test('hub: app-bar Workbench button opens the drawer', async () => {
     await until(page, () => document.getElementById('wb-drawer').classList.contains('open'));
     await page.keyboard.press('Escape');
     await until(page, () => document.activeElement.hasAttribute('data-wb-toggle'));
+  });
+});
+
+test('hub: app-bar GitHub link opens the repository in a new tab', async () => {
+  await withHub(async (page) => {
+    const link = await page.evaluate(() => {
+      const a = document.querySelector('[data-lt-appbar-actions] #hubGithub');
+      return a && { href: a.href, target: a.target, rel: a.rel, text: a.textContent.trim(),
+        before: a.nextElementSibling && a.nextElementSibling.hasAttribute('data-wb-toggle') };
+    });
+    assert.deepEqual(link, { href: 'https://github.com/Yuxin-Ren-SZ/LabTool', target: '_blank', rel: 'noopener', text: 'GitHub', before: true });
+  });
+});
+
+test('hub: Clear all data needs the typed phrase, then removes only LabTools data and reloads', async () => {
+  await withHub(async (page) => {
+    await page.evaluate(async () => {
+      localStorage.setItem('labtools:cell-count:session:v1', '{}');
+      localStorage.setItem('labtools:recent-tools:v1', '["cell-count"]');
+      localStorage.setItem('bca-plate-state', '{}');
+      localStorage.setItem('other-site:keep', '1');
+      sessionStorage.setItem('labtools:qpcr-analysis:pending-wb:v1', '{}');
+      await window.workbench.put('sample-list', 'Samples A', { samples: [{ name: 'S1' }] });
+    });
+    assert.equal(await page.evaluate(() => window.workbench.getAll().then((a) => a.length)), 1);
+
+    // Cancel leaves everything in place.
+    await page.click('#hubClearAll');
+    await until(page, () => document.querySelector('dialog[open] [data-lt-confirm-phrase]'));
+    const dlg = await page.evaluate(() => ({
+      title: document.querySelector('dialog[open] .lt-dialog-title').textContent,
+      msg: document.querySelector('dialog[open] .lt-dialog-message').textContent,
+      focus: document.activeElement.hasAttribute('data-lt-confirm-phrase'),
+      disabled: document.querySelector('dialog[open] .lt-btn-danger').disabled,
+    }));
+    assert.equal(dlg.title, 'Clear all LabTools data?');
+    assert.match(dlg.msg, /Found 4 saved settings and sessions and 1 Workbench item\./);
+    assert.deepEqual([dlg.focus, dlg.disabled], [true, true]);
+    await page.keyboard.press('Escape');
+    await until(page, () => !document.querySelector('dialog'));
+    assert.equal(await page.evaluate(() => localStorage.getItem('bca-plate-state')), '{}');
+
+    // A wrong phrase keeps the button disabled and Enter does nothing.
+    await page.click('#hubClearAll');
+    await until(page, () => document.querySelector('dialog[open] [data-lt-confirm-phrase]'));
+    await page.keyboard.type('Clear All Data');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await page.evaluate(() => [!!document.querySelector('dialog[open]'),
+      document.querySelector('dialog[open] .lt-btn-danger').disabled]), [true, true]);
+
+    await page.evaluate(() => {
+      const i = document.querySelector('dialog[open] [data-lt-confirm-phrase]');
+      i.value = '';
+      i.dispatchEvent(new Event('input'));
+    });
+    await page.keyboard.type('clear all data');
+    assert.equal(await page.evaluate(() => document.querySelector('dialog[open] .lt-btn-danger').disabled), false);
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: 'load' }),
+      page.click('dialog[open] .lt-btn-danger'),
+    ]);
+
+    await until(page, () => /All LabTools data cleared/.test(document.body.textContent));
+    const after = await page.evaluate(async () => ({
+      local: Object.keys(localStorage).sort(),
+      session: Object.keys(sessionStorage).sort(),
+      items: (await window.workbench.getAll()).length,
+    }));
+    assert.deepEqual(after, { local: ['other-site:keep'], session: [], items: 0 });
   });
 });

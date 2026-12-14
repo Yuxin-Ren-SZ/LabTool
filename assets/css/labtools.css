@@ -1629,6 +1629,11 @@ code, kbd, samp { font-family: var(--font-mono); }
   color: var(--text-secondary);
   white-space: pre-line;
 }
+.lt-dialog-phrase {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text);
+}
 .lt-dialog-actions {
   display: flex;
   flex-wrap: wrap;

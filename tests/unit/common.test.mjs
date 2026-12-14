@@ -8,7 +8,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -352,6 +352,89 @@ test('labtoolsStore never throws when storage is full or missing', () => {
   assert.equal(none.labtoolsStore.set('k', 1), false);
   assert.doesNotThrow(() => none.labtoolsStore.remove('k'));
   assert.equal(j(none.labtoolsStore.keys('x')), j([]));
+});
+
+// ── Clear all data ───────────────────────────────────────────────────────────
+
+test('labtoolsIsOwnStorageKey: labtools prefixes and extra keys, never other sites', () => {
+  for (const k of ['labtools:cell-count:session:v1', 'labtools-qpcr-v1', 'labtools.labelGenerator.template.v1',
+    'labtools_x', 'bca-plate-state', 'bca-manual-state', 'rt-calc-state', '_wb_sync']) {
+    assert.equal(c.labtoolsIsOwnStorageKey(k), true, k);
+  }
+  for (const k of ['labtools', 'labtoolsX', 'other-app:state', 'my-labtools:x', '', null, undefined, 3]) {
+    assert.equal(c.labtoolsIsOwnStorageKey(k), false, String(k));
+  }
+});
+
+test('labtoolsIsOwnStorageKey covers every storage-key constant in tools/ and assets/js/', () => {
+  const files = [];
+  (function walk(dir) {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (p.endsWith('.js') && !p.includes('vendor')) files.push(p);
+    }
+  })(join(ROOT, 'tools'));
+  for (const name of readdirSync(join(ROOT, 'assets/js'))) if (name.endsWith('.js')) files.push(join(ROOT, 'assets/js', name));
+  const keys = new Set();
+  for (const f of files) {
+    for (const m of readFileSync(f, 'utf8').matchAll(/[A-Za-z_]*KEY[A-Za-z_]*\s*=\s*['"]([^'"]+)['"]/g)) keys.add(m[1]);
+  }
+  assert.ok(keys.size > 15, 'found the tools’ storage keys');
+  const missed = [...keys].filter((k) => !c.labtoolsIsOwnStorageKey(k));
+  assert.deepEqual(missed, [], 'add these to LABTOOLS_EXTRA_STORAGE_KEYS or rename them under labtools:');
+});
+
+/** Fake indexedDB whose deleteDatabase answers per name: 'success' | 'error' | 'blocked' | 'blocked-then-success'. */
+function fakeIndexedDB(behaviour) {
+  const calls = [];
+  return {
+    calls,
+    deleteDatabase(name) {
+      calls.push(name);
+      const req = {};
+      const how = behaviour[name] || 'success';
+      setTimeout(() => {
+        if (how === 'success') req.onsuccess && req.onsuccess();
+        else if (how === 'error') req.onerror && req.onerror();
+        else {
+          req.onblocked && req.onblocked();
+          if (how === 'blocked-then-success') setTimeout(() => req.onsuccess && req.onsuccess(), 5);
+        }
+      }, 0);
+      return req;
+    },
+  };
+}
+
+test('labtoolsClearAllData: removes only LabTools keys from both storages and deletes its databases', async () => {
+  const ls = makeLocalStorage();
+  const ss = makeLocalStorage();
+  for (const k of ['labtools:a:v1', 'labtools:recent-tools:v1', 'bca-plate-state', 'other-site:x']) ls.setItem(k, '1');
+  for (const k of ['labtools:qpcr-analysis:pending-wb:v1', 'other-site:y']) ss.setItem(k, '1');
+  const idb = fakeIndexedDB({ 'labtools-export-dir': 'blocked-then-success' });
+  const ctx = loadBrowserJs(FILE, [], { globals: { localStorage: ls, sessionStorage: ss, indexedDB: idb, console: quietConsole } });
+
+  assert.equal(ctx.labtoolsCountStoredKeys(), 4);
+  const r = await ctx.labtoolsClearAllData();
+  assert.equal(r.keys, 4);
+  assert.deepEqual([...ls._map.keys()], ['other-site:x']);
+  assert.deepEqual([...ss._map.keys()], ['other-site:y']);
+  assert.equal(j(idb.calls), j(['labtools-workbench', 'labtools-export-dir']));
+  assert.equal(j(r.databases), j([{ name: 'labtools-workbench', status: 'deleted' }, { name: 'labtools-export-dir', status: 'deleted' }]));
+  assert.equal(ctx.labtoolsCountStoredKeys(), 0);
+});
+
+test('labtoolsClearAllData: reports blocked and failed databases, and works without storage or IndexedDB', async () => {
+  const idb = fakeIndexedDB({ 'labtools-workbench': 'blocked', 'labtools-export-dir': 'error' });
+  const ctx = loadBrowserJs(FILE, [], { globals: { indexedDB: idb, console: quietConsole } });
+  const r = await ctx.labtoolsClearAllData({ blockedWaitMs: 10 });
+  assert.equal(j(r), j({ keys: 0, databases: [{ name: 'labtools-workbench', status: 'blocked' }, { name: 'labtools-export-dir', status: 'failed' }] }));
+
+  const bare = loadBrowserJs(FILE, [], { globals: { console: quietConsole } });
+  const r2 = await bare.labtoolsClearAllData();
+  assert.equal(j(r2.databases.map((d) => d.status)), j(['unsupported', 'unsupported']));
+  assert.equal(bare.labtoolsCountStoredKeys(), 0);
 });
 
 test('labtoolsAutosave: envelope, restore, debounce, version mismatch, clear', async () => {

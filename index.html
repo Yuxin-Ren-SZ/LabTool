@@ -200,6 +200,26 @@
     .hub-roadmap-name { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
     .hub-roadmap-summary { font-size: var(--fs-xs); line-height: 1.45; color: var(--text-secondary); }
 
+    /* App-bar GitHub link */
+    .hub-github-icon { width: 16px; height: 16px; flex-shrink: 0; fill: currentColor; }
+
+    /* Data on this device */
+    .hub-data {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-3) var(--sp-5);
+      padding: var(--sp-4);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      background: var(--surface-subtle);
+    }
+    .hub-data-text { flex: 1 1 320px; max-width: 70ch; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-secondary); }
+    .hub-data-text strong { color: var(--text); }
+    .hub-data .hub-data-clear { border-color: var(--red-border-input); color: var(--red-dark); }
+    .hub-data .hub-data-clear:hover { border-color: var(--red); background: var(--red-bg); }
+
     @media (max-width: 599.98px) {
       .hub-main { padding-top: var(--sp-6); }
       .hub-title { font-size: var(--fs-2xl); }
@@ -213,13 +233,21 @@
       .hub-flow { padding: var(--sp-3); background: var(--surface-subtle); }
       .hub-cats { grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
     }
+    @media (max-width: 479.98px) {
+      .hub-github-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+    }
   </style>
 </head>
 <body data-tool="hub">
 
   <header class="lt-appbar">
     <a class="lt-appbar-brand" href="index.html" aria-current="page"><span aria-hidden="true">🔬</span>LabTools</a>
-    <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+    <div class="lt-appbar-actions" data-lt-appbar-actions>
+      <a class="lt-btn lt-btn-ghost lt-btn-sm hub-github" id="hubGithub" href="https://github.com/Yuxin-Ren-SZ/LabTool"
+         target="_blank" rel="noopener" title="Source code on GitHub (opens in a new tab)">
+        <svg class="hub-github-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg><span class="hub-github-label">GitHub</span>
+      </a>
+    </div>
   </header>
 
   <main class="lt-main hub-main" id="main">
@@ -281,6 +309,16 @@
         <ul class="hub-roadmap-list" id="hubRoadmapList"></ul>
       </details>
     </section>
+
+    <section class="hub-section" id="hubDataSection" aria-labelledby="hubDataTitle">
+      <div class="hub-section-head">
+        <h2 class="hub-section-title" id="hubDataTitle">Data on this device</h2>
+      </div>
+      <div class="hub-data">
+        <p class="hub-data-text">Sessions, protocols, logs, templates and Workbench items are saved <strong>in this browser only</strong>. Nothing is uploaded. Clear it all to start fresh.</p>
+        <button class="lt-btn lt-btn-secondary lt-btn-sm hub-data-clear" type="button" id="hubClearAll">Clear all data…</button>
+      </div>
+    </section>
   </main>
 
   <footer class="lt-footer">
@@ -306,6 +344,7 @@
       var recentSection = document.getElementById('hubRecent');
       var flowsSection = document.getElementById('hubFlows');
       var roadmapSection = document.getElementById('hubRoadmapSection');
+      var dataSection = document.getElementById('hubDataSection');
       var toolsTitle = document.getElementById('hubToolsTitle');
 
       // Fold case, accents and a few lab symbols so "ΔΔCq" matches "ddcq".
@@ -460,6 +499,7 @@
         recentSection.hidden = searching || !recentSection.dataset.has;
         flowsSection.hidden = searching;
         roadmapSection.hidden = searching;
+        dataSection.hidden = searching;
         toolsTitle.textContent = searching
           ? (matches ? matches + ' matching tool' + (matches === 1 ? '' : 's') : 'No matches')
           : 'All tools';
@@ -502,6 +542,76 @@
           '</span><span><span class="hub-roadmap-name">' + esc(r.name) + '</span>' +
           '<span class="hub-roadmap-summary">' + esc(r.summary) + '</span></span></li>';
       }).join('');
+
+      // ── Clear all data ───────────────────────────────────────────────────
+      // Deletes every LabTools key and database in this browser after the
+      // user types the confirmation phrase, then reloads; the result toast
+      // survives the reload through a one-shot sessionStorage flag.
+      var CLEAR_PHRASE = 'clear all data';
+      var CLEARED_FLAG = 'labtools:hub:cleared';
+      var clearBtn = document.getElementById('hubClearAll');
+
+      function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+      clearBtn.addEventListener('click', function () {
+        var wb = window.workbench;
+        var wbCount = wb && typeof wb.getAll === 'function'
+          ? wb.getAll().then(function (items) { return items.length; }, function () { return 0; })
+          : Promise.resolve(0);
+        wbCount.then(function (items) {
+          var keys = window.labtoolsCountStoredKeys();
+          var found = keys || items
+            ? 'Found ' + plural(keys, 'saved setting or session', 'saved settings and sessions') +
+              ' and ' + plural(items, 'Workbench item', 'Workbench items') + '.'
+            : 'Nothing is saved right now.';
+          return window.labtoolsConfirmDialog({
+            title: 'Clear all LabTools data?',
+            message: 'This permanently deletes everything LabTools saved in this browser: sessions and ' +
+              'settings, Workbench items, protocols, dose and dilution logs, label templates and presets. ' +
+              'It can’t be undone.\n\n' + found + ' Export anything you want to keep and close other ' +
+              'LabTools tabs first.',
+            confirmText: 'Clear all data',
+            danger: true,
+            confirmPhrase: CLEAR_PHRASE,
+          });
+        }).then(function (ok) {
+          if (!ok) return null;
+          clearBtn.disabled = true;
+          // Empty the Workbench through its API first so open tabs refresh their drawers.
+          var emptied = wb && typeof wb.clear === 'function'
+            ? wb.clear().catch(function () { /* the database delete below still runs */ })
+            : Promise.resolve();
+          return emptied.then(function () { return window.labtoolsClearAllData(); }).then(function (r) {
+            var bad = r.databases.filter(function (d) { return d.status === 'failed'; }).length;
+            var blocked = r.databases.filter(function (d) { return d.status === 'blocked'; }).length;
+            try {
+              window.sessionStorage.setItem(CLEARED_FLAG, bad ? 'failed' : blocked ? 'blocked' : 'ok');
+            } catch (_) { /* toast is lost; the clear still happened */ }
+            window.location.reload();
+          });
+        }).catch(function (err) {
+          console.error('Clear all data failed:', err);
+          clearBtn.disabled = false;
+          window.labtoolsToast('Couldn’t clear all data — try again', { tone: 'danger' });
+        });
+      });
+
+      (function announceCleared() {
+        var flag = null;
+        try {
+          flag = window.sessionStorage.getItem(CLEARED_FLAG);
+          window.sessionStorage.removeItem(CLEARED_FLAG);
+        } catch (_) { return; }
+        if (flag === 'ok') {
+          window.labtoolsToast('All LabTools data cleared', { tone: 'success' });
+        } else if (flag === 'blocked') {
+          window.labtoolsToast('Data cleared. The Workbench finishes clearing once other LabTools tabs are closed.',
+            { tone: 'warn', duration: 8000 });
+        } else if (flag === 'failed') {
+          window.labtoolsToast('Saved settings cleared, but the browser refused to delete the Workbench database',
+            { tone: 'danger', duration: 8000 });
+        }
+      })();
 
       renderRecent();
       if (search.value) applySearch();   // browsers may restore the field on back-navigation

@@ -402,11 +402,21 @@ labtoolsAutosave({ key, getState, applyState, debounceMs = 400, version = 1 })
       saveNow(),
       clear() }
   // Stored envelope: { v: version, savedAt, state }. Mismatched version → ignored.
+
+labtoolsIsOwnStorageKey(key) → boolean   // `labtools:`/`-`/`.`/`_` prefix or LABTOOLS_EXTRA_STORAGE_KEYS
+labtoolsCountStoredKeys() → number        // LabTools keys in localStorage + sessionStorage
+labtoolsClearAllData({ blockedWaitMs = 3000 } = {})
+  → Promise<{ keys, databases: [{ name, status: 'deleted'|'blocked'|'failed'|'unsupported' }] }>
+  // The hub's "Clear all data": removes LabTools keys from both storages and
+  // deletes LABTOOLS_DATABASES. Other sites' keys on the origin are kept.
 ```
 
 Storage key convention: `labtools:<tool-id>:<purpose>:v<n>`
 (e.g. `labtools:cell-count:session:v1`). Existing keys keep their names; if a
-key must change, read the old key once and migrate.
+key must change, read the old key once and migrate. A key outside the
+`labtools` prefix must be listed in `LABTOOLS_EXTRA_STORAGE_KEYS`, and a new
+IndexedDB database in `LABTOOLS_DATABASES`, or "Clear all data" misses it
+(`tests/unit/common.test.mjs` checks every `*KEY = '…'` constant).
 
 ### 6.2 `labtools-ui.js`
 ```js
@@ -441,7 +451,9 @@ labtoolsNumberSteppers(root)                         // enhance every .lt-number
 labtoolsEnterAdvances(root, { onLast } = {})         // Enter in an input/select focuses the next field
 labtoolsCopyButton(button, getText)                  // copies, shows "Copied" feedback, toast on failure
 labtoolsPromptDialog({ title, label, value = '', confirmText = 'Save', placeholder }) → Promise<string|null>
-labtoolsConfirmDialog({ title, message, confirmText = 'Confirm', danger = false }) → Promise<boolean>
+labtoolsConfirmDialog({ title, message, confirmText = 'Confirm', danger = false, confirmPhrase }) → Promise<boolean>
+  // confirmPhrase: a field the user must type the phrase into (exact, case-
+  // sensitive) before the (red) confirm button enables — for irreversible actions.
 labtoolsRestoreNotice(container, { savedAt, onStartFresh, message }) → { dismiss() }
   // Inserts a .lt-restore notice as the container's first child.
 labtoolsInitPage()                                   // auto-runs on DOMContentLoaded:
@@ -647,7 +659,9 @@ for spreadsheets uses TSV.
 ### 7.6 Destructive actions
 Use `labtoolsConfirmDialog({ danger: true })`. Prefer undo for frequent
 actions (deleting a row, clearing wells): perform immediately, then toast
-with an Undo action when the tool supports history.
+with an Undo action when the tool supports history. For an irreversible,
+far-reaching action (the hub's "Clear all data") add `confirmPhrase` so the
+user types a phrase before it runs.
 
 ### 7.7 Keyboard & accessibility checklist
 - Every interactive element is a `<button>`, `<a>`, or form control.

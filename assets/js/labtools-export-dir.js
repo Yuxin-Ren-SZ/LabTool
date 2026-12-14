@@ -98,7 +98,13 @@ var labtoolsExportDir = (function () {
     dbPromise = new Promise(function (resolve, reject) {
       var req = indexedDB.open(DB_NAME, 1);
       req.onupgradeneeded = function () { req.result.createObjectStore(STORE); };
-      req.onsuccess = function () { resolve(req.result); };
+      req.onsuccess = function () {
+        var db = req.result;
+        // Let go when another tab deletes or upgrades the database (the hub's
+        // "Clear all data"), so its request is not blocked; reopen on next use.
+        db.onversionchange = function () { db.close(); dbPromise = null; };
+        resolve(db);
+      };
       req.onerror = function () { reject(req.error); };
     }).catch(function (err) { dbPromise = null; throw err; });
     return dbPromise;

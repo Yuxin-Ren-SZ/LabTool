@@ -1156,18 +1156,30 @@
    * confirm button is red and Cancel gets initial focus. Escape cancels;
    * backdrop clicks are ignored. Falls back to window.confirm without <dialog>.
    *
+   * With `confirmPhrase` (for irreversible actions) the dialog adds a field
+   * and the confirm button stays disabled until the user types the phrase
+   * exactly (case-sensitive, outer spaces ignored); the field gets initial
+   * focus. Without <dialog> it falls back to window.prompt.
+   *
    * @param {{
    *   title?: string, message?: string, confirmText?: string,
-   *   cancelText?: string, danger?: boolean
+   *   cancelText?: string, danger?: boolean, confirmPhrase?: string
    * }} [opts]
    * @returns {Promise<boolean>}
    */
   function labtoolsConfirmDialog(opts) {
     var o = opts || {};
     var title = o.title || 'Are you sure?';
+    var phrase = o.confirmPhrase ? String(o.confirmPhrase) : '';
     if (!supportsDialog()) {
+      if (phrase) {
+        var typed = window.prompt((o.message ? title + '\n\n' + o.message : title) +
+          '\n\nType “' + phrase + '” to confirm.', '');
+        return Promise.resolve(typed !== null && typed !== undefined && String(typed).trim() === phrase);
+      }
       return Promise.resolve(!!window.confirm(o.message ? title + '\n\n' + o.message : title));
     }
+    if (phrase) return confirmWithPhrase(o, title, phrase);
     var built = buildDialog(title);
     var form = built.form;
     if (o.message) {
@@ -1186,6 +1198,63 @@
     actions.cancel.addEventListener('click', function () { result = false; built.dlg.close(); });
     built.dlg.addEventListener('cancel', function () { result = false; });
     return runDialog(built.dlg, o.danger ? actions.cancel : actions.ok, function () { return result; });
+  }
+
+  /** labtoolsConfirmDialog with a typed confirmation phrase (see there). */
+  function confirmWithPhrase(o, title, phrase) {
+    var built = buildDialog(title);
+    var form = built.form;
+    if (o.message) {
+      var p = document.createElement('p');
+      p.className = 'lt-dialog-message';
+      p.id = uid('lt-dialog-desc');
+      p.textContent = o.message;
+      form.appendChild(p);
+      built.dlg.setAttribute('aria-describedby', p.id);
+    }
+    var field = document.createElement('div');
+    field.className = 'lt-field';
+    var inputId = uid('lt-dialog-input');
+    var lab = document.createElement('label');
+    lab.className = 'lt-label';
+    lab.setAttribute('for', inputId);
+    lab.appendChild(document.createTextNode('To confirm, type '));
+    var code = document.createElement('strong');
+    code.className = 'lt-dialog-phrase';
+    code.textContent = phrase;
+    lab.appendChild(code);
+    lab.appendChild(document.createTextNode(' below'));
+    var input = document.createElement('input');
+    input.className = 'lt-input';
+    input.id = inputId;
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.setAttribute('autocapitalize', 'off');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('data-lt-confirm-phrase', '');
+    field.appendChild(lab);
+    field.appendChild(input);
+    form.appendChild(field);
+    var actions = buildActions(o.cancelText || 'Cancel', o.confirmText || 'Confirm',
+      o.danger === false ? 'lt-btn-primary' : 'lt-btn-danger');
+    form.appendChild(actions.row);
+
+    function matches() { return input.value.trim() === phrase; }
+    function sync() { actions.ok.disabled = !matches(); }
+    sync();
+    input.addEventListener('input', sync);
+
+    var result = false;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!matches()) { input.focus(); return; }
+      result = true;
+      built.dlg.close();
+    });
+    actions.cancel.addEventListener('click', function () { result = false; built.dlg.close(); });
+    built.dlg.addEventListener('cancel', function () { result = false; });
+    return runDialog(built.dlg, input, function () { return result; });
   }
 
   // ─── Restore notice ───────────────────────────────────────────────────────

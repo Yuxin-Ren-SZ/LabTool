@@ -954,6 +954,119 @@ var labtoolsStore = {
   },
 };
 
+// ─── Clear all data ──────────────────────────────────────────────────────────
+
+/**
+ * Storage keys LabTools writes outside the `labtools…` prefix (older or
+ * tool-specific names). Keep in step with the tools when adding a key.
+ * @type {string[]}
+ */
+var LABTOOLS_EXTRA_STORAGE_KEYS = ['bca-plate-state', 'bca-manual-state', 'rt-calc-state', '_wb_sync'];
+
+/**
+ * IndexedDB databases LabTools creates (Workbench, export folders).
+ * @type {string[]}
+ */
+var LABTOOLS_DATABASES = ['labtools-workbench', 'labtools-export-dir'];
+
+/**
+ * Whether a localStorage/sessionStorage key belongs to LabTools: the
+ * `labtools:`, `labtools-`, `labtools.` or `labtools_` prefixes, or one of
+ * LABTOOLS_EXTRA_STORAGE_KEYS. Other sites on the same origin (GitHub Pages
+ * project sites, file://) are left alone.
+ * @param {string} key
+ * @returns {boolean}
+ */
+function labtoolsIsOwnStorageKey(key) {
+  if (typeof key !== 'string') return false;
+  return /^labtools[:.\-_]/.test(key) || LABTOOLS_EXTRA_STORAGE_KEYS.indexOf(key) !== -1;
+}
+
+/**
+ * The LabTools keys present in one Storage area.
+ * @param {Storage|null} s
+ * @returns {string[]}
+ * @private
+ */
+function _labtoolsOwnKeys(s) {
+  const out = [];
+  if (!s) return out;
+  try {
+    for (let i = 0; i < s.length; i++) {
+      const k = s.key(i);
+      if (labtoolsIsOwnStorageKey(k)) out.push(k);
+    }
+  } catch (_) { /* access denied */ }
+  return out;
+}
+
+/** @returns {Storage|null} @private */
+function _labtoolsSessionStorage() {
+  try {
+    if (typeof window !== 'undefined' && window && window.sessionStorage) return window.sessionStorage;
+  } catch (_) { /* access denied */ }
+  try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage) return sessionStorage;
+  } catch (_) { /* access denied */ }
+  return null;
+}
+
+/**
+ * Count the LabTools keys in localStorage and sessionStorage (for the
+ * confirmation message before labtoolsClearAllData).
+ * @returns {number}
+ */
+function labtoolsCountStoredKeys() {
+  return _labtoolsOwnKeys(_labtoolsStorage()).length + _labtoolsOwnKeys(_labtoolsSessionStorage()).length;
+}
+
+/**
+ * Delete everything LabTools keeps in this browser: its localStorage and
+ * sessionStorage keys (see labtoolsIsOwnStorageKey) and its IndexedDB
+ * databases (LABTOOLS_DATABASES). Keys of other sites on the same origin are
+ * kept. Never rejects.
+ *
+ * A database another open LabTools tab still holds is "blocked": the browser
+ * finishes deleting it once that tab closes or lets go, and the promise
+ * resolves after `blockedWaitMs` without waiting for it.
+ *
+ * @param {{blockedWaitMs?: number}} [opts]
+ * @returns {Promise<{keys: number, databases: Array<{name: string, status: string}>}>}
+ *   status is 'deleted', 'blocked', 'failed' or 'unsupported'
+ */
+function labtoolsClearAllData(opts) {
+  const o = opts || {};
+  const wait = o.blockedWaitMs === undefined ? 3000 : o.blockedWaitMs;
+  let keys = 0;
+  [_labtoolsStorage(), _labtoolsSessionStorage()].forEach(function (s) {
+    _labtoolsOwnKeys(s).forEach(function (k) {
+      try { s.removeItem(k); keys++; } catch (_) { /* ignore */ }
+    });
+  });
+
+  let idb = null;
+  try { idb = typeof indexedDB !== 'undefined' ? indexedDB : null; } catch (_) { idb = null; }
+
+  return Promise.all(LABTOOLS_DATABASES.map(function (name) {
+    if (!idb || typeof idb.deleteDatabase !== 'function') return Promise.resolve({ name: name, status: 'unsupported' });
+    return new Promise(function (resolve) {
+      let done = false;
+      let timer = null;
+      function finish(status) {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        resolve({ name: name, status: status });
+      }
+      let req;
+      try { req = idb.deleteDatabase(name); } catch (_) { finish('failed'); return; }
+      req.onsuccess = function () { finish('deleted'); };
+      req.onerror = function () { finish('failed'); };
+      req.onblocked = function () { timer = setTimeout(function () { finish('blocked'); }, wait); };
+    });
+  })).then(function (databases) { return { keys: keys, databases: databases }; });
+}
+
 /**
  * Autosave a tool's working state to localStorage (DESIGN-GUIDE §7.1).
  *
