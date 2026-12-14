@@ -2080,7 +2080,7 @@
     scheduleSave();
   }
 
-  // ── Reset / Start over ────────────────────────────────────────────────────
+  // ── Reset ─────────────────────────────────────────────────────────────
 
   function resetAll(skipConfirm) {
     var perform = function () {
@@ -2148,9 +2148,9 @@
     }
 
     labtoolsConfirmDialog({
-      title: 'Start over?',
+      title: 'Reset the assay?',
       message: 'This clears the loaded plate, well assignments, and manual entries.',
-      confirmText: 'Start over',
+      confirmText: 'Reset',
       danger: true,
     }).then(function (ok) {
       if (ok) perform();

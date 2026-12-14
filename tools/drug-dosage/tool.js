@@ -1507,9 +1507,9 @@
   function onStartOver() {
     var gate = draftHasData() || opHasData()
       ? labtoolsConfirmDialog({
-        title: 'Start over?',
+        title: 'Reset the editor?',
         message: 'This clears the protocol editor and the animal fields. Your saved library and the log are kept.',
-        confirmText: 'Start over', danger: true,
+        confirmText: 'Reset', danger: true,
       })
       : Promise.resolve(true);
     gate.then(function (ok) {

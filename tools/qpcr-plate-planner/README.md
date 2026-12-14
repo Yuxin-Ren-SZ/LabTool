@@ -62,7 +62,7 @@ Everything stays in the browser.
 
 | Key | What |
 |---|---|
-| `labtools:qpcr-plate-planner:session:v1` | autosaved factors, genes, skips and options (restored with a notice; cleared by *Start over*) |
+| `labtools:qpcr-plate-planner:session:v1` | autosaved factors, genes, skips and options (restored with a notice; cleared by *Reset*) |
 | IndexedDB `labtools-workbench` | layouts you save to the Workbench |
 
 ## Code

@@ -188,9 +188,12 @@ it can be added later.
 - Only include the Workbench Save/Load buttons the tool supports. Order:
   **Load** then **Save**. Tool-specific actions (Reset, Help, Print) follow,
   separated by `.lt-page-actions-sep`.
-- **Reset / Start over** lives in the page header actions as
+- **Reset** lives in the page header actions as
   `lt-btn lt-btn-ghost lt-btn-sm`, always behind a confirm dialog when there is
-  data to lose.
+  data to lose. Every tool labels it **Reset** (not "Start over" or "Clear all",
+  which reads like the hub's "Clear all data"). The dialog title names what is
+  reset ("Reset the layout?"), the message says what is discarded and what is
+  kept, and the confirm button says **Reset** (D-27).
 
 ### 4.1 Layout variants (`.lt-main--*`)
 

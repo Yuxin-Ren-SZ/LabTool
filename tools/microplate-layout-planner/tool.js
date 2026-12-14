@@ -31,6 +31,7 @@
   let saver = null;
   let dropzone = null;
   let restoreNotice = null;
+  let inspectorTabs = null;
   let svgClipSeq = 0;
   const seg = {};
   const els = {};
@@ -740,13 +741,23 @@
     return { ok: true, opts };
   }
 
+  /** "A1–A3" for a filled rectangle, else "5 wells". */
+  function rangeText(ids) {
+    if (!ids.length) return 'no wells';
+    if (ids.length === 1) return ids[0];
+    let r0 = Infinity; let r1 = -1; let c0 = Infinity; let c1 = -1;
+    for (const id of ids) {
+      const p = labtoolsParseWellId(id);
+      r0 = Math.min(r0, p.row); r1 = Math.max(r1, p.row); c0 = Math.min(c0, p.col); c1 = Math.max(c1, p.col);
+    }
+    return (r1 - r0 + 1) * (c1 - c0 + 1) === ids.length
+      ? labtoolsWellId(r0, c0) + '–' + labtoolsWellId(r1, c1)
+      : plural(ids.length, 'well');
+  }
+
   function renderFill() {
     const fid = resolveSeriesField();
-    syncSelect(els.seriesField, state.fields.map((f) => ({ value: f.id, label: f.name })), fid);
-    const factor = Number(seg.repFactor ? seg.repFactor.get() : 3) || 3;
-    const dir = seg.repDir ? seg.repDir.get() : 'across';
-    const copies = factor - 1;
-    els.repHelp.textContent = 'Each selected well is copied into the next ' + plural(copies, 'well') + ' ' + dir + '.';
+    syncSelect(els.seriesField, state.fields.map((f) => ({ value: f.id, label: f.name + (f.kind === 'category' ? ' (category)' : '') })), fid);
     const isDil = (seg.seriesMode ? seg.seriesMode.get() : 'numbered') === 'dilution';
     els.seriesStepField.hidden = isDil;
     els.seriesFactorField.hidden = !isDil;
@@ -754,8 +765,42 @@
   }
 
   function renderFillButtons() {
-    const n = selectedIds().length;
-    els.repBtn.disabled = n === 0 || overview;
+    const ids = overview ? [] : selectedIds();
+    const n = ids.length;
+
+    // What the fill tools will act on
+    els.fillStatus.textContent = overview
+      ? 'Open a single plate to use the fill tools.'
+      : n ? 'Using the selection: ' + describeIds(ids).replace(/ selected/, '') + '.'
+        : 'Select wells on the plate first. Fill tools work on the selection.';
+    els.fillStatus.classList.toggle('is-ready', n > 0);
+
+    // Replicate: a worked example from the real selection, plus overwrite/edge warnings
+    const factor = Number(seg.repFactor ? seg.repFactor.get() : 3) || 3;
+    const dir = seg.repDir ? seg.repDir.get() : 'across';
+    const copies = factor - 1;
+    const where = dir === 'down' ? 'below' : 'to the right';
+    const copyText = plural(copies, 'copy', 'copies') + ' ' + where;
+    const plan = n ? C.replicatePlan(state, AP().id, ids, { factor, direction: dir }) : null;
+    if (!plan) {
+      const eg = ['S1', 'S2', 'S3'];
+      const out = [];
+      for (const v of eg) for (let k = 0; k < factor; k++) out.push(v);
+      els.repHelp.textContent = 'Each well gets ' + copyText + '. Example: S1 S2 S3 ' +
+        (dir === 'down' ? 'in a column' : 'in a row') + ' → ' + out.join(' ') + '.';
+    } else {
+      els.repHelp.textContent = rangeText(ids) + ' → ' + rangeText(plan.targets) +
+        ': each well gets ' + copyText + '. The other selected wells shift ' + (dir === 'down' ? 'down' : 'right') + ' to make room.';
+    }
+    const warns = [];
+    if (plan && plan.overwrites) warns.push('Replaces data in ' + plural(plan.overwrites, 'well') + ' outside the selection.');
+    if (plan && plan.skipped) warns.push(plural(plan.skipped, 'copy', 'copies') + ' would fall off the plate and are skipped.');
+    els.repWarn.textContent = warns.join(' ');
+    els.repWarn.hidden = !warns.length;
+    els.repBtn.disabled = !plan || !plan.targets.length;
+    els.repBtn.textContent = plan ? 'Replicate ' + plural(n, 'well') + ' into ' + plural(plan.targets.length, 'well') : 'Replicate';
+
+    // Series: a well-by-well preview
     const parsed = readSeriesOpts();
     if (!parsed.ok) {
       els.seriesMsg.textContent = parsed.error;
@@ -765,11 +810,20 @@
       return;
     }
     els.seriesMsg.textContent = '';
-    const count = n > 0 ? Math.min(n, 5) : 4;
-    const vals = C.seriesValues(parsed.opts, count);
-    const more = n > 5 || n === 0;
-    els.seriesPreview.textContent = 'Preview: ' + vals.join(', ') + (more ? ', …' : '');
-    els.seriesBtn.disabled = n === 0 || overview || !parsed.opts.fieldId;
+    const field = C.getField(state, parsed.opts.fieldId);
+    const catNote = field && field.kind === 'category' ? ' New names are added as ' + field.name + ' values.' : '';
+    if (!n) {
+      els.seriesPreview.textContent = 'Gives ' + C.seriesValues(parsed.opts, 4).join(', ') + ', …' + catNote;
+    } else {
+      const wells = C.orderWells(ids, parsed.opts.direction);
+      const vals = C.seriesValues(parsed.opts, wells.length);
+      const pair = (i) => wells[i] + ' = ' + vals[i];
+      const shown = wells.length <= 4
+        ? wells.map((w, i) => pair(i))
+        : [pair(0), pair(1), pair(2), '…', pair(wells.length - 1)];
+      els.seriesPreview.textContent = shown.join(', ') + '.' + catNote;
+    }
+    els.seriesBtn.disabled = n === 0 || !parsed.opts.fieldId;
     els.seriesBtn.textContent = n ? 'Fill ' + plural(n, 'well') : 'Fill series';
   }
 
@@ -786,8 +840,10 @@
     if (res && res.targets.length) {
       selection.set(res.targets);
       pulseWells(res.targets);
-      status('Replicated into ' + plural(res.targets.length, 'well') +
-        (res.skipped ? ' (' + res.skipped + ' off-plate skipped)' : '') + '.', 'success');
+      const notes = [];
+      if (res.overwrites) notes.push(res.overwrites + ' replaced');
+      if (res.skipped) notes.push(res.skipped + ' off-plate skipped');
+      undoToast('Replicated into ' + plural(res.targets.length, 'well') + (notes.length ? ' (' + notes.join(', ') + ')' : '') + '.', 'success');
     }
   }
 
@@ -810,51 +866,84 @@
   }
 
   // ── Inspector: Fields editor ─────────────────────────────────────────────
+  /** Distinct text values per text field, across all plates. */
+  function textValueCounts() {
+    const sets = new Map();
+    for (const p of state.plates) {
+      for (const w of Object.keys(p.assignments)) {
+        const rec = p.assignments[w];
+        for (const k of Object.keys(rec)) {
+          if (!sets.has(k)) sets.set(k, new Set());
+          sets.get(k).add(String(rec[k]));
+        }
+      }
+    }
+    return sets;
+  }
+
+  function paintWithField(fieldId) {
+    if (state.activeFieldId !== fieldId) setUi((s) => { s.activeFieldId = fieldId; });
+    if (inspectorTabs) inspectorTabs.select('paint');
+    els.activeField.focus();
+  }
+
   function renderFields() {
     const catCount = C.categoryFields(state).length;
+    const distinct = textValueCounts();
     reconcile(els.fieldList, state.fields, (f) => f.id, (f) => {
       const row = document.createElement('div');
       row.className = 'mp-field';
       row.innerHTML =
-        '<button type="button" class="lt-badge mp-field-kind"></button>' +
-        '<input type="text" class="lt-input lt-input-sm mp-field-name" maxlength="32" autocomplete="off" />' +
-        '<span class="lt-count"></span>' +
-        '<button type="button" class="lt-btn lt-btn-ghost lt-btn-sm lt-btn-icon mp-field-del" title="Delete field">×</button>';
-      const kindBtn = row.querySelector('.mp-field-kind');
+        '<div class="mp-field-top">' +
+          '<input type="text" class="lt-input lt-input-sm mp-field-name" maxlength="32" autocomplete="off" />' +
+          '<span class="mp-field-count"></span>' +
+          '<button type="button" class="lt-btn lt-btn-ghost lt-btn-sm lt-btn-icon mp-field-del">×</button>' +
+        '</div>' +
+        '<div class="mp-field-meta">' +
+          '<span class="lt-badge mp-field-kind"></span>' +
+          '<span class="mp-field-values"></span>' +
+          '<button type="button" class="lt-btn lt-btn-ghost lt-btn-sm mp-field-paint">Paint</button>' +
+        '</div>';
       const nameInput = row.querySelector('.mp-field-name');
-      const delBtn = row.querySelector('.mp-field-del');
-      const activateField = () => {
-        if (state.activeFieldId !== row.dataset.key) {
-          setUi((s) => { s.activeFieldId = row.dataset.key; });
-        }
-      };
-      row.addEventListener('click', (e) => {
-        if (e.target.closest('.mp-field-del')) return;
-        activateField();
-      });
-      nameInput.addEventListener('focus', activateField);
       liveEdit(
         nameInput,
         () => { const cur = C.getField(state, row.dataset.key); return cur ? cur.name : ''; },
         (v) => C.renameField(state, row.dataset.key, v),
         () => 'Rename field'
       );
-      delBtn.addEventListener('click', () => deleteFieldAction(row.dataset.key));
+      row.querySelector('.mp-field-del').addEventListener('click', () => deleteFieldAction(row.dataset.key));
+      row.querySelector('.mp-field-paint').addEventListener('click', () => paintWithField(row.dataset.key));
       return row;
     }, (row, f) => {
-      row.classList.toggle('is-active', f.id === state.activeFieldId);
-      const kindBtn = row.querySelector('.mp-field-kind');
+      const active = f.id === state.activeFieldId;
+      row.classList.toggle('is-active', active);
+      row.title = active ? 'This is the field the Paint tab is using' : '';
       const isCat = f.kind === 'category';
-      kindBtn.textContent = isCat ? 'Cat' : 'Text';
-      kindBtn.className = 'lt-badge mp-field-kind ' + (isCat ? 'lt-badge-blue' : 'lt-badge-default');
-      kindBtn.title = (isCat ? 'Category' : 'Text') + ' field · click to paint with it';
+      const kind = row.querySelector('.mp-field-kind');
+      kind.textContent = isCat ? 'Category' : 'Text';
+      kind.className = 'lt-badge mp-field-kind ' + (isCat ? 'lt-badge-blue' : 'lt-badge-default');
       const nameInput = row.querySelector('.mp-field-name');
       setValue(nameInput, f.name);
       nameInput.setAttribute('aria-label', 'Rename field ' + f.name);
+      nameInput.title = 'Click to rename';
       const used = C.fieldUsage(state, f.id);
-      const countEl = row.querySelector('.lt-count');
-      countEl.textContent = String(used);
-      countEl.title = plural(used, 'assigned well');
+      const countEl = row.querySelector('.mp-field-count');
+      countEl.textContent = plural(used, 'well');
+      countEl.title = plural(used, 'well') + ' with a ' + f.name + ' value' + (state.plates.length > 1 ? ', all plates' : '');
+      let values;
+      if (isCat) {
+        const names = C.cats(state, f.id).map((c) => c.name);
+        values = names.length ? plural(names.length, 'value') + ': ' + names.join(', ') : 'No values yet. Add them on the Paint tab.';
+      } else {
+        const d = distinct.has(f.id) ? distinct.get(f.id).size : 0;
+        values = d ? plural(d, 'different value') : 'Not used yet';
+      }
+      const valuesEl = row.querySelector('.mp-field-values');
+      valuesEl.textContent = values;
+      valuesEl.title = values;
+      const paintBtn = row.querySelector('.mp-field-paint');
+      paintBtn.setAttribute('aria-label', 'Paint with ' + f.name);
+      paintBtn.title = 'Open the Paint tab with ' + f.name + ' selected';
       const protectedLast = isCat && catCount <= 1;
       const delBtn = row.querySelector('.mp-field-del');
       delBtn.disabled = protectedLast;
@@ -986,16 +1075,16 @@
 
   async function onReset() {
     const ok = await labtoolsConfirmDialog({
-      title: 'Start over?',
+      title: 'Reset the layout?',
       message: 'This resets all plates, fields and well assignments to a blank 96-well plate. You can undo this.',
-      confirmText: 'Start over',
+      confirmText: 'Reset',
       danger: true,
     });
     if (!ok) return;
-    replaceState(C.defaultState(), 'Start over');
+    replaceState(C.defaultState(), 'Reset');
     setOverview(false);
     setZoom(1);
-    undoToast('Started a fresh 96-well layout.');
+    undoToast('Reset to a blank 96-well layout.');
   }
 
   // ── SVG plate renderer (overview, print, PNG) ────────────────────────────
@@ -1404,7 +1493,9 @@
     els.labelBy = $('label-by');
     els.legendHint = $('legend-hint');
     els.legendList = $('legend-list');
+    els.fillStatus = $('fill-status');
     els.repHelp = $('rep-help');
+    els.repWarn = $('rep-warn');
     els.repBtn = $('replicate-btn');
     els.seriesField = $('series-field');
     els.seriesPrefix = $('series-prefix');
@@ -1466,7 +1557,7 @@
     });
 
     // Segmented controls & inspector tabs
-    labtoolsTabs('#inspector-tabs', { initial: 'paint' });
+    inspectorTabs = labtoolsTabs('#inspector-tabs', { initial: 'paint' });
     seg.mode = labtoolsSegmented('#mode-seg', { value: 'select', onChange: (v) => setMode(v) });
     seg.repFactor = labtoolsSegmented('#rep-factor', { value: '3', onChange: () => renderFill() });
     seg.repDir = labtoolsSegmented('#rep-dir', { value: 'across', onChange: () => renderFill() });

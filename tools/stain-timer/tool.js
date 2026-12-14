@@ -848,9 +848,9 @@
 
   function onStartOver() {
     var busy = hasData() || (state.run && stainRunHasProgress(state.run));
-    var gate = busy ? labtoolsConfirmDialog({ title: 'Start over?',
+    var gate = busy ? labtoolsConfirmDialog({ title: 'Reset the stain timer?',
       message: 'The protocol goes back to the Test run demo and any run in progress is cleared. Saved protocols are kept.',
-      confirmText: 'Start over', danger: true }) : Promise.resolve(true);
+      confirmText: 'Reset', danger: true }) : Promise.resolve(true);
     gate.then(function (ok) { if (ok) startFresh(); });
   }
 

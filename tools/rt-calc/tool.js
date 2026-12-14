@@ -865,7 +865,7 @@
   el.btnReset.addEventListener('click', function () {
     if (!samples.length && isPristine()) { resetAll(); return; }
     labtoolsConfirmDialog({
-      title: 'Start over?',
+      title: 'Reset the calculator?',
       message: samples.length
         ? 'This clears all ' + plural(samples.length, 'sample') + ' and resets the kit and reaction settings.'
         : 'This resets the kit and reaction settings.',

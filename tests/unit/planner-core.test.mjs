@@ -180,6 +180,22 @@ test('replicate: ×3 across expands each column; ×2 down expands rows; edge ski
   assert.equal(edge.skipped, 3);
 });
 
+test('replicatePlan: dry run counts overwrites outside the selection and changes nothing', () => {
+  const s = C.defaultState();
+  C.assign(s, 'p1', ['A1'], 'sample', 'S1');
+  C.assign(s, 'p1', ['A2'], 'sample', 'S2');
+  C.assign(s, 'p1', ['A5'], 'sample', 'X');
+  const before = C.snapshot(s);
+  const plan = C.replicatePlan(s, 'p1', ['A1', 'A2'], { factor: 3, direction: 'across' });
+  eq(plan.targets, ['A1', 'A2', 'A3', 'A4', 'A5', 'A6']);
+  assert.equal(plan.overwrites, 1, 'A5 holds data outside the selection; A2 is a source, not an overwrite');
+  assert.equal(plan.skipped, 0);
+  assert.equal(C.snapshot(s), before, 'plan does not mutate');
+  eq(C.replicatePlan(s, 'p1', ['A11'], { factor: 4 }).skipped, 2);
+  eq(C.replicatePlan(s, 'p1', [], { factor: 3 }).targets, []);
+  assert.equal(C.replicate(s, 'p1', ['A1', 'A2'], { factor: 3 }).overwrites, 1);
+});
+
 test('seriesValues + seriesFill (numbered, dilution, category, direction)', () => {
   eq(C.seriesValues({ prefix: 'S', start: 1, step: 1 }, 3), ['S1', 'S2', 'S3']);
   eq(C.seriesValues({ start: 0.1, step: 0.2 }, 3), ['0.1', '0.3', '0.5']);

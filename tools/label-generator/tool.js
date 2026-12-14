@@ -1556,9 +1556,9 @@
       return;
     }
     labtoolsConfirmDialog({
-      title: 'Start over?',
+      title: 'Reset the labels?',
       message: 'This clears the current data, placement, and layout edits. Your saved templates and browser presets are kept.',
-      confirmText: 'Start over', danger: true,
+      confirmText: 'Reset', danger: true,
     }).then(function (ok) { if (ok) resetWorkspaceDirect(); });
   }
 

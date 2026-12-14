@@ -6,7 +6,7 @@ Per-animal dose hints from **your own** protocols, with an audited dosing log. P
 
 ## Acknowledgement
 
-When the tool is in its initial state (no protocol open, nothing being created), it asks you to confirm the statement above unless you did so in the last **2 hours** in this browser. The check runs before an autosaved session is restored, and again after **Start over**. It never interrupts you while you work.
+When the tool is in its initial state (no protocol open, nothing being created), it asks you to confirm the statement above unless you did so in the last **2 hours** in this browser. The check runs before an autosaved session is restored, and again after **Reset**. It never interrupts you while you work.
 
 ## Step 1: Protocol
 

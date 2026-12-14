@@ -566,7 +566,7 @@
     var snapshot = readParams();
     applyParams(C.defaultParams());
     if (saver) saver.clear();
-    labtoolsToast('Started over', withUndo === false ? {} : {
+    labtoolsToast('Reset', withUndo === false ? {} : {
       action: { label: 'Undo', onAction: function () { applyParams(snapshot); if (saver) saver.schedule(); } },
     });
   }
@@ -651,9 +651,9 @@
     $('qpp-reset').addEventListener('click', function () {
       if (!hasData()) { startOver(false); return; }
       labtoolsConfirmDialog({
-        title: 'Start over?',
+        title: 'Reset the plan?',
         message: 'Clears your factors, genes, skipped combinations and options and returns to the example plan.',
-        confirmText: 'Start over',
+        confirmText: 'Reset',
         danger: true,
       }).then(function (ok) { if (ok) startOver(true); });
     });

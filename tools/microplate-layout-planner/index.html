@@ -50,7 +50,7 @@
           </div>
         </div>
         <span class="lt-page-actions-sep" aria-hidden="true"></span>
-        <button class="lt-btn lt-btn-ghost lt-btn-sm" id="reset-btn" type="button">Start over</button>
+        <button class="lt-btn lt-btn-ghost lt-btn-sm" id="reset-btn" type="button">Reset</button>
       </div>
     </header>
 
@@ -60,8 +60,8 @@
         <button class="lt-btn lt-btn-ghost lt-btn-sm" id="add-plate-btn" type="button">+ Add plate</button>
         <span class="lt-spacer"></span>
         <div class="mp-tool-group" role="group" aria-label="History">
-          <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-icon" id="undo-btn" type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><span aria-hidden="true">↶</span></button>
-          <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-icon" id="redo-btn" type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled><span aria-hidden="true">↷</span></button>
+          <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-icon" id="undo-btn" type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><svg class="lt-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M2 4.5v4h4"/><path d="M14 11.5a6 6 0 0 0-10-4.4L2 8.5"/></svg></button>
+          <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-icon" id="redo-btn" type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled><svg class="lt-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M14 4.5v4h-4"/><path d="M2 11.5a6 6 0 0 1 10-4.4l2 1.4"/></svg></button>
         </div>
         <div class="mp-tool-group" role="group" aria-label="Zoom">
           <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-icon" id="zoom-out-btn" type="button" aria-label="Zoom out" title="Zoom out"><span aria-hidden="true">−</span></button>
@@ -162,85 +162,111 @@
             </div>
 
             <div class="mp-tab-panel" id="panel-fill" role="tabpanel" aria-labelledby="tab-fill" hidden>
-              <h3 class="lt-section-title">Replicates</h3>
-              <div class="mp-fill-row">
-                <div class="lt-segmented" id="rep-factor" aria-label="Replicates">
-                  <button class="lt-segmented-btn" type="button" data-value="2">×2</button>
-                  <button class="lt-segmented-btn active" type="button" data-value="3">×3</button>
-                  <button class="lt-segmented-btn" type="button" data-value="4">×4</button>
-                </div>
-                <div class="lt-segmented" id="rep-dir" aria-label="Replicate direction">
-                  <button class="lt-segmented-btn active" type="button" data-value="across">Across</button>
-                  <button class="lt-segmented-btn" type="button" data-value="down">Down</button>
-                </div>
-              </div>
-              <p class="lt-help" id="rep-help">Each selected well is copied into the next 2 wells across.</p>
-              <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-block" id="replicate-btn" type="button" disabled>Replicate selection</button>
+              <p class="mp-fill-status" id="fill-status" aria-live="polite">Select wells on the plate first. Fill tools work on the selection.</p>
 
-              <h3 class="lt-section-title">Series</h3>
-              <div class="lt-stack lt-stack--sm">
-                <div class="mp-two">
-                  <div class="lt-field">
-                    <label class="lt-label" for="series-field">Field</label>
-                    <select class="lt-select lt-input-sm" id="series-field"></select>
+              <section class="mp-fill-block" aria-labelledby="rep-title">
+                <h3 class="lt-section-title" id="rep-title">Replicate selected wells</h3>
+                <p class="lt-help">Turns every selected well into copies of itself, side by side. Put your samples in first, then replicate.</p>
+                <div class="mp-fill-grid">
+                  <span class="lt-label" id="rep-factor-label">Copies of each well</span>
+                  <div class="lt-segmented lt-segmented--block" id="rep-factor" aria-labelledby="rep-factor-label">
+                    <button class="lt-segmented-btn" type="button" data-value="2">×2</button>
+                    <button class="lt-segmented-btn active" type="button" data-value="3">×3</button>
+                    <button class="lt-segmented-btn" type="button" data-value="4">×4</button>
                   </div>
-                  <div class="lt-field">
-                    <span class="lt-label" id="series-mode-label">Type</span>
-                    <div class="lt-segmented lt-segmented--block" id="series-mode" aria-labelledby="series-mode-label">
-                      <button class="lt-segmented-btn active" type="button" data-value="numbered">1, 2, 3</button>
-                      <button class="lt-segmented-btn" type="button" data-value="dilution">Dilution</button>
-                    </div>
+                  <span class="lt-label" id="rep-dir-label">Copies go</span>
+                  <div class="lt-segmented lt-segmented--block" id="rep-dir" aria-labelledby="rep-dir-label">
+                    <button class="lt-segmented-btn active" type="button" data-value="across">To the right →</button>
+                    <button class="lt-segmented-btn" type="button" data-value="down">Below ↓</button>
+                  </div>
+                </div>
+                <p class="lt-help mp-fill-example" id="rep-help"></p>
+                <p class="lt-field-msg mp-fill-warn" id="rep-warn" hidden></p>
+                <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-block" id="replicate-btn" type="button" disabled>Replicate</button>
+              </section>
+
+              <section class="mp-fill-block" aria-labelledby="series-title">
+                <h3 class="lt-section-title" id="series-title">Number a series</h3>
+                <p class="lt-help">Writes one value per selected well, counting up (S1, S2, S3…) or diluting (100, 50, 25…).</p>
+                <div class="lt-field">
+                  <label class="lt-label" for="series-field">Write into field</label>
+                  <select class="lt-select lt-input-sm" id="series-field"></select>
+                </div>
+                <div class="lt-field">
+                  <span class="lt-label" id="series-mode-label">Series</span>
+                  <div class="lt-segmented lt-segmented--block" id="series-mode" aria-labelledby="series-mode-label">
+                    <button class="lt-segmented-btn active" type="button" data-value="numbered">Count up (+)</button>
+                    <button class="lt-segmented-btn" type="button" data-value="dilution">Dilute (÷)</button>
                   </div>
                 </div>
                 <div class="mp-series-grid">
                   <div class="lt-field">
-                    <label class="lt-label" for="series-prefix">Prefix</label>
+                    <label class="lt-label" for="series-prefix">Text before</label>
                     <input class="lt-input lt-input-sm" id="series-prefix" type="text" maxlength="20" value="S" autocomplete="off" />
                   </div>
                   <div class="lt-field">
-                    <label class="lt-label" for="series-start">Start</label>
+                    <label class="lt-label" for="series-start">First number</label>
                     <input class="lt-input lt-input-sm lt-input-float" id="series-start" type="text" inputmode="decimal" value="1" autocomplete="off" />
                   </div>
                   <div class="lt-field" id="series-step-field">
-                    <label class="lt-label" for="series-step">Step</label>
+                    <label class="lt-label" for="series-step">Add each time</label>
                     <input class="lt-input lt-input-sm lt-input-float" id="series-step" type="text" inputmode="decimal" value="1" autocomplete="off" />
                   </div>
                   <div class="lt-field" id="series-factor-field" hidden>
-                    <label class="lt-label" for="series-factor">Fold</label>
+                    <label class="lt-label" for="series-factor">Divide by (fold)</label>
                     <input class="lt-input lt-input-sm lt-input-float" id="series-factor" type="text" inputmode="decimal" value="2" autocomplete="off" />
                   </div>
                   <div class="lt-field">
-                    <label class="lt-label" for="series-suffix">Suffix</label>
+                    <label class="lt-label" for="series-suffix">Text after <span class="lt-opt">e.g. µM</span></label>
                     <input class="lt-input lt-input-sm" id="series-suffix" type="text" maxlength="20" autocomplete="off" />
                   </div>
-                </div>
-                <div class="mp-fill-row">
-                  <div class="lt-segmented" id="series-dir" aria-label="Series direction">
-                    <button class="lt-segmented-btn active" type="button" data-value="across">Across</button>
-                    <button class="lt-segmented-btn" type="button" data-value="down">Down</button>
-                  </div>
-                  <label class="mp-inline-field" for="series-repeat">Each ×
+                  <div class="lt-field">
+                    <label class="lt-label" for="series-repeat">Wells per value</label>
                     <select class="lt-select lt-input-sm" id="series-repeat">
-                      <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+                      <option value="1">1 (no repeats)</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
                     </select>
-                  </label>
+                  </div>
+                </div>
+                <div class="lt-field">
+                  <span class="lt-label" id="series-dir-label">Order</span>
+                  <div class="lt-segmented lt-segmented--block" id="series-dir" aria-labelledby="series-dir-label">
+                    <button class="lt-segmented-btn active" type="button" data-value="across">Row by row</button>
+                    <button class="lt-segmented-btn" type="button" data-value="down">Column by column</button>
+                  </div>
                 </div>
                 <p class="lt-help mp-series-preview" id="series-preview" aria-live="polite"></p>
                 <p class="lt-field-msg mp-series-msg" id="series-msg" aria-live="polite"></p>
                 <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-block" id="series-btn" type="button" disabled>Fill series</button>
-              </div>
+              </section>
             </div>
 
             <div class="mp-tab-panel" id="panel-fields" role="tabpanel" aria-labelledby="tab-fields" hidden>
-              <p class="lt-help">Each well stores one value per field. Category values are colored; text is free-form.</p>
+              <p class="lt-help">A field is one thing you record for every well, such as its group or sample ID. Each field becomes a column in the CSV.</p>
+              <dl class="mp-kind-key">
+                <dt><span class="lt-badge lt-badge-blue">Category</span></dt>
+                <dd>A short list of named, colored values (Control, Treatment). Colors the plate and the legend.</dd>
+                <dt><span class="lt-badge lt-badge-default">Text</span></dt>
+                <dd>Free text typed per well (sample IDs, genes, doses).</dd>
+              </dl>
               <div class="mp-fields" id="field-list"></div>
-              <div class="mp-add-field">
-                <input class="lt-input lt-input-sm" id="new-field-name" type="text" maxlength="32" placeholder="New field, e.g. Dose" aria-label="New field name" />
-                <select class="lt-select lt-input-sm" id="new-field-kind" aria-label="New field type">
-                  <option value="text">Text</option>
-                  <option value="category">Category</option>
-                </select>
-                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="add-field-btn" type="button">Add</button>
+              <p class="lt-help mp-fields-tip">Click a name to rename it. <strong>Paint</strong> opens the Paint tab with that field; the highlighted field is the one Paint is using.</p>
+
+              <div class="mp-add-field" role="group" aria-labelledby="add-field-title">
+                <h3 class="lt-section-title" id="add-field-title">Add a field</h3>
+                <div class="lt-field">
+                  <label class="lt-label" for="new-field-name">Name</label>
+                  <input class="lt-input lt-input-sm" id="new-field-name" type="text" maxlength="32" placeholder="e.g. Dose, Cell line, Time point" autocomplete="off" />
+                </div>
+                <div class="mp-add-field-row">
+                  <div class="lt-field">
+                    <label class="lt-label" for="new-field-kind">Type</label>
+                    <select class="lt-select lt-input-sm" id="new-field-kind">
+                      <option value="text">Text: free text per well</option>
+                      <option value="category">Category: named colored values</option>
+                    </select>
+                  </div>
+                  <button class="lt-btn lt-btn-secondary lt-btn-sm" id="add-field-btn" type="button">Add field</button>
+                </div>
               </div>
             </div>
           </section>

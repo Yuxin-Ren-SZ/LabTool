@@ -765,7 +765,7 @@
       setSourceStatus('', 'info');
     };
     if (!state.entries.length) { go(); return; }
-    labtoolsConfirmDialog({ title: 'Start over?', message: 'This removes the loaded PDFs and their placement. Your sheet presets are kept.', confirmText: 'Start over', danger: true })
+    labtoolsConfirmDialog({ title: 'Reset the workspace?', message: 'This removes the loaded PDFs and their placement. Your sheet presets are kept.', confirmText: 'Reset', danger: true })
       .then(function (ok) { if (ok) go(); });
   }
 

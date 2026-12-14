@@ -283,33 +283,55 @@
 .mp-legend-count { color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mp-legend li.mp-legend-empty { display: block; color: var(--text-secondary); }
 
-.mp-fill-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+/* Fill tab */
+.mp-fill-status {
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+}
+.mp-fill-status.is-ready { border-style: solid; border-color: var(--blue); background: var(--blue-bg); color: var(--blue-dark); font-weight: 600; }
+.mp-fill-block > * + * { margin-top: var(--sp-2); }
+.mp-tab-panel > .mp-fill-block + .mp-fill-block { margin-top: var(--sp-4); padding-top: var(--sp-4); border-top: 1px solid var(--border-subtle); }
+.mp-tab-panel .mp-fill-block .lt-section-title { margin: 0; }
+.mp-fill-grid { display: flex; flex-direction: column; gap: var(--sp-1); }
+.mp-fill-grid .lt-segmented + .lt-label { margin-top: var(--sp-2); }
+.mp-fill-warn { color: var(--yellow-dark); font-weight: 600; }
+.mp-fill-warn[hidden] { display: none; }
 .mp-series-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
 .mp-series-grid [hidden] { display: none; }
-.mp-inline-field { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); }
-.mp-inline-field .lt-select { width: auto; }
 .mp-series-preview { font-family: var(--font-mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .mp-series-msg { color: var(--red-dark); }
 
+/* Fields tab */
+.mp-kind-key { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: var(--sp-1) var(--sp-2); margin: 0; font-size: var(--fs-sm); color: var(--text-secondary); }
+.mp-kind-key dt { margin: 0; }
+.mp-kind-key dd { margin: 0; }
 .mp-fields { display: flex; flex-direction: column; gap: var(--sp-1); }
 .mp-field {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--sp-1);
-  min-height: var(--control-h);
-  padding: 3px var(--sp-1) 3px var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface);
-  cursor: pointer;
 }
 .mp-field.is-active { border-color: var(--blue-dark); background: var(--blue-bg); }
-.mp-field-kind { cursor: pointer; border: 0; font: inherit; min-height: 26px; padding: 0 var(--sp-2); }
-.mp-field-name { min-width: 0; border-color: transparent; background: transparent; font-weight: 600; }
-.mp-field-name:hover { border-color: var(--border-strong); }
-.mp-field .lt-count { min-width: 26px; }
-.mp-add-field { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-1); margin-top: var(--sp-2); }
+.mp-field-top { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-1); }
+.mp-field-name { min-width: 0; border-color: transparent; background: transparent; font-weight: 700; box-shadow: inset 0 -1px 0 var(--border); }
+.mp-field-name:hover { border-color: var(--border-strong); box-shadow: none; }
+.mp-field-name:focus { background: var(--surface); box-shadow: none; }
+.mp-field-count { font-size: var(--fs-xs); color: var(--text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mp-field-meta { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); }
+.mp-field-values { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-secondary); }
+.mp-fields-tip { font-size: var(--fs-xs); }
+.mp-tab-panel > .mp-add-field { margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--border-subtle); }
+.mp-add-field > * + * { margin-top: var(--sp-2); }
+.mp-tab-panel .mp-add-field .lt-section-title { margin: 0; }
+.mp-add-field-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--sp-2); }
 
 .mp-shortcuts .mp-keys { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: 0; font-size: var(--fs-sm); }
 .mp-keys dt { font-weight: 700; color: var(--text); }

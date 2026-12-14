@@ -14,7 +14,7 @@ Everything is on one page (D-24).
 3. **Placement.** Click a cell in the sheet preview to start there (or type **Start at cell**) and Shift-click cells to mark them already used. On a touchscreen, switch **Click sets** to **Used cell** to mark cells by tapping (Shift-click then sets the start). Optionally remember used cells per preset after downloading. Adding, removing or reordering files keeps each size's sheet and placement.
 4. **Export.** **Preview PDF** shows the combined laser-sheet PDF in a dialog; **Download PDF** saves `thermal-to-laser-output.pdf` directly. Both always build from the current settings. Print at **100% / Actual size**.
 
-**Start over** removes all files and placement (your sheet presets are kept).
+**Reset** removes all files and placement (your sheet presets are kept).
 
 ## Presets & Geometry
 

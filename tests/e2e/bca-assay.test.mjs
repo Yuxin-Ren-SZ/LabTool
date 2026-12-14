@@ -3,7 +3,7 @@
  * stepper, >3 replicate wells, plate-layout Workbench apply regression,
  * linear/quadratic fit + above-apex flag, unit toggle + loading calculator +
  * printable sheet, CSV export, standard exclusion by row, inline rename,
- * autosave restore + Start over.
+ * autosave restore + Reset.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -258,7 +258,7 @@ test('bca-assay: quadratic above-apex flag, row-keyed standard exclusion & inlin
   });
 });
 
-test('bca-assay: autosave restores manual session with notice; Start over confirms & clears', async () => {
+test('bca-assay: autosave restores manual session with notice; Reset confirms & clears', async () => {
   await withTool(TOOL, async (page, errors) => {
     await clearSession(page);
     await callHook(page, TOOL, 'seedManual', fixtureJson('bca-manual.json'));
@@ -275,7 +275,7 @@ test('bca-assay: autosave restores manual session with notice; Start over confir
     assert.ok(restored.lastResult && restored.lastResult.samples === 6);
     assert.ok(await page.$('.lt-restore'), 'restore notice shown');
 
-    // Start over confirms via dialog and clears state + storage
+    // Reset confirms via dialog and clears state + storage
     await page.evaluate(() => document.getElementById('bca-reset-btn').click());
     await page.waitForSelector('dialog.lt-dialog[open]');
     await page.evaluate(() => document.querySelector('dialog.lt-dialog[open] button[type="submit"]').click());

@@ -28,9 +28,14 @@ explicit chips (`A1 corner`, `H12 corner`, etc.) stored per plate.
   and touch long-press-to-drag (regular swipes scroll).
 - **Select / Paint / Erase modes:** Select wells then **Assign**, or switch to **Paint**
   or **Erase** to brush directly across wells.
-- **Replicate fill:** Expand selected wells ×2, ×3, or ×4 across or down.
-- **Series fill:** Fill numbered sequences (e.g. `S1, S2, …`) or serial dilutions
-  (e.g. `100 µM, 50 µM, 25 µM, …`) across or down with optional per-value replicates.
+- **Fill tab:** works on the current selection (the status line at the top says which wells).
+  - **Replicate selected wells:** each selected well becomes ×2, ×3 or ×4 copies, placed to the
+    right or below; the other selected wells shift to make room (S1 S2 S3, ×3 → S1 S1 S1 S2 S2 S2
+    S3 S3 S3). The panel shows the result range first and warns when copies would replace data
+    outside the selection or fall off the plate.
+  - **Number a series:** writes counting-up values (e.g. `S1, S2, …`) or serial dilutions
+    (e.g. `100 µM, 50 µM, 25 µM, …`) row by row or column by column, with optional wells per
+    value; a well-by-well preview shows what each well gets.
 - **Copy / Paste & Delete:** `Ctrl/Cmd+C`, `Ctrl/Cmd+V`, and `Delete` preserve multi-well
   shapes and all field values; off-plate wells are skipped.
 - **Undo / Redo:** ~50-step session history (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y`).
@@ -39,15 +44,18 @@ explicit chips (`A1 corner`, `H12 corner`, etc.) stored per plate.
 
 - **Plate tabs:** Add, duplicate, inline-rename (double-click or `F2`), or delete plates
   (with confirmation). **All plates** toggles a multi-plate overview grid.
-- **Fields & values:** Default fields are `Group` (category), `Sample ID` (text), and
-  `Gene` (text). Rename fields or category values inline, add custom Category or Text
+- **Fields & values:** A field is one value you record for every well (one CSV column).
+  **Category** fields hold a short list of named, colored values; **Text** fields hold free text.
+  Default fields are `Group` (category), `Sample ID` (text), and `Gene` (text). On the Fields tab,
+  **Paint** opens the Paint tab with that field selected. Rename fields or category values inline, add custom Category or Text
   fields, pick colors (with WCAG contrast text), and switch **Color by** / **Label by**.
   At least one category field is always protected.
 
 ## Autosave, Workbench, Export & Print
 
 - **Autosave:** Working layouts persist to `localStorage`
-  (`labtools:microplate-layout-planner:session:v1`) with a restore notice and **Start fresh** action.
+  (`labtools:microplate-layout-planner:session:v1`) with a restore notice and **Start fresh** action. **Reset** (page header) returns to a
+  blank 96-well layout after confirmation; it can be undone.
 - **Workbench:** **Save to Workbench** / **Load from Workbench** store and reload
   `plate-layout` items for cross-tool workflows (e.g. qPCR Analysis, BCA Assay).
 - **Export ▾ menu:**

@@ -6,7 +6,7 @@
  *   • combinations: click / keyboard toggles, select all / none, stale skips
  *   • keyboard-only editing keeps focus; anchor cannot be removed
  *   • blocking errors as a callout; Save explains instead of saving
- *   • autosave + restore notice; Start over
+ *   • autosave + restore notice; Reset
  *   • Save → Open in Layout Planner; Send to qPCR (pending → applied on import)
  *   • deep link: sample-list seeds the factors; unknown id / wrong type warn
  *   • 390 px and 1280 px without horizontal page scroll
@@ -223,7 +223,7 @@ test('planner: keyboard-only gene editing keeps focus; the anchor cannot be remo
   });
 });
 
-test('planner: autosave restores with a notice; Start over confirms and resets', async () => {
+test('planner: autosave restores with a notice; Reset confirms and resets', async () => {
   await withTool(TOOL, async (page, errors) => {
     await fresh(page);
     assert.equal(await page.evaluate(() => localStorage.getItem('labtools:qpcr-plate-planner:session:v1')), null, 'untouched page saves nothing');

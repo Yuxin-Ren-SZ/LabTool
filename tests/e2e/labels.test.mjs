@@ -423,13 +423,13 @@ test('thermal-to-laser: one-page workspace, appending file list, kept placement,
     assert.ok(Math.abs((await pageW()) - w0) < 1, `sheet width stays ${w0}px after re-renders`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), true, 'fits 1440×900 without scrolling');
 
-    // The sheet dialog holds the picker; Start over returns to the empty state.
+    // The sheet dialog holds the picker; Reset returns to the empty state.
     await page.click('#change-sheet-btn');
     await waitFor(page, () => document.getElementById('sheet-dialog').open && !!document.querySelector('#preset-picker [data-value]'));
     await page.click('#sheet-dialog-done');
     await page.click('#reset-btn');
     await waitFor(page, () => !!document.querySelector('dialog.lt-dialog[open]'));
-    await page.evaluate(() => [...document.querySelectorAll('dialog.lt-dialog[open] button')].find((b) => b.textContent === 'Start over').click());
+    await page.evaluate(() => [...document.querySelectorAll('dialog.lt-dialog[open] button')].find((b) => b.textContent === 'Reset').click());
     await waitFor(page, () => !document.getElementById('t2l-start').hidden && window.__labtoolsTestHooks['thermal-to-laser'].state().files.length === 0);
 
     assert.deepEqual(errors, []);

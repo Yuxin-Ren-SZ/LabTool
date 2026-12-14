@@ -396,7 +396,7 @@ test('planner: print bench sheet renders one plate per page with full names and 
   });
 });
 
-test('planner: legacy 8-plate fixture shows well colors and non-zero legend counts; Start over dismisses restore notice', async () => {
+test('planner: legacy 8-plate fixture shows well colors and non-zero legend counts; Reset dismisses restore notice', async () => {
   await withTool(TOOL, async (page, errors) => {
     await resetPlanner(page);
     await callHook(page, TOOL, 'apply', fixtureJson('plate-layout-8plate.json'), 'plate-layout');
@@ -416,7 +416,7 @@ test('planner: legacy 8-plate fixture shows well colors and non-zero legend coun
     assert.equal(check8.hintHidden, false, 'multi-plate legend hint should be visible');
     assert.ok(check8.counts.some((c) => /^([1-9]\d*)\s*\/\s*([1-9]\d*)$/.test(c)), `expected non-zero legend counts, got ${check8.counts}`);
 
-    // Flush autosave and reload to verify restore notice dismissal on Start over
+    // Flush autosave and reload to verify restore notice dismissal on Reset
     await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     await waitFor(page, (k) => !!localStorage.getItem(k), STORAGE_KEY);
     await page.reload({ waitUntil: 'load' });

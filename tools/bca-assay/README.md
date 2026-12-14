@@ -39,4 +39,4 @@ Both the manual preset and the plate template use the same series:
 - **Local storage** (browser-only, 7-day expiry):
   - `bca-plate-state` — plate OD matrix, well assignments, excluded standards, template, and fit/display settings.
   - `bca-manual-state` — manual standard/sample rows, preset, replicate count, and fit/display settings.
-  - Reloading restores saved work with a **Restored · Start fresh** notice; **Start over** clears both keys after confirmation.
+  - Reloading restores saved work with a **Restored · Start fresh** notice; **Reset** clears both keys after confirmation.

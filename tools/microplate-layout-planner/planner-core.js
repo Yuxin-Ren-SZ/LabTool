@@ -537,34 +537,54 @@
    * Replicate fill: every selected well is copied into the next (factor − 1)
    * wells across (or down), expanding the selection's bounding box from its
    * top-left — S1 S2 S3 selected across, ×3 → S1 S1 S1 S2 S2 S2 S3 S3 S3.
-   * @returns {{ targets: string[], skipped: number }}
+   * replicatePlan() is the dry run: it changes nothing and also counts the
+   * `overwrites` — target wells outside the selection that already hold data.
+   * @returns {{ moves: {from: string, to: string}[], targets: string[], skipped: number, overwrites: number }}
    */
-  function replicate(state, plateId, wellIds, opts) {
+  function replicatePlan(state, plateId, wellIds, opts) {
+    const empty = { moves: [], targets: [], skipped: 0, overwrites: 0 };
     const plate = getPlate(state, plateId);
     const o = opts || {};
     const factor = Math.max(1, Math.min(12, Math.floor(Number(o.factor) || 1)));
     const down = o.direction === 'down';
-    if (!plate) return { targets: [], skipped: 0 };
+    if (!plate) return empty;
     const ids = wellList(plate, wellIds);
-    if (!ids.length) return { targets: [], skipped: 0 };
+    if (!ids.length) return empty;
     const f = plateFormat(plate.plateType);
-    const src = ids.map((id) => ({ p: G('labtoolsParseWellId')(id), rec: clone(plate.assignments[id] || null) }));
+    const src = ids.map((id) => ({ id, p: G('labtoolsParseWellId')(id) }));
     const r0 = Math.min(...src.map((s) => s.p.row));
     const c0 = Math.min(...src.map((s) => s.p.col));
-    const targets = [];
+    const selected = new Set(ids);
+    const moves = [];
     let skipped = 0;
+    let overwrites = 0;
     for (const s of src) {
       for (let k = 0; k < factor; k++) {
         const r = down ? r0 + (s.p.row - r0) * factor + k : s.p.row;
         const c = down ? s.p.col : c0 + (s.p.col - c0) * factor + k;
         if (r >= f.rows || c >= f.cols) { skipped += 1; continue; }
-        const id = G('labtoolsWellId')(r, c);
-        if (s.rec && Object.keys(s.rec).length) plate.assignments[id] = clone(s.rec);
-        else delete plate.assignments[id];
-        targets.push(id);
+        const to = G('labtoolsWellId')(r, c);
+        const rec = plate.assignments[to];
+        if (!selected.has(to) && rec && Object.keys(rec).length) overwrites += 1;
+        moves.push({ from: s.id, to });
       }
     }
-    return { targets: G('labtoolsSortWellIds')(targets, 'row'), skipped };
+    return { moves, targets: G('labtoolsSortWellIds')(moves.map((m) => m.to), 'row'), skipped, overwrites };
+  }
+
+  /** @returns {{ targets: string[], skipped: number, overwrites: number }} */
+  function replicate(state, plateId, wellIds, opts) {
+    const plan = replicatePlan(state, plateId, wellIds, opts);
+    const plate = getPlate(state, plateId);
+    if (!plate || !plan.moves.length) return { targets: plan.targets, skipped: plan.skipped, overwrites: plan.overwrites };
+    const recs = new Map();
+    for (const m of plan.moves) if (!recs.has(m.from)) recs.set(m.from, clone(plate.assignments[m.from] || null));
+    for (const m of plan.moves) {
+      const rec = recs.get(m.from);
+      if (rec && Object.keys(rec).length) plate.assignments[m.to] = clone(rec);
+      else delete plate.assignments[m.to];
+    }
+    return { targets: plan.targets, skipped: plan.skipped, overwrites: plan.overwrites };
   }
 
   function formatNumber(v) {
@@ -1059,7 +1079,7 @@
     // contract + persistence
     serialize, fromPayload, toSession, fromSession, snapshot, restoreSnapshot,
     // wells
-    assign, clearWells, copyWells, pasteWells, replicate, seriesValues, seriesFill, orderWells, countOutside, trimPlate,
+    assign, clearWells, copyWells, pasteWells, replicatePlan, replicate, seriesValues, seriesFill, orderWells, countOutside, trimPlate,
     // plates
     addPlate, duplicatePlate, removePlate, renamePlate, setPlateType, setCorner,
     // fields

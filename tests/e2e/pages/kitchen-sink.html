@@ -341,7 +341,7 @@ KS.restore = labtoolsRestoreNotice('#restore-host', { savedAt: Date.now() - 5 * 
 document.getElementById('btn-toast').addEventListener('click', function () { labtoolsToast('Copied 12 rows', { tone: 'success' }); });
 document.getElementById('btn-toast-undo').addEventListener('click', function () { labtoolsToast('Cleared 8 wells', { action: { label: 'Undo', onAction: function () { labtoolsToast('Restored'); } } }); });
 document.getElementById('btn-prompt').addEventListener('click', function () { labtoolsPromptDialog({ title: 'Save to Workbench', label: 'Name', value: 'Count 2026-12-07' }); });
-document.getElementById('btn-confirm').addEventListener('click', function () { labtoolsConfirmDialog({ title: 'Start over?', message: 'This clears all counts on this page.', confirmText: 'Start over', danger: true }); });
+document.getElementById('btn-confirm').addEventListener('click', function () { labtoolsConfirmDialog({ title: 'Reset the count?', message: 'This clears all counts on this page.', confirmText: 'Reset', danger: true }); });
 labtoolsCopyButton('#btn-copy', function () { return 'abc'; });
 document.getElementById('reset').addEventListener('click', function () { labtoolsConfirmDialog({ title: 'Reset?', danger: true }); });
 // Test-controllable workbench wiring (tests flip these flags).

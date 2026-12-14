@@ -790,6 +790,53 @@ and **Consequences**.
   preview shows the answer without committing to it. One shared core stops
   the dilution maths drifting apart between tools.
 
+### D-27 One "Reset" label; clearer planner Fill and Fields tabs
+- **Context.** The owner reviewed the Microplate Layout Planner on 2026-12-14.
+  The undo/redo glyphs (↶ ↷) read as odd hooked arrows. The header's "Start
+  over" button felt wrong, and the tools disagreed: seven said "Start over",
+  four said "Reset". The Fill and Fields tabs were hard to use: nothing said
+  that Fill needs a selection, the Replicate help described one well but
+  multi-well selections spread out and overwrote unselected wells, the Series
+  controls were cryptic ("Each ×", a wrapped "1, 2, 3 / Dilution" switch), and
+  Fields used jargon ("Cat"), hid renaming and silently changed the Paint
+  field on a row click.
+- **Decision (owner, 2026-12-14).**
+  - **Reset everywhere.** The header button is **Reset** in every tool
+    (option A of four: Reset, Clear all, "New …", Reset page). "Clear all" was
+    rejected: it reads like the hub's "Clear all data…", most tools keep
+    presets, protocols or logs, and some reset to an example rather than to
+    blank. The dialog title names what is reset ("Reset the layout?"), the
+    message says what is kept, the confirm button says **Reset**. Button IDs
+    are unchanged; the restore notice's "Start fresh" is a different action
+    and stays. DESIGN-GUIDE §4 records the rule.
+  - **Undo/redo icons.** Inline SVG curved arrows in the shared `.lt-icon`
+    16 × 16 stroke style (the Word / Google Docs shape).
+  - **Fill tab.** A status line on top says what the tools act on ("Select
+    wells on the plate first" or "Using the selection: 3 wells · A1–A3").
+    *Replicate selected wells* has labelled controls (Copies of each well
+    ×2/×3/×4; Copies go To the right / Below), a worked example built from the
+    real selection ("A1–A3 → A1–A9"), an amber warning when copies would
+    replace data outside the selection or fall off the plate, and a button
+    that states the result ("Replicate 3 wells into 9 wells"); the result
+    toast offers Undo. *Number a series* uses plain labels (Write into field,
+    Count up / Dilute, Text before, First number, Add each time / Divide by,
+    Text after, Wells per value, Order: Row by row / Column by column) and
+    previews well by well ("A1 = S1, A2 = S2, …"), noting when a category
+    field gains new values. `mpCore.replicatePlan` is the dry run behind the
+    example and warning; `replicate` runs on it, so behaviour is unchanged.
+  - **Fields tab.** An intro says what a field is (one value per well, one
+    CSV column) with a Category / Text key. Each field is a two-line card:
+    the name (visibly editable), "N wells" and delete; then the type spelled
+    out, its values ("2 values: Control, Treatment" or "4 different values")
+    and a **Paint** button that opens the Paint tab with that field. A row
+    click no longer changes the Paint field. "Add a field" has a labelled
+    name and a type select that explains each type.
+- **Why.** A destructive header action should have one familiar name, and its
+  dialog should be the place that explains scope. The Fill tools change many
+  wells at once, so they must say what they will do before they do it.
+- **Contracts.** None changed (D-17): payloads, test hooks, test-referenced
+  IDs, storage keys and CSV columns are as before.
+
 ## 6. Per-tool design briefs
 
 Each brief has four parts: the problems it addresses (from the audits), the
@@ -1182,8 +1229,8 @@ Help prose moves into `lt-details`.
   - corner markers as clear chips ("A1 corner")
 - **Right rail (inspector):**
   - **Paint:** active field and value, paint mode
-  - **Fill tools:** replicate ×2/×3/×4 across or down, series fill (prefix + start + step, across or down, e.g. S1…S12, or a 2-fold dilution series)
-  - **Fields & values** editor
+  - **Fill tools:** replicate ×2/×3/×4 to the right or below, series fill (prefix + start + step, row by row or column by column, e.g. S1…S12, or a 2-fold dilution series). A status line names the selection; Replicate shows a worked example and warns before it replaces data outside the selection; Series previews well by well (D-27)
+  - **Fields & values** editor: what a field is, Category / Text key, per-field values and well count, Paint button (D-27)
   - **Legend** with counts
   - selection summary
 - **Print bench sheet:** one plate per page, full value names, and a well table.
@@ -1671,6 +1718,24 @@ the final test status.
   - Full suites green: 353 unit, 153 e2e; fixtures up to date.
 - **Self-review.** Screenshots at 390 px and 1280 px (preview, calculated,
   options, Multi-step hand-off), no console errors.
+- **Not yet done.** The independent code and UI reviews of D-19.
+
+### T14 — One "Reset" label; planner Fill and Fields tabs (D-27)
+- **Implementer.**
+  - "Start over" → **Reset** in BCA Assay, Stain Timer, Drug Dosage,
+    Thermal → Laser, Label Generator, qPCR Plate Planner and the planner
+    (buttons, dialog titles and confirm buttons, READMEs, e2e test names, the
+    kitchen-sink page); RT Calc's dialog title too. DESIGN-GUIDE §4 updated.
+  - Planner: SVG undo/redo icons; Fill and Fields panels rewritten (markup,
+    `renderFillButtons`, `renderFields`, `paintWithField`, styles);
+    `mpCore.replicatePlan` added and `replicate` refactored onto it.
+- **Tests.**
+  - 1 new unit test (`replicatePlan`: overwrite count, skips, no mutation).
+  - `labels.test.mjs` now clicks the dialog's **Reset** button.
+  - Full suites green: 358 unit, 156 e2e; fixtures up to date.
+- **Self-review.** Screenshots of Fill (empty and with A1–A3 selected, one
+  overwrite warning), Fields and the toolbar; Paint button opens the Paint tab
+  with the field; no console errors.
 - **Not yet done.** The independent code and UI reviews of D-19.
 
 ## 10. Deferred and follow-ups
