@@ -425,8 +425,10 @@ and **Consequences**.
 
 ### D-22 Drug Dosage goes live as a hint tool with an audited log (replaces D-15)
 - **Context.** The owner reviewed the paused tool (D-15) and decided its
-  shape for release in a design interview on 2026-12-13. The tool was never
-  released to users (alpha), so no stored data or file format is carried over.
+  shape for release in a design interview on 2026-12-13. The pre-v2 tool was
+  on the live site from the August 2026 release (PR #25), but the owner
+  confirmed on 2026-12-14 that nobody used it, so no stored data or file
+  format is carried over.
 - **Decision (owner, 2026-12-13).**
   - **Live.** The pause, the `?review=1` preview and its banner are removed;
     the registry status is `live`.
@@ -487,8 +489,9 @@ and **Consequences**.
     `lt-main--split`, two steps, sticky "This animal" aside, drug cards
     (collapsible, reorderable via `labtools-rows.js`), type-to-filter
     `<datalist>` fields for route and amount unit, `tool.css`. Closes #15.
-  - **No compatibility.** Alpha keys (`user-protocols:v1`,
-    `operation-entries:v1`, `last-selected-protocol:v1`) are deleted on load;
+  - **No compatibility.** The pre-v2 keys (`user-protocols:v1`,
+    `operation-entries:v1`, `last-selected-protocol:v1`) are deleted on load
+    without migration;
     `protocol-config.js` and the built-in/JS-snippet exports are removed.
 - **Deferred.** The Demo button (a shared button for every tool, separate
   work; `TODO(demo)` marks the hook point), volume-from-stock, more CSV columns.

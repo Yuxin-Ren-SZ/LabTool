@@ -128,7 +128,7 @@ Everything stays in this browser (`localStorage`). Nothing is sent anywhere.
 | `labtools:drug-dosage:acknowledged:v1` | Time of the last responsibility acknowledgement |
 | `labtools:drug-dosage:session:v1` | Autosaved session: draft protocol, units, operator. Never body weight, age, animal ID or amounts. |
 
-Alpha-era keys (`user-protocols:v1`, `operation-entries:v1`, `last-selected-protocol:v1`) are deleted on load. Export-folder handles live in IndexedDB `labtools-export-dir`.
+Keys of the pre-v2 tool (`user-protocols:v1`, `operation-entries:v1`, `last-selected-protocol:v1`) are deleted on load without migration (D-22). Export-folder handles live in IndexedDB `labtools-export-dir`.
 
 ## Files
 

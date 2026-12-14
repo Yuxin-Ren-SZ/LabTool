@@ -44,7 +44,7 @@ var DRUG_KEYS = {
   session: 'labtools:drug-dosage:session:v1',
 };
 
-/** Alpha-era keys. Never released to users; deleted on load (D-22). */
+/** Pre-v2 keys (live from Aug 2026, unused per the owner); deleted on load without migration (D-22). */
 var DRUG_LEGACY_KEYS = [
   'labtools:drug-dosage:user-protocols:v1',
   'labtools:drug-dosage:operation-entries:v1',

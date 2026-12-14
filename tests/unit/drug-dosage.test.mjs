@@ -44,7 +44,7 @@ function tier(min, target, max, upTo = '') {
 
 // ── Storage keys & defaults ──────────────────────────────────────────────────
 
-test('storage keys are namespaced; alpha keys listed for deletion', () => {
+test('storage keys are namespaced; pre-v2 keys listed for deletion', () => {
   for (const k of Object.values(DRUG_KEYS)) assert.match(k, /^labtools:drug-dosage:[a-z-]+:v\d$/);
   assert.deepEqual(plain(DRUG_LEGACY_KEYS), [
     'labtools:drug-dosage:user-protocols:v1',
