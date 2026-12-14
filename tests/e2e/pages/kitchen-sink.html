@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Kitchen sink · LabTools tests</title>
+<!--
+  e2e fixture + visual reference for the shared shell: labtools.css components,
+  labtools-ui.js behaviours and labtools-workbench.js wiring. Driven by
+  tests/e2e/shell.test.mjs through window.KS. Not a tool page: body[data-tool]
+  is not a registry id, so it is never recorded as a recent tool.
+-->
+<link rel="stylesheet" href="../../../assets/css/labtools.css" />
+<script src="../../../assets/js/labtools-common.js"></script>
+<script src="../../../assets/js/labtools-registry.js"></script>
+<script src="../../../assets/js/labtools-ui.js"></script>
+<script src="../../../assets/js/labtools-types.js"></script>
+<script src="../../../assets/js/labtools-workbench.js"></script>
+</head>
+<body data-tool="kitchen-sink" data-root="../../../">
+  <header class="lt-appbar">
+    <a class="lt-appbar-brand" href="../../../index.html"><span aria-hidden="true">🔬</span>LabTools</a>
+    <span class="lt-appbar-sep" aria-hidden="true">/</span>
+    <span class="lt-appbar-title">Cell Count</span>
+    <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+  </header>
+
+  <main class="lt-main lt-main--split" id="main">
+    <header class="lt-page-header">
+      <div class="lt-page-heading">
+        <h1 class="lt-page-title"><span class="lt-page-icon" aria-hidden="true">🧮</span>Cell Count</h1>
+        <p class="lt-page-desc">Hemocytometer count with Trypan Blue viability.</p>
+      </div>
+      <div class="lt-page-actions">
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-load-btn" type="button">Load from Workbench</button>
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-save-btn" type="button">Save to Workbench</button>
+        <span class="lt-page-actions-sep" aria-hidden="true"></span>
+        <button class="lt-btn lt-btn-ghost lt-btn-sm" id="reset" type="button">Reset</button>
+      </div>
+    </header>
+
+    <nav class="lt-steps" role="tablist" aria-label="Workflow" id="flow">
+      <button class="lt-step" role="tab" type="button" id="tab-data" aria-controls="panel-data" aria-selected="true"><span class="lt-step-num">1</span><span class="lt-step-label">Data</span></button>
+      <button class="lt-step" role="tab" type="button" id="tab-layout" aria-controls="panel-layout" aria-selected="false"><span class="lt-step-num">2</span><span class="lt-step-label">Layout</span></button>
+      <button class="lt-step" role="tab" type="button" id="tab-results" aria-controls="panel-results" aria-selected="false"><span class="lt-step-num">3</span><span class="lt-step-label">Results</span></button>
+      <button class="lt-step" role="tab" type="button" id="tab-export" aria-controls="panel-export" aria-selected="false"><span class="lt-step-num">4</span><span class="lt-step-label">Export</span></button>
+    </nav>
+    <section class="lt-tabpanel" role="tabpanel" id="panel-data" aria-labelledby="tab-data"></section>
+    <section class="lt-tabpanel" role="tabpanel" id="panel-layout" aria-labelledby="tab-layout" hidden></section>
+    <section class="lt-tabpanel" role="tabpanel" id="panel-results" aria-labelledby="tab-results" hidden></section>
+    <section class="lt-tabpanel" role="tabpanel" id="panel-export" aria-labelledby="tab-export" hidden></section>
+
+    <div class="lt-split">
+      <div class="lt-split-main">
+        <section class="lt-card">
+          <div class="lt-card-header"><div><h2 class="lt-card-title">Buttons</h2><p class="lt-card-desc">Variants, sizes, disabled</p></div></div>
+          <div class="lt-stack">
+            <div class="lt-row" id="btn-row-default">
+              <button class="lt-btn lt-btn-primary" type="button">Primary</button>
+              <button class="lt-btn lt-btn-secondary" type="button">Secondary</button>
+              <button class="lt-btn lt-btn-ghost" type="button">Ghost</button>
+              <button class="lt-btn lt-btn-danger" type="button">Danger</button>
+              <button class="lt-btn lt-btn-secondary lt-btn-icon" type="button" aria-label="Copy"><svg class="lt-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8" height="8" rx="1.5"/><path d="M3 11V4a1 1 0 0 1 1-1h7"/></svg></button>
+            </div>
+            <div class="lt-row" id="btn-row-sm">
+              <button class="lt-btn lt-btn-primary lt-btn-sm" type="button">Primary sm</button>
+              <button class="lt-btn lt-btn-secondary lt-btn-sm" type="button">Secondary sm</button>
+              <button class="lt-btn lt-btn-ghost lt-btn-sm" type="button">Ghost sm</button>
+              <button class="lt-btn lt-btn-danger lt-btn-sm" type="button">Danger sm</button>
+            </div>
+            <div class="lt-row" id="btn-row-lg">
+              <button class="lt-btn lt-btn-primary lt-btn-lg" type="button">Start timer</button>
+              <button class="lt-btn lt-btn-secondary lt-btn-lg" type="button">Secondary lg</button>
+            </div>
+            <div class="lt-row">
+              <button class="lt-btn lt-btn-primary" type="button" disabled>Primary disabled</button>
+              <button class="lt-btn lt-btn-secondary" type="button" disabled>Secondary disabled</button>
+              <button class="lt-btn lt-btn-ghost" type="button" aria-disabled="true">Ghost aria-disabled</button>
+            </div>
+            <button class="lt-btn lt-btn-primary lt-btn-block" type="button">Block primary</button>
+          </div>
+        </section>
+
+        <section class="lt-card" id="card-fields">
+          <div class="lt-card-header"><h2 class="lt-card-title">Fields</h2></div>
+          <div class="lt-form-grid">
+            <div class="lt-field">
+              <label class="lt-label" for="live1">Live count</label>
+              <input class="lt-input lt-input-int" id="live1" type="text" inputmode="numeric" value="95" />
+              <p class="lt-help">Total across 4 corner squares</p>
+              <p class="lt-field-msg" aria-live="polite"></p>
+            </div>
+            <div class="lt-field is-invalid">
+              <label class="lt-label" for="dead1">Dead count</label>
+              <input class="lt-input" id="dead1" type="text" inputmode="numeric" value="-3" aria-invalid="true" />
+              <p class="lt-field-msg" aria-live="polite">Enter a count of 0 or more.</p>
+            </div>
+            <div class="lt-field is-warning">
+              <label class="lt-label" for="df">Dilution factor <span class="lt-opt">optional</span></label>
+              <div class="lt-input-group">
+                <input class="lt-input lt-input-float" id="df" type="text" inputmode="decimal" value="200" />
+                <span class="lt-input-addon">×</span>
+              </div>
+              <p class="lt-help">Trypan Blue 1:1 → 2</p>
+              <p class="lt-field-msg" aria-live="polite">Unusually high — check your dilution.</p>
+            </div>
+            <div class="lt-field">
+              <label class="lt-label" for="vol">Volume</label>
+              <div class="lt-input-group">
+                <input class="lt-input" id="vol" type="text" inputmode="decimal" value="1.5" />
+                <select class="lt-select" aria-label="Unit"><option>mL</option><option>µL</option></select>
+              </div>
+            </div>
+            <div class="lt-field">
+              <label class="lt-label" for="reps">Replicates</label>
+              <div class="lt-number">
+                <button type="button" data-step="-1" aria-label="Decrease">−</button>
+                <input id="reps" type="text" inputmode="numeric" value="3" min="1" max="12" />
+                <button type="button" data-step="1" aria-label="Increase">+</button>
+              </div>
+            </div>
+            <div class="lt-field">
+              <label class="lt-label" for="sel">Select</label>
+              <select class="lt-select" id="sel"><option>Neubauer improved</option><option>Bürker</option></select>
+            </div>
+            <div class="lt-field">
+              <label class="lt-label" for="dis">Disabled</label>
+              <input class="lt-input" id="dis" type="text" value="locked" disabled />
+            </div>
+            <div class="lt-field">
+              <label class="lt-label" for="sm">Small input</label>
+              <input class="lt-input lt-input-sm" id="sm" type="text" placeholder="placeholder text" />
+            </div>
+          </div>
+          <div class="lt-row" style="margin-top:16px">
+            <label class="lt-checkbox-row"><input type="checkbox" checked /><span>Count all cells</span></label>
+            <label class="lt-choice-chip"><input type="checkbox" checked /><span>Duplicate chamber</span></label>
+            <label class="lt-choice-chip"><input type="checkbox" /><span>Show formula</span></label>
+          </div>
+          <div class="lt-field" style="margin-top:16px">
+            <label class="lt-label" for="ta">Paste data</label>
+            <textarea class="lt-textarea" id="ta">Well	Cq
+A1	22.31</textarea>
+          </div>
+        </section>
+
+        <section class="lt-card" id="card-choice">
+          <div class="lt-card-header"><h2 class="lt-card-title">Choice controls</h2></div>
+          <div class="lt-stack">
+            <div class="lt-segmented" id="seg" aria-label="Chamber">
+              <button class="lt-segmented-btn" data-value="single">Single</button>
+              <button class="lt-segmented-btn active" data-value="dup">Duplicate</button>
+              <button class="lt-segmented-btn" data-value="tri">Triplicate</button>
+              <button class="lt-segmented-btn" data-value="na" aria-disabled="true">N/A</button>
+            </div>
+            <div class="lt-segmented lt-segmented--block" id="seg2" aria-label="Mode">
+              <button class="lt-segmented-btn" data-value="a">Cells/mL</button>
+              <button class="lt-segmented-btn" data-value="b">Total cells</button>
+            </div>
+            <div>
+              <span class="lt-label">Unit (pills)</span>
+              <div class="lt-pill-group" id="pills" aria-label="Unit">
+                <button class="lt-pill" data-value="ml">mL</button>
+                <button class="lt-pill active" data-value="ul">µL</button>
+                <button class="lt-pill" data-value="nl">nL</button>
+              </div>
+            </div>
+            <div class="lt-tile-group lt-tile-group--4" id="tiles" aria-label="Counting mode">
+              <button class="lt-tile active" data-value="all"><span class="lt-tile-title">All 25</span><span class="lt-tile-sub">small squares</span></button>
+              <button class="lt-tile" data-value="five"><span class="lt-tile-title">5 small</span><span class="lt-tile-sub">squares</span></button>
+              <button class="lt-tile" data-value="four"><span class="lt-tile-title">4 corner</span><span class="lt-tile-sub">squares</span></button>
+              <button class="lt-tile" data-value="one"><span class="lt-tile-title">1 corner</span><span class="lt-tile-sub">square</span></button>
+            </div>
+          </div>
+        </section>
+
+        <section class="lt-card">
+          <div class="lt-card-header"><h2 class="lt-card-title">Plain tabs</h2></div>
+          <nav class="lt-tabs" role="tablist" aria-label="Views" id="tabs2">
+            <button class="lt-tab" role="tab" type="button" id="tab-table" aria-controls="panel-table" aria-selected="true">Table</button>
+            <button class="lt-tab" role="tab" type="button" id="tab-chart" aria-controls="panel-chart" aria-selected="false">Chart</button>
+            <button class="lt-tab" role="tab" type="button" id="tab-stats" aria-controls="panel-stats" aria-selected="false">Statistics</button>
+          </nav>
+          <section class="lt-tabpanel" role="tabpanel" id="panel-table" aria-labelledby="tab-table">
+            <div class="lt-table-wrap lt-table-wrap--scroll" id="tbl-wrap">
+              <table class="lt-table lt-table--sticky" id="tbl">
+                <thead><tr><th>Well</th><th>Sample</th><th class="num">Cq</th><th class="num">ΔCq</th><th>Flag</th></tr></thead>
+                <tbody>
+                  <tr><td>A1</td><td>Control_1</td><td class="num">22.31</td><td class="num">0.00</td><td><span class="lt-badge lt-badge-green">OK</span></td></tr>
+                  <tr class="is-selected"><td>A2</td><td>Control_2</td><td class="num">22.48</td><td class="num">0.17</td><td><span class="lt-badge lt-badge-green">OK</span></td></tr>
+                  <tr class="is-excluded"><td>A3</td><td>Control_3</td><td class="num">27.90</td><td class="num">5.59</td><td><span class="lt-badge lt-badge-red">Outlier</span></td></tr>
+                  <tr class="is-warn"><td>B1</td><td>Treated_1</td><td class="num">24.02</td><td class="num">1.71</td><td><span class="lt-badge lt-badge-yellow">Spread</span></td></tr>
+                  <tr class="is-bad"><td>B2</td><td>Treated_2</td><td class="num">—</td><td class="num">—</td><td><span class="lt-badge lt-badge-red">No Cq</span></td></tr>
+                  <tr><td>B3</td><td><input class="lt-table-input" value="Treated_3" aria-label="Sample B3" /></td><td class="num"><input class="lt-table-input" value="24.11" aria-label="Cq B3" /></td><td class="num">1.80</td><td><span class="lt-badge lt-badge-default">Edited</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section class="lt-tabpanel" role="tabpanel" id="panel-chart" aria-labelledby="tab-chart" hidden><p>Chart</p></section>
+          <section class="lt-tabpanel" role="tabpanel" id="panel-stats" aria-labelledby="tab-stats" hidden><p>Stats</p></section>
+        </section>
+
+        <section class="lt-card" id="card-feedback">
+          <div class="lt-card-header"><h2 class="lt-card-title">Feedback</h2></div>
+          <div class="lt-stack">
+            <div class="lt-alert lt-alert-info"><div class="lt-alert-title">Info</div>Counts are averaged across both chambers.</div>
+            <div class="lt-alert lt-alert-success">Saved 3 samples.</div>
+            <div class="lt-alert lt-alert-warn"><div class="lt-alert-title">Check your dilution</div>Viability under 70% is unusual for a fresh culture.
+              <div class="lt-alert-actions"><button class="lt-btn lt-btn-secondary lt-btn-sm" type="button">Review</button></div></div>
+            <div class="lt-alert lt-alert-danger">Could not parse the file: no header row.</div>
+            <div class="lt-row">
+              <span class="lt-status" id="st1"></span>
+              <span class="lt-status" id="st2"></span>
+              <span class="lt-status" id="st3"></span>
+              <span class="lt-status" id="st4"></span>
+            </div>
+            <div class="lt-row">
+              <span class="lt-badge lt-badge-default">Default</span>
+              <span class="lt-badge lt-badge-green">Live</span>
+              <span class="lt-badge lt-badge-blue">Beta</span>
+              <span class="lt-badge lt-badge-yellow">Paused</span>
+              <span class="lt-badge lt-badge-red">Error</span>
+              <span class="lt-count">7</span>
+              <span class="lt-kbd">/</span>
+              <span class="lt-swatch" style="--swatch: var(--viz-1)"></span>
+              <span class="lt-swatch lt-swatch--round" style="--swatch: var(--viz-2)"></span>
+            </div>
+            <div class="lt-card lt-card--subtle">
+              <div class="lt-empty">
+                <div class="lt-empty-icon" aria-hidden="true">📄</div>
+                <p class="lt-empty-title">No data yet</p>
+                <p class="lt-empty-text">Import an AriaMx export to see the plate.</p>
+                <button class="lt-btn lt-btn-secondary lt-btn-sm" type="button">Load example</button>
+              </div>
+            </div>
+            <div id="restore-host"><p class="lt-help">(restore notice host)</p></div>
+          </div>
+        </section>
+
+        <section class="lt-card">
+          <div class="lt-card-header"><h2 class="lt-card-title">Import</h2></div>
+          <div class="lt-stack">
+            <div class="lt-dropzone" id="dz">
+              <div class="lt-dropzone-icon" aria-hidden="true">📥</div>
+              <div class="lt-dropzone-title">Drop an AriaMx export or click to browse</div>
+              <div class="lt-dropzone-sub">.txt or .csv · stays in your browser</div>
+              <input type="file" id="fileInput" />
+            </div>
+            <div class="lt-dropzone" id="dz2">
+              <div class="lt-dropzone-icon" aria-hidden="true">📄</div>
+              <div class="lt-dropzone-title">Drop a file</div>
+              <div class="lt-dropzone-sub">Change file</div>
+              <input type="file" />
+            </div>
+            <div id="fl"></div>
+            <details class="lt-details"><summary>Paste instead</summary><textarea class="lt-textarea" aria-label="Paste"></textarea></details>
+            <details class="lt-details" open><summary>How is this calculated?</summary><p class="lt-help">Final concentration = avg × multiplier × DF × 10⁴.</p></details>
+          </div>
+        </section>
+
+        <section class="lt-card">
+          <div class="lt-card-header"><h2 class="lt-card-title">Actions</h2></div>
+          <div class="lt-actions">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" type="button" id="btn-toast">Toast</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" type="button" id="btn-toast-undo">Toast + Undo</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" type="button" id="btn-prompt">Prompt</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" type="button" id="btn-confirm">Confirm (danger)</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" type="button" id="btn-copy">Copy</button>
+          </div>
+          <div class="lt-print-only"><p>Bench sheet (print only)</p></div>
+        </section>
+      </div>
+
+      <aside class="lt-split-aside">
+        <div class="lt-result-hero" aria-live="polite" id="hero">
+          <div class="lt-result-label">Live cells</div>
+          <div class="lt-result-value">2.40 × 10⁶<span class="lt-result-unit">cells/mL</span></div>
+          <div class="lt-result-sub">92% viable · 4.80 × 10⁶ total</div>
+        </div>
+        <div class="lt-stat-grid">
+          <div class="lt-stat is-good"><div class="lt-stat-label">Viability</div><div class="lt-stat-value">92<span class="lt-stat-unit">%</span></div></div>
+          <div class="lt-stat is-warn"><div class="lt-stat-label">CV</div><div class="lt-stat-value">18<span class="lt-stat-unit">%</span></div><div class="lt-stat-sub">above 15%</div></div>
+          <div class="lt-stat is-bad"><div class="lt-stat-label">Dead</div><div class="lt-stat-value">31<span class="lt-stat-unit">%</span></div></div>
+          <div class="lt-stat is-muted"><div class="lt-stat-label">Total</div><div class="lt-stat-value">—</div></div>
+          <div class="lt-stat"><div class="lt-stat-label">Avg count</div><div class="lt-stat-value">60</div></div>
+        </div>
+        <div class="lt-callout">
+          <div class="lt-callout-title">At the bench</div>
+          Mix <strong>3.70 mL</strong> cells + <strong>6.30 mL</strong> medium
+        </div>
+        <div class="lt-callout lt-callout-lg is-warn">Seed <strong>0.5 mL</strong> per well</div>
+        <div class="lt-result-hero is-good"><div class="lt-result-label">Good</div><div class="lt-result-value">96<span class="lt-result-unit">%</span></div></div>
+        <div class="lt-result-hero is-warn"><div class="lt-result-label">Warn</div><div class="lt-result-value">71<span class="lt-result-unit">%</span></div></div>
+        <div class="lt-result-hero is-bad"><div class="lt-result-label">Bad</div><div class="lt-result-value">12<span class="lt-result-unit">%</span></div><div class="lt-result-sub">Request exceeds stock</div></div>
+        <div class="lt-result-hero is-muted"><div class="lt-result-label">Muted</div><div class="lt-result-value">—<span class="lt-result-unit">cells/mL</span></div><div class="lt-result-sub">Enter a count to see results</div></div>
+      </aside>
+    </div>
+
+    <div class="lt-result-dock" id="dock">
+      <span class="lt-result-dock-label">Live cells</span>
+      <span class="lt-result-dock-value">2.40 × 10⁶ cells/mL</span>
+    </div>
+
+    <div class="lt-actionbar">
+      <button class="lt-btn lt-btn-secondary lt-btn-sm" type="button">Clear wells</button>
+      <span class="lt-spacer"></span>
+      <button class="lt-btn lt-btn-primary" type="button">Print layout</button>
+    </div>
+  </main>
+
+  <footer class="lt-footer">LabTools · runs entirely in your browser</footer>
+
+<script>
+labtoolsRegisterToolTypes('kitchen-sink', ['sample-list'], ['sample-list']);
+window.KS = {};
+KS.flowLog = [];
+KS.flow = labtoolsTabs('#flow', { onChange: function (id, prev) { KS.flowLog.push(prev + '>' + id); } });
+KS.flow.setDone('data', true);
+KS.flow.setDisabled('export', true);
+KS.tabs2 = labtoolsTabs('#tabs2');
+KS.segLog = [];
+KS.seg = labtoolsSegmented('#seg', { onChange: function (v) { KS.segLog.push(v); } });
+KS.seg2 = labtoolsSegmented('#seg2');
+KS.pills = labtoolsSegmented('#pills');
+KS.tiles = labtoolsSegmented('#tiles');
+labtoolsNumberSteppers(document);
+labtoolsEnterAdvances('#card-fields');
+KS.files = [];
+KS.dz = labtoolsDropzone('#dz', { onFiles: function (f) { KS.files.push(f.map(function (x) { return x.name; }).join(',')); KS.dz.setLoaded(f[0].name); } });
+KS.dz2 = labtoolsDropzone('#dz2', { onFiles: function () {} });
+KS.dz2.setLoaded('run-2026-12-07.txt · 96 wells');
+KS.flLog = [];
+KS.fl = labtoolsFileList('#fl', { reorderable: true, title: 'Drop PDFs here', describe: function (e) { return { meta: e.size + ' B' }; },
+  onChange: function (list) { KS.flLog.push(list.map(function (e) { return e.name + (e.duplicate ? '*' : ''); }).join(',')); } });
+labtoolsSetStatus('#st1', 'Parsing…', 'info');
+labtoolsSetStatus('#st2', 'Parsed 96 wells', 'success');
+labtoolsSetStatus('#st3', '3 wells flagged', 'warn');
+labtoolsSetStatus('#st4', 'Parse failed', 'danger');
+KS.fresh = 0;
+KS.restore = labtoolsRestoreNotice('#restore-host', { savedAt: Date.now() - 5 * 60000, onStartFresh: function () { KS.fresh++; } });
+document.getElementById('btn-toast').addEventListener('click', function () { labtoolsToast('Copied 12 rows', { tone: 'success' }); });
+document.getElementById('btn-toast-undo').addEventListener('click', function () { labtoolsToast('Cleared 8 wells', { action: { label: 'Undo', onAction: function () { labtoolsToast('Restored'); } } }); });
+document.getElementById('btn-prompt').addEventListener('click', function () { labtoolsPromptDialog({ title: 'Save to Workbench', label: 'Name', value: 'Count 2026-12-07' }); });
+document.getElementById('btn-confirm').addEventListener('click', function () { labtoolsConfirmDialog({ title: 'Start over?', message: 'This clears all counts on this page.', confirmText: 'Start over', danger: true }); });
+labtoolsCopyButton('#btn-copy', function () { return 'abc'; });
+document.getElementById('reset').addEventListener('click', function () { labtoolsConfirmDialog({ title: 'Reset?', danger: true }); });
+// Test-controllable workbench wiring (tests flip these flags).
+KS.payload = { samples: [{ name: 'Count A', conc: 2400000 }] };
+KS.hasData = true;
+KS.applyThrows = false;
+KS.applied = [];
+KS.changes = [];
+workbench.onChange(function (e) { KS.changes.push(e.action + ':' + (e.item && (e.item.label || e.item.id) || '')); });
+KS.wired = labtoolsWireWorkbench({
+  tool: 'kitchen-sink', saveButton: '#wb-save-btn', loadButton: '#wb-load-btn',
+  serialize: function () { return KS.payload; },
+  suggestLabel: function () { return 'Count 2026-12-07'; },
+  apply: function (data, type, item) {
+    if (KS.applyThrows) throw new Error('bad payload');
+    KS.applied.push({ type: type, label: item.label, data: data });
+  },
+  hasData: function () { return KS.hasData; },
+});
+</script>
+</body>
+</html>

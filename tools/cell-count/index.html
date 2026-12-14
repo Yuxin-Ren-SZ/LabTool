@@ -2,439 +2,161 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Cell Count Calculator · LabTools</title>
-  <link rel="stylesheet" href="../../assets/css/labtools.css"/>
-  <!-- Shared pure-function utilities (avgTwo, fmt, calcCellDensity, makeDiagram, MODES …) -->
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cell Count · LabTools</title>
+  <link rel="stylesheet" href="../../assets/css/labtools.css" />
+  <link rel="stylesheet" href="../../assets/css/labtools-hemocytometer.css" />
   <script src="../../assets/js/labtools-calc.js"></script>
-  <script src="../../assets/js/labtools-counting.js"></script>
-  <script src="../../assets/js/labtools-types.js"></script>
-  <script src="../../assets/js/labtools-store.js"></script>
-  <script src="../../assets/js/labtools-workbench.js"></script>
   <script src="../../assets/js/labtools-common.js"></script>
-  <script src="../../assets/js/labtools-artifact.js"></script>
-  <script src="../../assets/js/labtools-artifact-ui.js"></script>
-  <script src="../../assets/js/labtools-workflow.js"></script>
-  <script src="../../assets/js/labtools-runtime.js"></script>
-  <script src="manifest.js"></script>
+  <script src="../../assets/js/labtools-registry.js"></script>
+  <script src="../../assets/js/labtools-icons.js"></script>
+  <script src="../../assets/js/labtools-ui.js"></script>
+  <script src="../../assets/js/labtools-types.js"></script>
+  <script src="../../assets/js/labtools-workbench.js"></script>
+  <script src="../../assets/js/labtools-hemocytometer.js"></script>
   <style>
-    /* ── Card width (base styles live in labtools.css .card) ── */
-    .card { max-width: 600px; }
-
-    /* Subtitle margin override — matches seeding-calc Step 1 spacing */
-    .lt-tool-subtitle { margin-bottom: 24px; }
-
-    /* Full-width action buttons in this tool */
-    .action-row .lt-btn { width: 100%; }
+    /* Cell Count only (prefix: cc-) */
+    .cc-name-field { max-width: 420px; }
+    .cc-results .lt-result-hero { padding-bottom: var(--sp-4); }
+    .cc-hero-value { font-size: clamp(2rem, 1.2rem + 2.4vw, 2.75rem); }
+    .cc-hero-value #res-density { white-space: nowrap; }
+    #cc-log-card { margin-top: var(--sp-6); }
+    .cc-warnings { display: flex; flex-direction: column; gap: var(--sp-2); }
+    .cc-warnings:empty { display: none; }
+    .cc-actions { margin-top: 0; }
+    .cc-actions .lt-btn { flex: 1 1 auto; }
+    .cc-formula { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text); }
+    .cc-formula-list { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); }
+    .cc-legend { font-size: var(--fs-xs); color: var(--text-muted); }
+    .cc-log-table td.cc-log-name { font-weight: 600; max-width: 18ch; overflow-wrap: anywhere; }
+    .cc-log-table td.cc-log-del { width: 1%; text-align: right; }
+    .cc-log-empty { padding: var(--sp-6) var(--sp-4); }
+    .cc-dock-value { white-space: nowrap; }
+    .lt-result-dock.cc-dock-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    #cc-stat-avg { grid-column: 1 / -1; }
   </style>
 </head>
-<body>
+<body data-tool="cell-count">
 
-<!-- Nav -->
-<nav class="lt-nav">
-  <a class="lt-nav-brand" href="../../index.html">🔬 LabTools</a>
-  <span class="lt-nav-sep">/</span>
-  <span class="lt-nav-page">Cell Count Calculator</span>
-</nav>
+<header class="lt-appbar">
+  <a class="lt-appbar-brand" href="../../index.html">🔬 LabTools</a>
+  <span class="lt-appbar-sep" aria-hidden="true">/</span>
+  <span class="lt-appbar-title">Cell Count</span>
+  <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+</header>
 
-<div class="lt-page-body">
-<div class="card">
+<main class="lt-main lt-main--split" id="main">
+  <header class="lt-page-header">
+    <div class="lt-page-heading">
+      <h1 class="lt-page-title"><span class="lt-page-icon" data-tool-icon="cell-count" aria-hidden="true"></span>Cell Count</h1>
+      <p class="lt-page-desc">Hemocytometer count with Trypan Blue viability. Results update as you type.</p>
+    </div>
+    <div class="lt-page-actions">
+      <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-save-btn" type="button">Save to Workbench</button>
+      <span class="lt-page-actions-sep" aria-hidden="true"></span>
+      <button class="lt-btn lt-btn-ghost lt-btn-sm" id="cc-reset-btn" type="button">Reset</button>
+    </div>
+  </header>
 
-  <h1 class="lt-tool-title">🔬 Cell Count Calculator</h1>
-  <p class="lt-tool-subtitle">Hemocytometer · Neubauer improved chamber</p>
+  <div id="cc-notices"></div>
 
-  <div style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap">
-    <button class="lt-btn lt-btn-ghost" id="wb-save-btn">Save to Workbench</button>
-    <button class="lt-btn lt-btn-ghost" id="wb-continue-seeding-btn" title="Save this count and open the Seeding Calculator with it pre-filled">Save &amp; continue to Seeding →</button>
+  <div class="lt-split">
+    <div class="lt-split-main">
+      <section class="lt-card" aria-labelledby="cc-count-title">
+        <div class="lt-card-header">
+          <h2 class="lt-card-title" id="cc-count-title">Count</h2>
+        </div>
+        <div class="lt-stack lt-stack--lg">
+          <div class="lt-field cc-name-field">
+            <label class="lt-label" for="cc-name">Sample name <span class="lt-opt">optional</span></label>
+            <input class="lt-input" id="cc-name" type="text" autocomplete="off" placeholder="e.g. HeLa P12" maxlength="80" />
+          </div>
+          <div id="cc-hemo"></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="lt-split-aside" aria-label="Results">
+      <section class="lt-card cc-results" aria-labelledby="cc-results-title">
+        <div class="lt-card-header">
+          <h2 class="lt-card-title" id="cc-results-title">Result</h2>
+          <span class="lt-badge lt-badge-default" id="cc-result-sample" hidden></span>
+        </div>
+        <div class="lt-stack">
+          <div class="lt-result-hero is-muted" id="cc-hero" aria-live="polite" aria-atomic="true">
+            <div class="lt-result-label" id="cc-hero-label">Live cells</div>
+            <div class="lt-result-value cc-hero-value"><span id="res-density">—</span><span class="lt-result-unit" id="res-density-note">cells/mL</span></div>
+            <div class="lt-result-sub" id="cc-hero-sub">Enter a live count to see the concentration.</div>
+          </div>
+
+          <div class="lt-stat-grid">
+            <div class="lt-stat is-muted" id="cc-stat-via">
+              <div class="lt-stat-label">Viability</div>
+              <div class="lt-stat-value" id="res-via">—</div>
+              <div class="lt-stat-sub" id="res-via-note">from dead counts</div>
+            </div>
+            <div class="lt-stat is-muted" id="cc-stat-total">
+              <div class="lt-stat-label" id="res-total-label">Total live cells</div>
+              <div class="lt-stat-value" id="res-total">—</div>
+              <div class="lt-stat-sub" id="res-total-note">enter resuspension volume</div>
+            </div>
+            <div class="lt-stat is-muted" id="cc-stat-avg">
+              <div class="lt-stat-label">Average count</div>
+              <div class="lt-stat-value" id="res-avg">—</div>
+              <div class="lt-stat-sub" id="res-avg-note">from counts</div>
+            </div>
+          </div>
+
+          <div class="cc-warnings" id="cc-warnings" aria-live="polite"></div>
+
+          <div class="lt-actions cc-actions">
+            <button class="lt-btn lt-btn-primary" id="cc-add-log-btn" type="button">Add to log</button>
+            <a class="lt-btn lt-btn-secondary" id="cc-plan-btn" role="link" aria-disabled="true">Plan seeding →</a>
+          </div>
+          <div class="lt-actions cc-actions">
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="cc-copy-btn" type="button">Copy result</button>
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="cc-csv-btn" type="button">Export CSV</button>
+          </div>
+
+          <details class="lt-details" id="cc-formula-details">
+            <summary>How this is calculated</summary>
+            <div class="cc-formula-list">
+              <div class="cc-formula">cells/mL = average count × mode multiplier × DF × 10⁴</div>
+              <div>The 10⁴ factor is the volume of one large square: 0.1 µL = 10⁻⁴ mL. The multiplier converts what you counted into one large-square equivalent (all 25 small × 1, 5 small × 5, 4 corners × ¼, 1 corner × 1). Two chamber counts are averaged first.</div>
+              <div class="cc-formula">total cells = cells/mL × resuspension volume (mL)</div>
+              <div class="cc-formula">viability % = live ÷ (live + dead) × 100</div>
+              <div>Warnings appear when fewer than 50 live cells were counted, a square is too dense to count reliably, the two counts differ by more than 20 %, or the dilution factor is below 1.</div>
+              <div><a class="lt-hemo-docs" href="../../docs/counting-modes.html">Counting-mode reference →</a></div>
+            </div>
+          </details>
+        </div>
+      </section>
+    </aside>
   </div>
 
-  <!-- Full-state artifact controls (save/export/import/load the whole tool) -->
-  <div id="lt-artifact-controls" style="display:flex;gap:8px;margin-bottom:6px;flex-wrap:wrap"></div>
-
-  <!-- ── Mode selector ── -->
-  <div class="lt-section-label lt-section-label--tight">Counting Mode</div>
-  <div class="mode-selector" id="mode-selector"></div>
-  <div class="mode-desc" id="mode-desc"></div>
-
-  <!-- ── Live counts ── -->
-  <div class="group-block" id="live-block">
-    <div class="group-header">🟢 Live Cell Counts</div>
-    <div class="count-row">
-      <div class="count-field">
-        <label>Count 1</label>
-        <input type="number" inputmode="numeric" id="live1" placeholder="e.g. 95" min="0" oninput="calculate()"/>
+  <section class="lt-card lt-card--flush" id="cc-log-card" aria-labelledby="cc-log-title">
+    <div class="lt-card-header">
+      <div>
+        <h2 class="lt-card-title" id="cc-log-title">Session log <span class="lt-count" id="cc-log-count">0</span></h2>
+        <p class="lt-card-desc">One row per sample. Kept in this browser until you clear it.</p>
       </div>
-      <div class="count-field">
-        <label>Count 2 <span class="lt-opt">(optional — 2nd chamber)</span></label>
-        <input type="number" inputmode="numeric" id="live2" placeholder="optional" min="0" oninput="calculate()"/>
+      <div class="lt-card-actions">
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="cc-log-csv-btn" type="button">Export log CSV</button>
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="cc-log-wb-btn" type="button">Save log to Workbench</button>
+        <button class="lt-btn lt-btn-ghost lt-btn-sm" id="cc-log-clear-btn" type="button">Clear log</button>
       </div>
     </div>
-    <div class="count-hint" id="live-hint"></div>
-    <label class="count-all-row">
-      <input type="checkbox" id="count-all-toggle" onchange="onCountAllToggle()"/>
-      <span class="count-all-label">Count all cells
-        <span class="count-all-sub">— no Trypan Blue, dead section disabled</span>
-      </span>
-    </label>
+    <div id="cc-log-body"></div>
+  </section>
+
+  <div class="lt-result-dock" id="cc-dock" aria-hidden="true">
+    <span class="lt-result-dock-label" id="cc-dock-label">Live cells</span>
+    <span class="lt-result-dock-value cc-dock-value" id="cc-dock-value">—</span>
   </div>
+</main>
 
-  <!-- ── Dead counts ── -->
-  <div class="group-block dead-block" id="dead-block">
-    <div class="group-header">
-      🔴 Dead Cell Counts
-      <span class="lt-badge lt-badge-default">optional — Trypan Blue viability</span>
-    </div>
-    <div class="count-row">
-      <div class="count-field">
-        <label>Count 1 <span class="lt-opt">(optional)</span></label>
-        <input type="number" inputmode="numeric" id="dead1" placeholder="optional" min="0" oninput="calculate()"/>
-      </div>
-      <div class="count-field">
-        <label>Count 2 <span class="lt-opt">(optional — 2nd chamber)</span></label>
-        <input type="number" inputmode="numeric" id="dead2" placeholder="optional" min="0" oninput="calculate()"/>
-      </div>
-    </div>
-    <div class="via-note" id="via-note">Enter dead counts above to auto-calculate viability.</div>
-  </div>
+<footer class="lt-footer">LabTools · runs entirely in your browser</footer>
 
-  <!-- ── Parameters ── -->
-  <div class="params-row">
-    <div>
-      <label>Dilution Factor</label>
-      <input type="number" inputmode="decimal" id="df" value="20" min="1" oninput="calculate()"/>
-    </div>
-    <div>
-      <label>Resuspension Volume (mL)</label>
-      <input type="number" inputmode="decimal" id="vol" placeholder="e.g. 1.5" min="0" step="0.1" oninput="calculate()"/>
-    </div>
-  </div>
-
-  <div class="lt-divider"></div>
-
-  <!-- ── Results ── -->
-  <div class="results-title">Results</div>
-  <div class="results-grid">
-    <div class="result-box">
-      <div class="r-label">Avg Count</div>
-      <div class="r-value" id="res-avg">—</div>
-      <div class="r-unit"  id="res-avg-note">from counts</div>
-    </div>
-    <div class="result-box hl-green">
-      <div class="r-label">Viability</div>
-      <div class="r-value" id="res-via">—</div>
-      <div class="r-unit"  id="res-via-note">from dead counts</div>
-    </div>
-    <div class="result-box hl-blue">
-      <div class="r-label">Final Concentration</div>
-      <div class="r-value" id="res-density">—</div>
-      <div class="r-unit"  id="res-density-note">cells/mL</div>
-    </div>
-    <div class="result-box hl-blue">
-      <div class="r-label" id="res-total-label">Total Live Cells</div>
-      <div class="r-value" id="res-total">—</div>
-      <div class="r-unit"  id="res-total-note">conc. × vol</div>
-    </div>
-  </div>
-  <div class="unit-legend">K = 1,000 &nbsp;·&nbsp; M = 1,000,000 &nbsp;·&nbsp; B = 1,000,000,000</div>
-
-  <div class="action-row">
-    <button class="lt-btn lt-btn-ghost" onclick="copyResults()">📋 Copy Results</button>
-    <button class="lt-btn lt-btn-ghost" onclick="downloadCsv()">⬇️ Export CSV</button>
-    <button class="lt-btn lt-btn-ghost" onclick="resetAll()">↺ Reset</button>
-  </div>
-  <div class="export-note" id="export-note">Save or copy results after calculation.</div>
-</div>
-</div><!-- /lt-page-body -->
-
-<footer class="lt-footer">LabTools · Open source lab utilities</footer>
-
-<script>
-// ─────────────────────────────────────────────────────────────
-// State
-// (makeDiagram, MODES, avgTwo, fmt, calcCellDensity, calcTotalCells,
-//  calcViabilityPct are loaded from assets/js/labtools-calc.js; the counting
-//  mode state + selector UI live in assets/js/labtools-counting.js)
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Latest calculation results as plain numbers (or null when a value has no
- * valid result). Maintained by calculate() — the single recompute entry point —
- * so serialization reads real numbers instead of parsing formatted DOM text.
- */
-let lastResult = { density: null, totalCells: null, viability: null };
-
-// ─────────────────────────────────────────────────────────────
-// Mode selector UI — shared with seeding-calc via labtools.counting
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Page-level wrappers kept for the inline HTML attributes and e2e hooks
- * (`window.selectMode(3)`); the implementation lives in the shared
- * labtools-counting module so cell-count and seeding-calc can never drift.
- */
-function selectMode(id) {
-  labtools.counting.selectMode(id, calculate);
-}
-
-function onCountAllToggle() {
-  labtools.counting.onCountAllToggle(calculate);
-}
-
-// ─────────────────────────────────────────────────────────────
-// Calculate
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Read all inputs, run the shared Step-1 core (labtools.counting), write the
- * result fields, and refresh lastResult for serialization. Called on any
- * input change. Page-specific side effect: lastResult.
- */
-function calculate() {
-  const counts = labtools.counting.readCounts();
-  const r = labtools.counting.core(counts);
-  if (r.error === 'negative') {
-    labtools.counting.renderNegativeError();
-    lastResult = { density: null, totalCells: null, viability: null };
-    return;
-  }
-  labtools.counting.renderResults(r, counts.vol);
-  lastResult = {
-    density:    isNaN(r.density)    ? null : r.density,
-    totalCells: isNaN(r.totalCells) ? null : r.totalCells,
-    viability:  isNaN(r.viability)  ? null : r.viability,
-  };
-}
-
-// ─────────────────────────────────────────────────────────────
-// Count-all toggle
-// ─────────────────────────────────────────────────────────────
-
-// ─────────────────────────────────────────────────────────────
-// Reset
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Clear all inputs and reset UI to the initial blank state.
- * Preserves the default DF (20) and restores the dead-cell block.
- */
-function resetAll() {
-  ['live1', 'live2', 'dead1', 'dead2', 'vol'].forEach(id => {
-    document.getElementById(id).value = '';
-  });
-  document.getElementById('df').value = '20';
-  document.getElementById('count-all-toggle').checked = false;
-  document.getElementById('dead-block').classList.remove('disabled');
-  document.getElementById('export-note').textContent = 'Save or copy results after calculation.';
-  calculate();
-}
-
-// ─────────────────────────────────────────────────────────────
-// Export helpers
-// ─────────────────────────────────────────────────────────────
-
-/**
- * Collect current input and result values as a [field, value] row array.
- * Used by both downloadCsv() and copyResults() to share formatting logic.
- *
- * @returns {Array<[string, string]>} Rows including a header row.
- */
-function getExportRows() {
-  const mode  = MODES.find(m => m.id === labtools.counting.getCurrentModeId());
-  const isAll = document.getElementById('count-all-toggle').checked;
-  return [
-    ['Field', 'Value'],
-    ['Counting mode',               mode.tag.replace(/\n/g, ' ')],
-    ['Formula',                     mode.formulaNote],
-    ['Count all cells',             isAll ? 'Yes' : 'No'],
-    ['Live count 1',                document.getElementById('live1').value || ''],
-    ['Live count 2',                document.getElementById('live2').value || ''],
-    ['Dead count 1',                document.getElementById('dead1').value || ''],
-    ['Dead count 2',                document.getElementById('dead2').value || ''],
-    ['Dilution factor',             document.getElementById('df').value   || ''],
-    ['Resuspension volume (mL)',    document.getElementById('vol').value  || ''],
-    ['Average live count',          document.getElementById('res-avg').textContent],
-    ['Viability',                   document.getElementById('res-via').textContent],
-    ['Final concentration (cells/mL)', document.getElementById('res-density').textContent],
-    ['Total cells',                 document.getElementById('res-total').textContent],
-  ];
-}
-
-/**
- * Build the results CSV with the shared RFC-4180 encoder and trigger a download
- * via the shared labtoolsDownloadText helper. Column structure is defined by
- * getExportRows() above.
- */
-function downloadCsv() {
-  const csv = labtoolsRowsToCsv(getExportRows());
-  labtoolsDownloadText('cell-count-results.csv', csv, 'text/csv;charset=utf-8');
-  document.getElementById('export-note').textContent = 'CSV file generated for download.';
-}
-
-/**
- * Copy a plain-text summary of all results to the clipboard via the shared
- * labtoolsCopyText helper (Clipboard API with a built-in legacy fallback).
- */
-function copyResults() {
-  const text = ['Cell Count Calculator Results', '',
-    ...getExportRows().map(r => `${r[0]}: ${r[1]}`)].join('\n');
-  labtoolsCopyText(text).then(function () {
-    document.getElementById('export-note').textContent = 'Results copied to clipboard.';
-  }).catch(function () {
-    document.getElementById('export-note').textContent = 'Unable to copy — use Export CSV instead.';
-  });
-}
-
-// ─────────────────────────────────────────────────────────────
-// Init
-// ─────────────────────────────────────────────────────────────
-labtools.counting.init(calculate);
-
-// Restrict all numeric inputs to digits, decimal point, and +/- signs
-document.querySelectorAll('input[type="number"]')
-  .forEach(el => el.addEventListener('keydown', restrictToNumeric));
-
-// ─── Workbench integration ──────────────────────────────────────────────────
-const WB_TOOL = 'cell-count';
-const WB_PRODUCES_TYPE = 'sample-list';
-
-function serializeForWorkbench() {
-  // Refresh derived results from the current inputs first, so the payload
-  // reflects live DOM state even when the last calculate() predates an input
-  // change (e.g. a direct programmatic value set).
-  calculate();
-  const density = lastResult ? lastResult.density : null;
-  return {
-    samples: [{
-      name: 'Cell Suspension',
-      conc: density,   // cells/mL, or null when no valid density (never a raw count)
-      unit: 'cells/mL',
-    }],
-  };
-}
-
-document.addEventListener('DOMContentLoaded', function () {
-  const saveBtn = document.getElementById('wb-save-btn');
-  if (saveBtn) saveBtn.addEventListener('click', function () {
-    const data = serializeForWorkbench();
-    if (data.samples[0].conc == null) { showToast('Enter counts first.'); return; }
-    let label = prompt('Name this item:', 'Cell Count ' + new Date().toISOString().slice(0, 10));
-    if (!label || !label.trim()) return;
-    label = label.trim();
-
-    workbench.findByName(label).then(function (existing) {
-      if (existing) {
-        if (!confirm('"' + label + '" already exists. Overwrite?')) return;
-        return workbench.remove(existing.id);
-      }
-    }).then(function () {
-      return workbench.put(WB_PRODUCES_TYPE, label, data,
-        { sampleCount: 1, unit: 'cells/mL' }, WB_TOOL);
-    }).then(function () {
-      showToast('✓ Saved "' + label + '"');
-    }).catch(function (e) { showToast('✗ ' + e.message); console.error('WB save:', e); });
-  });
-
-  // Workflow handoff: save the artifact envelope (declared outputs) and open
-  // seeding-calc, which wires them into its input ports (field-id matching).
-  // The legacy typed sample-list payload is still saved via the Save button.
-  const continueBtn = document.getElementById('wb-continue-seeding-btn');
-  if (continueBtn) continueBtn.addEventListener('click', function () {
-    const data = serializeForWorkbench();
-    if (data.samples[0].conc == null) { showToast('Enter counts first.'); return; }
-    const label = 'Cell Count ' + new Date().toISOString().slice(0, 10);
-    labtoolsHandoffArtifact(cellTool, '../seeding-calc/index.html', label)
-      .catch(function (e) { showToast('✗ ' + e.message); console.error('Handoff:', e); });
-  });
-});
-
-// ─── Artifact model (full-state recovery + wireable outputs) ────────────────
-// The tool is treated as a pure function: every control the user touches is a
-// `param`; `outputs` are derived. Restoring params + recomputing reproduces the
-// tool exactly. See docs/output-fields.md for the output field-ids.
-
-/** Capture ALL control state. */
-function readParams() {
-  return {
-    modeId:   labtools.counting.getCurrentModeId(),
-    countAll: document.getElementById('count-all-toggle').checked,
-    df:       document.getElementById('df').value,
-    vol:      document.getElementById('vol').value,
-    live1:    document.getElementById('live1').value,
-    live2:    document.getElementById('live2').value,
-    dead1:    document.getElementById('dead1').value,
-    dead2:    document.getElementById('dead2').value,
-  };
-}
-
-/** Restore control state, then let the existing reactive render recompute. */
-function applyParams(p) {
-  p = p || {};
-  const setv = (k) => { const el = document.getElementById(k); if (el) el.value = (p[k] != null ? p[k] : ''); };
-  ['df', 'vol', 'live1', 'live2'].forEach(setv);
-  const toggle = document.getElementById('count-all-toggle');
-  if (toggle) { toggle.checked = !!p.countAll; onCountAllToggle(); }
-  // Set dead counts AFTER the toggle handler (which clears them in count-all mode).
-  setv('dead1'); setv('dead2');
-  selectMode(p.modeId || labtools.counting.getCurrentModeId());   // triggers calculate()
-}
-
-/** Declared final outputs, projected from the latest calculation results. */
-function readOutputs() {
-  return {
-    'cell-density': lastResult ? lastResult.density    : null,   // cells/mL
-    'total-cells':  lastResult ? lastResult.totalCells : null,
-    'viability':    lastResult ? lastResult.viability  : null,   // %
-  };
-}
-
-// Bridge: registers workbench types and provides artifact build/save/restore/CSV.
-const cellTool = labtoolsDefineTool({
-  id: 'cell-count',
-  produces: ['sample-list'],
-  consumes: [],
-  readParams: readParams,
-  applyParams: applyParams,
-  readOutputs: readOutputs,
-  outputFields: [
-    { id: 'cell-density', label: 'Cell density (cells/mL)' },
-    { id: 'total-cells',  label: 'Total live cells' },
-    { id: 'viability',    label: 'Viability (%)' },
-  ],
-});
-
-// Explicit legacy declaration (kept for the static registry test; the bridge
-// above registers the same types at runtime — idempotent).
-labtoolsRegisterToolTypes('cell-count', ['sample-list'], []);
-
-// Mount the full-state artifact controls (Save / Export / Import / Load).
-if (typeof labtoolsMountArtifactControls === 'function') {
-  labtoolsMountArtifactControls(cellTool, { container: '#lt-artifact-controls', fileBase: 'cell-count' });
-}
-
-labtoolsRegisterTestHooks('cell-count', {
-  serialize: serializeForWorkbench,        // legacy sample-list payload (kept)
-  readParams: readParams,
-  applyParams: applyParams,
-  readOutputs: readOutputs,
-  buildArtifact: function () { return cellTool.build(); },
-  toCsv: function () { return cellTool.toCsv(); },
-  fromCsv: function (text) { return cellTool.fromCsv(text); },
-  state: function () {
-    return {
-      density: document.getElementById('res-density').textContent,
-      live1: document.getElementById('live1').value,
-    };
-  },
-});
-
-// ─── Runtime boot (manifest validation + load self-check) ─────────────────────
-// Registers types from the manifest (idempotent with the explicit declaration
-// above) and surfaces missing/mis-ordered shared scripts as a visible banner.
-if (typeof labtools !== 'undefined' && labtools.runtime && labtools.runtime.boot) {
-  labtools.runtime.boot({ manifest: Object.assign({}, window.labtoolsToolManifest, {
-    readParams: readParams, applyParams: applyParams, readOutputs: readOutputs,
-  })});
-}
-</script>
+<script src="./tool.js"></script>
 </body>
 </html>

@@ -1,0 +1,23 @@
+Well	Well Type	Well Name	Dye	Target	Replicate	Cq	Final Call	Threshold	Baseline Start	Baseline End	Quantity	Efficiency	Cq Avg	Cq SD	Tm
+A1	Unknown	Veh_3	SYBR	GAPDH	1	19.21	+	180.0	3	15					
+A2	Unknown	Veh_3	SYBR	GAPDH	2	19.26	+	180.0	3	15					
+A3	Unknown	Veh_4	SYBR	GAPDH	1	19.30	+	180.0	3	15					
+A4	Unknown	Veh_4	SYBR	GAPDH	2	19.09	+	180.0	3	15					
+A5	Unknown	Drug_3	SYBR	GAPDH	1	19.22	+	180.0	3	15					
+A6	Unknown	Drug_3	SYBR	GAPDH	2	19.17	+	180.0	3	15					
+A7	Unknown	Drug_4	SYBR	GAPDH	1	19.16	+	180.0	3	15					
+A8	Unknown	Drug_4	SYBR	GAPDH	2	19.28	+	180.0	3	15					
+A9	Unknown	IPC	SYBR	GAPDH	1	18.71	+	180.0	3	15					
+A10	Unknown	IPC	SYBR	GAPDH	2	18.76	+	180.0	3	15					
+A11	NTC		SYBR	GAPDH	1	Undetermined	-	180.0	3	15					
+B1	Unknown	Veh_3	SYBR	IL6	1	26.62	+	180.0	3	15					
+B2	Unknown	Veh_3	SYBR	IL6	2	26.90	+	180.0	3	15					
+B3	Unknown	Veh_4	SYBR	IL6	1	26.83	+	180.0	3	15					
+B4	Unknown	Veh_4	SYBR	IL6	2	26.62	+	180.0	3	15					
+B5	Unknown	Drug_3	SYBR	IL6	1	25.47	+	180.0	3	15					
+B6	Unknown	Drug_3	SYBR	IL6	2	25.69	+	180.0	3	15					
+B7	Unknown	Drug_4	SYBR	IL6	1	25.55	+	180.0	3	15					
+B8	Unknown	Drug_4	SYBR	IL6	2	25.56	+	180.0	3	15					
+B9	Unknown	IPC	SYBR	IL6	1	25.83	+	180.0	3	15					
+B10	Unknown	IPC	SYBR	IL6	2	25.86	+	180.0	3	15					
+B11	NTC		SYBR	IL6	1	Undetermined	-	180.0	3	15					

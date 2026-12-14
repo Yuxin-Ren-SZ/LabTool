@@ -21,11 +21,9 @@ jobs:
         run: node --test tests/unit/*.test.mjs
       - name: JS syntax check (shared + tool scripts)
         run: |
-          node --check assets/js/labtools-workbench.js
-          node --check assets/js/labtools-calc.js
-          node --check assets/js/labtools-common.js
-          node --check tools/thermal-to-laser/tool.js
-          node --check tools/drug-dosage/tool.js
+          for f in assets/js/*.js tools/*/tool.js tools/*/*-core.js; do
+            node --check "$f"
+          done
 
   e2e:
     # Headless-Chromium integration suite (tests/e2e). Pinned to 22.04 for

@@ -1,0 +1,2928 @@
+[
+ {
+  "id": "fixture",
+  "files": [
+   {
+    "dir": "fixtures",
+    "file": "aria-mx-tabular.txt",
+    "as": "aria-mx-tabular.txt"
+   }
+  ],
+  "steps": []
+ },
+ {
+  "id": "fixture-effcorr",
+  "files": [
+   {
+    "dir": "fixtures",
+    "file": "aria-mx-tabular.txt",
+    "as": "aria-mx-tabular.txt"
+   }
+  ],
+  "steps": [
+   {
+    "set": {
+     "ddEffCorr": true
+    }
+   }
+  ],
+  "effGuard": true
+ },
+ {
+  "id": "fixture-paired",
+  "files": [
+   {
+    "dir": "fixtures",
+    "file": "aria-mx-tabular.txt",
+    "as": "aria-mx-tabular.txt"
+   }
+  ],
+  "steps": [
+   {
+    "set": {
+     "pairedDesign": true
+    }
+   }
+  ]
+ },
+ {
+  "id": "fixture-2refs",
+  "files": [
+   {
+    "dir": "fixtures",
+    "file": "aria-mx-tabular.txt",
+    "as": "aria-mx-tabular.txt"
+   }
+  ],
+  "steps": [
+   {
+    "set": {
+     "ddRefs": [
+      "HPRT1",
+      "GFAP"
+     ]
+    }
+   },
+   {
+    "sync": true
+   }
+  ]
+ },
+ {
+  "id": "fixture-lod",
+  "files": [
+   {
+    "dir": "fixtures",
+    "file": "aria-mx-tabular.txt",
+    "as": "aria-mx-tabular.txt"
+   }
+  ],
+  "steps": [
+   {
+    "set": {
+     "lodCutoff": 22
+    }
+   },
+   {
+    "sync": true
+   }
+  ]
+ },
+ {
+  "id": "fixture-sd",
+  "files": [
+   {
+    "dir": "fixtures",
+    "file": "aria-mx-tabular.txt",
+    "as": "aria-mx-tabular.txt"
+   }
+  ],
+  "steps": [
+   {
+    "set": {
+     "qcSdThr": 0.1
+    }
+   }
+  ]
+ },
+ {
+  "id": "fixture-crlf-setup",
+  "files": [
+   {
+    "dir": "fixtures",
+    "file": "aria-mx-tabular-crlf.txt",
+    "as": "aria-mx-tabular-crlf.txt"
+   },
+   {
+    "dir": "fixtures",
+    "file": "aria-mx-platesetup.txt",
+    "as": "aria-mx-platesetup.txt"
+   }
+  ],
+  "steps": []
+ },
+ {
+  "id": "synth3",
+  "files": [
+   {
+    "dir": "fixtures-qpcr",
+    "file": "synth3 - Tabular Results.txt",
+    "as": "synth3 - Tabular Results.txt"
+   }
+  ],
+  "steps": [
+   {
+    "assign": {
+     "field": "target",
+     "name": "GAPDH",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "H8",
+      "H11"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "IL6",
+     "wells": [
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G10",
+      "G11",
+      "G12",
+      "H1",
+      "H2",
+      "H3",
+      "H4",
+      "H5",
+      "H6",
+      "H7",
+      "H9",
+      "H12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "TNF",
+     "wells": [
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9",
+      "H10"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 1",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "C4",
+      "C5",
+      "C6",
+      "E7",
+      "E8",
+      "E9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 2",
+     "wells": [
+      "A4",
+      "A5",
+      "A6",
+      "C7",
+      "C8",
+      "C9",
+      "E10",
+      "E11",
+      "E12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 3",
+     "wells": [
+      "A7",
+      "A8",
+      "A9",
+      "C10",
+      "C11",
+      "C12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 4",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "D1",
+      "D2",
+      "D3",
+      "F4",
+      "F5",
+      "F6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 5",
+     "wells": [
+      "B1",
+      "B2",
+      "B3",
+      "D4",
+      "D5",
+      "D6",
+      "F7",
+      "F8",
+      "F9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 6",
+     "wells": [
+      "B4",
+      "B5",
+      "B6",
+      "D7",
+      "D8",
+      "D9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 7",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "D10",
+      "D11",
+      "D12",
+      "G1",
+      "G2",
+      "G3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 8",
+     "wells": [
+      "B10",
+      "B11",
+      "B12",
+      "E1",
+      "E2",
+      "E3",
+      "G4",
+      "G5",
+      "G6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 9",
+     "wells": [
+      "C1",
+      "C2",
+      "C3",
+      "E4",
+      "E5",
+      "E6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "Vehicle",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugA",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugB",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "synth3-effcorr",
+  "files": [
+   {
+    "dir": "fixtures-qpcr",
+    "file": "synth3 - Tabular Results.txt",
+    "as": "synth3 - Tabular Results.txt"
+   }
+  ],
+  "steps": [
+   {
+    "assign": {
+     "field": "target",
+     "name": "GAPDH",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "H8",
+      "H11"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "IL6",
+     "wells": [
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G10",
+      "G11",
+      "G12",
+      "H1",
+      "H2",
+      "H3",
+      "H4",
+      "H5",
+      "H6",
+      "H7",
+      "H9",
+      "H12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "TNF",
+     "wells": [
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9",
+      "H10"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 1",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "C4",
+      "C5",
+      "C6",
+      "E7",
+      "E8",
+      "E9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 2",
+     "wells": [
+      "A4",
+      "A5",
+      "A6",
+      "C7",
+      "C8",
+      "C9",
+      "E10",
+      "E11",
+      "E12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 3",
+     "wells": [
+      "A7",
+      "A8",
+      "A9",
+      "C10",
+      "C11",
+      "C12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 4",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "D1",
+      "D2",
+      "D3",
+      "F4",
+      "F5",
+      "F6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 5",
+     "wells": [
+      "B1",
+      "B2",
+      "B3",
+      "D4",
+      "D5",
+      "D6",
+      "F7",
+      "F8",
+      "F9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 6",
+     "wells": [
+      "B4",
+      "B5",
+      "B6",
+      "D7",
+      "D8",
+      "D9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 7",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "D10",
+      "D11",
+      "D12",
+      "G1",
+      "G2",
+      "G3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 8",
+     "wells": [
+      "B10",
+      "B11",
+      "B12",
+      "E1",
+      "E2",
+      "E3",
+      "G4",
+      "G5",
+      "G6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 9",
+     "wells": [
+      "C1",
+      "C2",
+      "C3",
+      "E4",
+      "E5",
+      "E6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "Vehicle",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugA",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugB",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "set": {
+     "ddEffCorr": true
+    }
+   }
+  ]
+ },
+ {
+  "id": "synth3-effcorr-paired",
+  "files": [
+   {
+    "dir": "fixtures-qpcr",
+    "file": "synth3 - Tabular Results.txt",
+    "as": "synth3 - Tabular Results.txt"
+   }
+  ],
+  "steps": [
+   {
+    "assign": {
+     "field": "target",
+     "name": "GAPDH",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "H8",
+      "H11"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "IL6",
+     "wells": [
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G10",
+      "G11",
+      "G12",
+      "H1",
+      "H2",
+      "H3",
+      "H4",
+      "H5",
+      "H6",
+      "H7",
+      "H9",
+      "H12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "TNF",
+     "wells": [
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9",
+      "H10"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 1",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "C4",
+      "C5",
+      "C6",
+      "E7",
+      "E8",
+      "E9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 2",
+     "wells": [
+      "A4",
+      "A5",
+      "A6",
+      "C7",
+      "C8",
+      "C9",
+      "E10",
+      "E11",
+      "E12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 3",
+     "wells": [
+      "A7",
+      "A8",
+      "A9",
+      "C10",
+      "C11",
+      "C12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 4",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "D1",
+      "D2",
+      "D3",
+      "F4",
+      "F5",
+      "F6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 5",
+     "wells": [
+      "B1",
+      "B2",
+      "B3",
+      "D4",
+      "D5",
+      "D6",
+      "F7",
+      "F8",
+      "F9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 6",
+     "wells": [
+      "B4",
+      "B5",
+      "B6",
+      "D7",
+      "D8",
+      "D9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 7",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "D10",
+      "D11",
+      "D12",
+      "G1",
+      "G2",
+      "G3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 8",
+     "wells": [
+      "B10",
+      "B11",
+      "B12",
+      "E1",
+      "E2",
+      "E3",
+      "G4",
+      "G5",
+      "G6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 9",
+     "wells": [
+      "C1",
+      "C2",
+      "C3",
+      "E4",
+      "E5",
+      "E6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "Vehicle",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugA",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugB",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "set": {
+     "ddEffCorr": true,
+     "pairedDesign": true
+    }
+   }
+  ]
+ },
+ {
+  "id": "synth3-control-druga",
+  "files": [
+   {
+    "dir": "fixtures-qpcr",
+    "file": "synth3 - Tabular Results.txt",
+    "as": "synth3 - Tabular Results.txt"
+   }
+  ],
+  "steps": [
+   {
+    "assign": {
+     "field": "target",
+     "name": "GAPDH",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "H8",
+      "H11"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "IL6",
+     "wells": [
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G10",
+      "G11",
+      "G12",
+      "H1",
+      "H2",
+      "H3",
+      "H4",
+      "H5",
+      "H6",
+      "H7",
+      "H9",
+      "H12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "TNF",
+     "wells": [
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9",
+      "H10"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 1",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "C4",
+      "C5",
+      "C6",
+      "E7",
+      "E8",
+      "E9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 2",
+     "wells": [
+      "A4",
+      "A5",
+      "A6",
+      "C7",
+      "C8",
+      "C9",
+      "E10",
+      "E11",
+      "E12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 3",
+     "wells": [
+      "A7",
+      "A8",
+      "A9",
+      "C10",
+      "C11",
+      "C12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 4",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "D1",
+      "D2",
+      "D3",
+      "F4",
+      "F5",
+      "F6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 5",
+     "wells": [
+      "B1",
+      "B2",
+      "B3",
+      "D4",
+      "D5",
+      "D6",
+      "F7",
+      "F8",
+      "F9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 6",
+     "wells": [
+      "B4",
+      "B5",
+      "B6",
+      "D7",
+      "D8",
+      "D9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 7",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "D10",
+      "D11",
+      "D12",
+      "G1",
+      "G2",
+      "G3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 8",
+     "wells": [
+      "B10",
+      "B11",
+      "B12",
+      "E1",
+      "E2",
+      "E3",
+      "G4",
+      "G5",
+      "G6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 9",
+     "wells": [
+      "C1",
+      "C2",
+      "C3",
+      "E4",
+      "E5",
+      "E6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "Vehicle",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugA",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugB",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "set": {
+     "ddControlGroup": "DrugA",
+     "ddControlInit": true
+    }
+   }
+  ]
+ },
+ {
+  "id": "synth3-frac-effcorr",
+  "files": [
+   {
+    "dir": "fixtures-qpcr",
+    "file": "synth3-frac - Tabular Results.txt",
+    "as": "synth3-frac - Tabular Results.txt"
+   }
+  ],
+  "steps": [
+   {
+    "assign": {
+     "field": "target",
+     "name": "GAPDH",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "H8",
+      "H11"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "IL6",
+     "wells": [
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G10",
+      "G11",
+      "G12",
+      "H1",
+      "H2",
+      "H3",
+      "H4",
+      "H5",
+      "H6",
+      "H7",
+      "H9",
+      "H12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "TNF",
+     "wells": [
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9",
+      "H10"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 1",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "C4",
+      "C5",
+      "C6",
+      "E7",
+      "E8",
+      "E9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 2",
+     "wells": [
+      "A4",
+      "A5",
+      "A6",
+      "C7",
+      "C8",
+      "C9",
+      "E10",
+      "E11",
+      "E12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 3",
+     "wells": [
+      "A7",
+      "A8",
+      "A9",
+      "C10",
+      "C11",
+      "C12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 4",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "D1",
+      "D2",
+      "D3",
+      "F4",
+      "F5",
+      "F6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 5",
+     "wells": [
+      "B1",
+      "B2",
+      "B3",
+      "D4",
+      "D5",
+      "D6",
+      "F7",
+      "F8",
+      "F9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 6",
+     "wells": [
+      "B4",
+      "B5",
+      "B6",
+      "D7",
+      "D8",
+      "D9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 7",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "D10",
+      "D11",
+      "D12",
+      "G1",
+      "G2",
+      "G3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 8",
+     "wells": [
+      "B10",
+      "B11",
+      "B12",
+      "E1",
+      "E2",
+      "E3",
+      "G4",
+      "G5",
+      "G6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 9",
+     "wells": [
+      "C1",
+      "C2",
+      "C3",
+      "E4",
+      "E5",
+      "E6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "Vehicle",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugA",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugB",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "set": {
+     "ddEffCorr": true
+    }
+   }
+  ],
+  "effGuard": true
+ },
+ {
+  "id": "synth3-frac",
+  "files": [
+   {
+    "dir": "fixtures-qpcr",
+    "file": "synth3-frac - Tabular Results.txt",
+    "as": "synth3-frac - Tabular Results.txt"
+   }
+  ],
+  "steps": [
+   {
+    "assign": {
+     "field": "target",
+     "name": "GAPDH",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "H8",
+      "H11"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "IL6",
+     "wells": [
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G10",
+      "G11",
+      "G12",
+      "H1",
+      "H2",
+      "H3",
+      "H4",
+      "H5",
+      "H6",
+      "H7",
+      "H9",
+      "H12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "TNF",
+     "wells": [
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9",
+      "H10"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 1",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "C4",
+      "C5",
+      "C6",
+      "E7",
+      "E8",
+      "E9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 2",
+     "wells": [
+      "A4",
+      "A5",
+      "A6",
+      "C7",
+      "C8",
+      "C9",
+      "E10",
+      "E11",
+      "E12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 3",
+     "wells": [
+      "A7",
+      "A8",
+      "A9",
+      "C10",
+      "C11",
+      "C12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 4",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "D1",
+      "D2",
+      "D3",
+      "F4",
+      "F5",
+      "F6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 5",
+     "wells": [
+      "B1",
+      "B2",
+      "B3",
+      "D4",
+      "D5",
+      "D6",
+      "F7",
+      "F8",
+      "F9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 6",
+     "wells": [
+      "B4",
+      "B5",
+      "B6",
+      "D7",
+      "D8",
+      "D9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 7",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "D10",
+      "D11",
+      "D12",
+      "G1",
+      "G2",
+      "G3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 8",
+     "wells": [
+      "B10",
+      "B11",
+      "B12",
+      "E1",
+      "E2",
+      "E3",
+      "G4",
+      "G5",
+      "G6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 9",
+     "wells": [
+      "C1",
+      "C2",
+      "C3",
+      "E4",
+      "E5",
+      "E6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "Vehicle",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugA",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugB",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "id": "synth3-amp-threshold",
+  "files": [
+   {
+    "dir": "fixtures-qpcr",
+    "file": "synth3 - Tabular Results.txt",
+    "as": "synth3 - Tabular Results.txt"
+   },
+   {
+    "dir": "fixtures-qpcr",
+    "file": "synth3 - Amplification Plots.txt",
+    "as": "synth3 - Amplification Plots.txt"
+   }
+  ],
+  "steps": [
+   {
+    "assign": {
+     "field": "target",
+     "name": "GAPDH",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "H8",
+      "H11"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "IL6",
+     "wells": [
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G10",
+      "G11",
+      "G12",
+      "H1",
+      "H2",
+      "H3",
+      "H4",
+      "H5",
+      "H6",
+      "H7",
+      "H9",
+      "H12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "target",
+     "name": "TNF",
+     "wells": [
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9",
+      "H10"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 1",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "C4",
+      "C5",
+      "C6",
+      "E7",
+      "E8",
+      "E9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 2",
+     "wells": [
+      "A4",
+      "A5",
+      "A6",
+      "C7",
+      "C8",
+      "C9",
+      "E10",
+      "E11",
+      "E12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 3",
+     "wells": [
+      "A7",
+      "A8",
+      "A9",
+      "C10",
+      "C11",
+      "C12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 4",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "D1",
+      "D2",
+      "D3",
+      "F4",
+      "F5",
+      "F6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 5",
+     "wells": [
+      "B1",
+      "B2",
+      "B3",
+      "D4",
+      "D5",
+      "D6",
+      "F7",
+      "F8",
+      "F9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 6",
+     "wells": [
+      "B4",
+      "B5",
+      "B6",
+      "D7",
+      "D8",
+      "D9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 7",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "D10",
+      "D11",
+      "D12",
+      "G1",
+      "G2",
+      "G3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 8",
+     "wells": [
+      "B10",
+      "B11",
+      "B12",
+      "E1",
+      "E2",
+      "E3",
+      "G4",
+      "G5",
+      "G6"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "sample",
+     "name": "Mouse 9",
+     "wells": [
+      "C1",
+      "C2",
+      "C3",
+      "E4",
+      "E5",
+      "E6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "Vehicle",
+     "wells": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8",
+      "A9",
+      "C4",
+      "C5",
+      "C6",
+      "C7",
+      "C8",
+      "C9",
+      "C10",
+      "C11",
+      "C12",
+      "E7",
+      "E8",
+      "E9",
+      "E10",
+      "E11",
+      "E12",
+      "F1",
+      "F2",
+      "F3"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugA",
+     "wells": [
+      "A10",
+      "A11",
+      "A12",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5",
+      "B6",
+      "D1",
+      "D2",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9",
+      "F4",
+      "F5",
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10",
+      "F11",
+      "F12"
+     ]
+    }
+   },
+   {
+    "assign": {
+     "field": "group",
+     "name": "DrugB",
+     "wells": [
+      "B7",
+      "B8",
+      "B9",
+      "B10",
+      "B11",
+      "B12",
+      "C1",
+      "C2",
+      "C3",
+      "D10",
+      "D11",
+      "D12",
+      "E1",
+      "E2",
+      "E3",
+      "E4",
+      "E5",
+      "E6",
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9"
+     ]
+    }
+   },
+   {
+    "threshold": {
+     "dye": "SYBR",
+     "value": 400
+    }
+   }
+  ]
+ },
+ {
+  "id": "multi",
+  "files": [
+   {
+    "dir": "fixtures-qpcr",
+    "file": "PlateA - Tabular Results.txt",
+    "as": "PlateA - Tabular Results.txt"
+   },
+   {
+    "dir": "fixtures-qpcr",
+    "file": "PlateB - Tabular Results.txt",
+    "as": "PlateB - Tabular Results.txt"
+   }
+  ],
+  "steps": []
+ },
+ {
+  "id": "multi-effcorr-nocal",
+  "files": [
+   {
+    "dir": "fixtures-qpcr",
+    "file": "PlateA - Tabular Results.txt",
+    "as": "PlateA - Tabular Results.txt"
+   },
+   {
+    "dir": "fixtures-qpcr",
+    "file": "PlateB - Tabular Results.txt",
+    "as": "PlateB - Tabular Results.txt"
+   }
+  ],
+  "steps": [
+   {
+    "set": {
+     "interPlateCal": "",
+     "interPlateInit": true,
+     "ddEffCorr": true
+    }
+   }
+  ]
+ }
+]

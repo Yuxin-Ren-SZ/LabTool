@@ -1,53 +1,47 @@
-# Thermal To Laser Label Converter
+# Thermal → Laser Labels
 
-Convert one or more one-label-per-page thermal-printer PDFs into a laser-printer mailing-label sheet PDF. Part of the [LabTools](../../) collection.
+Re-flow one or more one-label-per-page thermal-printer PDFs onto a laser label sheet, cell by cell. Part of the [LabTools](../../) collection.
 
 ## Workflow
 
-1. Upload one or more source PDFs.
-2. The tool reads every page as one label.
-3. If uploaded labels have different physical sizes, pages are split into size groups ordered from taller labels to shorter labels.
-4. For each size group, use an auto-detected preset, select a preset, or enter custom sheet geometry.
-5. Review the sheet preview and adjust placement.
-6. Generate the output PDF.
-7. Download or save the generated PDF and print it at 100% scale.
+Everything is on one page (D-24).
 
-When multiple PDFs are selected, file order and page order are preserved within each detected size group. The final PDF exports size groups from taller labels to shorter labels.
+1. **Add PDFs.** Drop thermal PDFs (one label per page) anywhere on the page, or use **Select PDFs…** / **Add PDFs…**. In Chromium the picker opens in Downloads the first time and in the last folder you used after that; other browsers use their normal file dialog. New files are always **added** to the list:
+   - each row shows the label count and size, ✕ removes the file, and the drag handle or ↑/↓ reorders it (labels are placed in list order);
+   - a file with the same name and size as one already listed is added again and marked **Duplicate**, with a short notice;
+   - a file that isn't a readable PDF stays listed with an error and is left out.
+2. **Sheet.** Pages are grouped by physical size (±0.5 pt) and exported from taller to shorter labels; with several sizes a switcher appears above the preview. Each size is matched to a laser sheet preset (±0.05 in) when exactly one fits (**Auto-detected**). **Change sheet…** opens the picker: search by vendor/SKU/size, **Custom sheet…** geometry in inches from the top-left corner, and **Advanced: preset files**. Print an **Alignment test page** on plain paper to check the geometry.
+3. **Placement.** Click a cell in the sheet preview to start there (or type **Start at cell**) and Shift-click cells to mark them already used. On a touchscreen, switch **Click sets** to **Used cell** to mark cells by tapping (Shift-click then sets the start). Optionally remember used cells per preset after downloading. Adding, removing or reordering files keeps each size's sheet and placement.
+4. **Export.** **Preview PDF** shows the combined laser-sheet PDF in a dialog; **Download PDF** saves `thermal-to-laser-output.pdf` directly. Both always build from the current settings. Print at **100% / Actual size**.
 
-## Presets And Geometry
+**Start over** removes all files and placement (your sheet presets are kept).
 
-Built-in presets ship from [preset-config.js](./preset-config.js). Browser-saved presets use `localStorage` and stay only in the current browser.
+## Presets & Geometry
 
-Preset fields describe the target laser-label sheet:
+Shipped laser sheet presets live in `assets/js/labtools-label-presets.js` and are shared with [Label Generator](../label-generator/index.html). Geometry uses inches with a top-left origin:
 
 - Page width and height
-- Top and side margins
+- Top margin and left margin (`sideMargin` accepted as a legacy alias)
 - Horizontal and vertical pitch
 - Label width and height
-- Column and row count
-- Optional vendor, SKU, and notes
+- Columns and rows
 
-Auto-detection matches uploaded label page size against built-in and browser-saved presets. If multiple presets match, choose the intended one. If none match, enter custom geometry.
+In **Advanced: preset files**, you can export/import browser-saved presets as JSON, copy a JS config snippet for `assets/js/labtools-label-presets.js`, or clear browser-saved presets.
 
-## Sheet Layout
+## Data Handling & Browser Storage
 
-The layout mode controls what clicking a sheet cell does:
+Source PDFs are processed locally in your browser via `pdf-lib` and are never uploaded or stored in `localStorage`.
 
-| Mode | Behavior |
+| Storage key | Purpose |
 |---|---|
-| Start Here | Resets the plan and fills labels sequentially from the clicked cell. Earlier cells are treated as already used. |
-| Use Cell | Forces a pending label into the clicked cell. |
-| Skip Cell | Marks a cell unavailable and advances the next pending label. |
+| `labtools:thermal-to-laser:sheet:v1` | Autosaved sheet preset or custom sheet geometry. |
+| `labtools:label-presets:user:v1` | Shared browser-saved presets (migrates automatically from legacy `labtools:thermal-to-laser:user-presets:v1`). |
+| `labtools:label-sheets:used-cells:v1` | Remembered used cells per sheet preset. |
+| `labtools:label-sheets:remember-used:v1` | "Remember used cells after printing" toggle. |
+| `labtools:label-sheets:tap-mode:v1` | What a click on a sheet cell does (`start` or `used`), shared by the label tools. |
 
-More sheet previews appear automatically when labels do not fit on the currently planned sheets.
+## Files
 
-## Export And Persistence
-
-- `Save In This Browser` stores the current preset locally.
-- `Clear Saved Presets` removes browser-saved presets only.
-- `Copy Current Settings` copies a preset snippet for manual review.
-- `Export All Presets` downloads a replacement preset config file containing built-in and browser-saved presets.
-- `Generate Output PDF` embeds source PDF pages into a new PDF so text and barcodes remain sharp.
-- `Download PDF` saves `thermal-to-laser-output.pdf`.
-
-In browsers that support the File System Access API in a secure context, upload/save dialogs prefer Downloads. Other browsers use normal file picker and download behavior.
+- `index.html` — One-page workspace markup, sheet and PDF dialogs, and `.t2l-*` styles
+- `tool.js` — File list wiring, per-file parse cache, size grouping (kept across list changes), preset/placement UI, preview sizing, and PDF reflow export
+- Shared modules: `../../assets/js/labtools-label-presets.js`, `../../assets/js/labtools-labelsheet.js`, `../../assets/css/labtools-labelsheet.css`, `../../assets/vendor/pdf-lib.min.js`

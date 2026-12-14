@@ -13,13 +13,39 @@ import vm from 'node:vm';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 /**
+ * Minimal in-memory Storage (localStorage) shim.
+ * @param {object} [opts]
+ * @param {boolean} [opts.throwOnSet]  simulate a full / blocked storage
+ * @returns {Storage-like}
+ */
+export function makeLocalStorage({ throwOnSet = false } = {}) {
+  const map = new Map();
+  return {
+    get length() { return map.size; },
+    key: (i) => [...map.keys()][i] ?? null,
+    getItem: (k) => (map.has(String(k)) ? map.get(String(k)) : null),
+    setItem: (k, v) => {
+      if (throwOnSet) throw new Error('QuotaExceededError');
+      map.set(String(k), String(v));
+    },
+    removeItem: (k) => { map.delete(String(k)); },
+    clear: () => map.clear(),
+    _map: map,
+  };
+}
+
+/**
  * Evaluate a browser JS file in a fresh VM context and return the context.
  * @param {string} relPath  path relative to repo root, e.g. 'assets/js/labtools-calc.js'
  * @param {string[]} [extraGlobals]  top-level const/let names to surface on the
  *   returned context (function declarations land automatically, consts don't).
+ * @param {object} [options]
+ * @param {object} [options.globals]   extra sandbox globals (e.g. { localStorage, TextDecoder })
+ * @param {object} [options.window]    extra properties on the `window` shim
+ * @param {object} [options.document]  properties merged into the `document` shim
  * @returns {object} the sandbox context (functions land here as globals)
  */
-export function loadBrowserJs(relPath, extraGlobals = []) {
+export function loadBrowserJs(relPath, extraGlobals = [], options = {}) {
   const code = readFileSync(join(ROOT, relPath), 'utf8');
 
   // Minimal DOM shim — only what the file touches at parse time.
@@ -35,7 +61,8 @@ export function loadBrowserJs(relPath, extraGlobals = []) {
     querySelectorAll: () => [],
     getElementById: () => null,
   };
-  const windowShim = { addEventListener: () => {}, document: documentShim };
+  Object.assign(documentShim, options.document || {});
+  const windowShim = { addEventListener: () => {}, document: documentShim, ...(options.window || {}) };
   const sandbox = {
     window: windowShim,
     document: documentShim,
@@ -64,6 +91,7 @@ export function loadBrowserJs(relPath, extraGlobals = []) {
     Map,
     Set,
     IDBKeyRange: undefined,
+    ...(options.globals || {}),
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);

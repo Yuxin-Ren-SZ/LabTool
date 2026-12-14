@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#37352f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <!-- LabTools tool icon: Thermal → Laser Labels (Plates & labels). Small weight; see ../ICON-GUIDE.md -->
+  <rect x="2" y="2.5" width="4.5" height="19" rx="1"/>
+  <path d="M2 8.83h4.5M2 15.17h4.5" stroke-width="0.6" stroke-dasharray="1 1"/>
+  <rect x="3.1" y="3.7" width="2.3" height="3.9" rx=".4" fill="#e69f00" stroke="none"/>
+  <rect x="3.1" y="10.05" width="2.3" height="3.9" rx=".4" fill="#e69f00" stroke="none"/>
+  <rect x="3.1" y="16.4" width="2.3" height="3.9" rx=".4" fill="#e69f00" stroke="none"/>
+  <path d="M7.4 14.2h2M8.2 13l1.2 1.2-1.2 1.2" stroke-width="0.87"/>
+  <rect x="10.5" y="3" width="11.5" height="18" rx="1"/>
+  <rect x="11.75" y="4.5" width="4.1" height="3" rx=".4" fill="#e69f00" stroke="none"/>
+  <rect x="16.65" y="4.5" width="4.1" height="3" rx=".4" fill="#e69f00" stroke="none"/>
+  <rect x="11.75" y="8.6" width="4.1" height="3" rx=".4" fill="#e69f00" stroke="none"/>
+  <rect x="16.65" y="8.6" width="4.1" height="3" rx=".4" fill="#e69f00" stroke="none"/>
+  <rect x="11.75" y="12.7" width="4.1" height="3" rx=".4" stroke-width="0.6" stroke-dasharray="1 1"/>
+  <rect x="16.65" y="12.7" width="4.1" height="3" rx=".4" fill="#d6d4cf" stroke="none"/>
+  <rect x="11.75" y="16.8" width="4.1" height="3" rx=".4" fill="#d6d4cf" stroke="none"/>
+  <rect x="16.65" y="16.8" width="4.1" height="3" rx=".4" fill="#d6d4cf" stroke="none"/>
+</svg>

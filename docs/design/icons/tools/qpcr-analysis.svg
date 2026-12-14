@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#37352f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <!-- LabTools tool icon: qPCR Analysis (Molecular biology). Small weight; see ../ICON-GUIDE.md -->
+  <path d="M3 3v18h18"/>
+  <path d="M3 13h18" stroke-width="0.67" stroke-dasharray="1.5 2"/>
+  <path d="M5 19c6 0 6.5-1 7.5-4.5S15 8.5 20 8.5"/>
+  <path d="M5 19c3.5 0 4-1 5-4.5S12 6 15.5 6H20" stroke="#0072b2"/>
+</svg>

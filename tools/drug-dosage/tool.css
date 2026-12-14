@@ -1,0 +1,289 @@
+/*
+ * Drug Dosage — tool-only styles (prefix: dd-)
+ * Uses shared tokens only; never restyles lt- classes globally.
+ */
+
+/* ── Grey defaults (D-22): shown until the value is written in ───────────── */
+.dd-is-default,
+.lt-select.dd-is-default { color: var(--text-muted); }
+.dd-is-default.lt-segmented .lt-segmented-btn.active { opacity: 0.7; }
+
+/* ── Library ──────────────────────────────────────────────────────────────── */
+.dd-library-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3);
+}
+.dd-library-field { flex: 1 1 260px; }
+.dd-library-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.dd-file-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border-subtle);
+}
+#dd-locked-notice,
+#dd-dirty-notice { margin-top: var(--sp-3); }
+
+/* ── Export folder row ───────────────────────────────────────────────────── */
+.dd-folder { margin-top: var(--sp-2); }
+.dd-folder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-sm);
+}
+.dd-folder-label { color: var(--text-secondary); }
+.dd-folder-name { color: var(--text); font-weight: 600; margin-right: var(--sp-1); }
+.dd-folder .lt-help { margin-top: var(--sp-1); }
+
+/* ── Details ─────────────────────────────────────────────────────────────── */
+.dd-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3) var(--sp-4);
+}
+.dd-details-full { grid-column: 1 / -1; }
+
+/* ── Drug cards inside labtoolsEditableRows ──────────────────────────────── */
+.dd-drugs-table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+}
+.dd-drugs-table td.lt-rows-cell { padding-top: var(--sp-2); padding-bottom: var(--sp-2); }
+/* Row number + handle line up with the card header (#15 item 2). */
+.dd-drugs-table td.lt-rows-ctl,
+.dd-drugs-table td.lt-rows-actions { padding-top: calc(var(--sp-2) + 4px); }
+.dd-drugs-table td.lt-rows-cell::before { content: none; }
+.dd-drugs-table tbody tr + tr td { border-top: 1px solid var(--border-subtle); }
+
+.dd-readonly .lt-rows-handle,
+.dd-readonly .lt-rows-actions .lt-rows-btn { visibility: hidden; }
+
+.dd-card { display: grid; gap: var(--sp-3); min-width: 0; }
+.dd-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--control-h);
+}
+.dd-card-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  min-width: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.dd-card-toggle:hover { background: var(--tag-bg); }
+.dd-card-chevron {
+  display: inline-block;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+.dd-card:not(.is-collapsed) .dd-card-chevron { transform: rotate(90deg); }
+.dd-card-name { font-size: var(--fs-lg); font-weight: 700; color: var(--text); }
+.dd-card-summary {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.dd-card.has-issues .dd-card-name { color: var(--red-dark); }
+.dd-card-body { display: grid; gap: var(--sp-3); padding: 0 var(--sp-2) var(--sp-2); }
+
+.dd-grid {
+  display: grid;
+  gap: var(--sp-3);
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.dd-grid--identity { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) auto; }
+.dd-f-check .lt-checkbox-row { min-height: var(--control-h); }
+.dd-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.dd-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+.dd-values--exact { grid-template-columns: minmax(0, 1fr); max-width: 320px; }
+.dd-f-value .lt-input-addon { font-size: var(--fs-xs); white-space: nowrap; }
+
+.dd-tiers { display: grid; gap: var(--sp-3); }
+.dd-grid--tierby { max-width: 420px; }
+.dd-tier {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle, var(--surface));
+}
+.dd-tier-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+.dd-tier-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.8fr) minmax(0, 3fr);
+  gap: var(--sp-3);
+  align-items: start;
+}
+.dd-tier-open { line-height: var(--control-h); color: var(--text-secondary); font-size: var(--fs-sm); }
+.dd-tier-add { justify-self: start; }
+
+.dd-add-row { margin-top: var(--sp-3); }
+.dd-step-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--border-subtle);
+}
+#dd-setup-status { margin-top: var(--sp-3); }
+
+/* ── Step 2 ──────────────────────────────────────────────────────────────── */
+.dd-responsibility { font-size: var(--fs-sm); }
+.dd-proto-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.dd-proto-strip-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.dd-proto-strip-name { font-size: var(--fs-lg); font-weight: 700; color: var(--text); }
+
+.dd-animal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3) var(--sp-4);
+}
+.dd-measure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.dd-measure > .lt-input { flex: 1 1 120px; min-width: 0; }
+.dd-measure-input {
+  min-height: var(--control-h-lg);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dd-measure .lt-segmented-btn { min-height: var(--control-h); }
+.dd-q-unit { flex: 0 0 auto; width: auto; }
+.dd-age-hint { font-variant-numeric: tabular-nums; }
+
+.dd-dose-list { display: grid; gap: var(--sp-4); }
+.dd-dose {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.dd-dose.is-violation { border-color: var(--red-border-input, var(--red)); background: var(--red-bg); }
+.dd-dose.is-given { border-color: var(--green-border, var(--border)); }
+.dd-dose.is-warned { border-color: var(--yellow-border); background: var(--yellow-bg); }
+.dd-dose-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.dd-dose-name { font-size: var(--fs-lg); font-weight: 700; color: var(--text); }
+.dd-dose-badges { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.dd-dose-basis { font-size: var(--fs-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dd-dose-q { max-width: 360px; }
+.dd-dose-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--sp-2); }
+.dd-stat-target { background: var(--blue-bg); border-color: var(--blue-border); }
+.dd-stat-target .lt-stat-label,
+.dd-stat-target .lt-stat-value { color: var(--blue-dark); }
+.dd-dose-value { font-size: var(--fs-2xl); font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.dd-dose-band { grid-column: 1 / -1; font-size: var(--fs-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.dd-dose-actual {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border-subtle);
+}
+.dd-dose-actual .lt-field { flex: 0 1 240px; min-width: 170px; }
+.dd-actual-input { font-weight: 700; font-variant-numeric: tabular-nums; }
+.dd-dose-feedback { flex: 1 1 220px; padding-top: var(--sp-5); }
+.dd-fb { font-size: var(--fs-sm); color: var(--text-secondary); }
+.dd-fb--ok { color: var(--green-dark, var(--text)); font-weight: 600; }
+.dd-fb--bad { color: var(--red-dark); font-weight: 600; }
+.dd-fb-alert p + p { margin-top: 2px; }
+.dd-fb-note { font-size: var(--fs-xs); }
+.dd-dose-notes { font-size: var(--fs-sm); color: var(--text-secondary); }
+
+/* Sticky summary */
+.dd-summary { display: grid; gap: var(--sp-3); }
+.dd-summary-list { display: grid; gap: var(--sp-1); margin: 0; }
+.dd-summary-list > div { display: flex; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); }
+.dd-summary-list dt { color: var(--text-secondary); }
+.dd-summary-list dd { margin: 0; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+.dd-ready { font-size: var(--fs-sm); font-weight: 600; color: var(--green-dark, var(--text)); }
+.dd-violation-list { margin: var(--sp-1) 0 0; padding-left: 1.2em; font-size: var(--fs-sm); }
+.dd-violation-list li + li { margin-top: 2px; }
+.dd-recent { padding-top: var(--sp-2); border-top: 1px solid var(--border-subtle); }
+.dd-recent-list { margin: var(--sp-1) 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-sm); }
+.dd-recent-list li.is-override { color: var(--red-dark); }
+.dd-recent-time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.dd-recent-empty { color: var(--text-muted); }
+
+/* Log */
+.dd-log-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+.dd-log-filter { flex: 0 1 320px; }
+.dd-log-table td { vertical-align: top; }
+.dd-log-proto,
+.dd-log-tier { font-size: var(--fs-xs); color: var(--text-muted); }
+.dd-log-violation td,
+.dd-log-reason td { font-size: var(--fs-sm); }
+.dd-log-actions { text-align: right; }
+.dd-log-del { color: var(--text-muted); }
+.dd-log-del:hover { background: var(--red-bg); color: var(--red-dark); }
+
+/* Dialogs */
+.dd-dialog-body { display: grid; gap: var(--sp-3); }
+.dd-dialog-actions { flex-wrap: wrap; }
+
+@media (max-width: 959.98px) {
+  .dd-grid--identity { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+@media (max-width: 599.98px) {
+  .dd-details-grid,
+  .dd-animal-grid,
+  .dd-grid--identity,
+  .dd-tier-row { grid-template-columns: minmax(0, 1fr); }
+  .dd-values { grid-template-columns: minmax(0, 1fr); }
+  .dd-drugs-table td.lt-rows-ctl,
+  .dd-drugs-table td.lt-rows-actions { padding-top: 0; }
+  .dd-card-body { padding: 0; }
+  .dd-dose-feedback { padding-top: 0; }
+}

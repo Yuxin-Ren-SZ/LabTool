@@ -1,5 +1,9 @@
 # LabTools Workbench — Shared Data Clipboard & Cross-Tool Transport
 
+> **Historical plan.** The Workbench shipped and was rebuilt in v2 (right-side
+> drawer, `labtoolsWireWorkbench`; DESIGN-DELIVERY D-07, D-08). The current
+> API is in `docs/design/DESIGN-GUIDE.md` §6.3 and §7.2.
+
 ## Overview
 
 A shared workbench that allows users to move data between LabTools without

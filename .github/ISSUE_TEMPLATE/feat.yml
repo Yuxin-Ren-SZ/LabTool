@@ -64,16 +64,16 @@ body:
         - Not related to an existing tool
         - cell-count
         - seeding-calc
-        - microplate-layout-planner
         - stain-timer
         - rt-calc
-        - bca-assay
         - qpcr-plate-planner
         - qpcr-analysis
-        - drug-dosage
-        - thermal-to-laser
+        - bca-assay
+        - microplate-layout-planner
         - label-generator
-        - other
+        - thermal-to-laser
+        - drug-dosage
+        - dilution-planner
     validations:
       required: false
 

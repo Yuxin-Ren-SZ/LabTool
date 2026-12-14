@@ -20,7 +20,7 @@ Use lowercase type, colon, space, and a brief phrase. Do not add a scope suffix.
 | `docs` | Wrong, missing, or unclear documentation | `docs: counting-modes diagram missing 5-square description` |
 | `question` | Science, formula, or expected behavior question | `question: why does 4-corner mode divide rather than multiply` |
 
-When opening an issue on GitHub, select the matching template. The templates include the current shipped tools: `cell-count`, `seeding-calc`, `microplate-layout-planner`, `stain-timer`, `rt-calc`, `bca-assay`, `qpcr-plate-planner`, `qpcr-analysis`, `drug-dosage`, `thermal-to-laser`, and `label-generator`.
+When opening an issue on GitHub, select the matching template. The templates include the current shipped tools: `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-plate-planner`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, `drug-dosage`, and `dilution-planner`.
 
 ## Pull Requests
 
@@ -36,7 +36,9 @@ docs(thermal-to-laser): document preset export behavior
 style(css): align card padding tokens
 ```
 
-Keep one concern per PR. If you add a new tool, update the root `index.html`, add `tools/<tool-name>/README.md`, and add the tool to relevant docs/templates.
+Keep one concern per PR. If you add a new tool, follow the "Adding A New Tool" checklist in [CLAUDE.md](CLAUDE.md). It covers the `assets/js/labtools-registry.js` entry (which renders root `index.html` and the app-bar menu), Workbench types, a drawn icon, tests, `tools/<tool-name>/README.md`, and the docs and issue templates that list every tool.
+
+Significant behavior or contract changes are recorded as decisions (`D-xx`) in [docs/design/DESIGN-DELIVERY.md](docs/design/DESIGN-DELIVERY.md); the build contract is [docs/design/DESIGN-GUIDE.md](docs/design/DESIGN-GUIDE.md).
 
 ## Development Workflow
 
@@ -60,15 +62,19 @@ Run before opening a PR (Node ≥ 18):
 ```sh
 node scripts/gen-fixtures.mjs --check   # fixtures up to date? (zero-dep)
 npm ci                                  # dev deps (puppeteer + Chromium), once
-npm test                                # unit + headless e2e; both gate CI
+npm test                                # unit + headless e2e; CI runs both on every PR
 ```
 
-- **Unit** (`npm run test:unit`) — calc, schemas, workbench model. Zero-dep, fast.
+- **Unit** (`npm run test:unit`) — shared modules, registry/type/icon consistency,
+  workbench model, and each tool's `*-core.js` logic. Zero-dep, fast.
 - **e2e** (`npm run test:e2e`) — drives real tool pages in headless Chromium via
   `__labtoolsTestHooks`, with condition-polling (no fixed sleeps). Covers
   apply→serialize round-trips, parsers (authoritative snapshots in
   `tests/snapshots/`), the real IndexedDB workbench, and a per-producer
-  live-serialize → `validateWorkbenchType` safety net.
+  live-serialize → `validateWorkbenchType` safety net. If every e2e test fails
+  at browser launch, puppeteer's Chrome download is broken: run
+  `npx puppeteer browsers install chrome` or set `PUPPETEER_EXECUTABLE_PATH`
+  to a working Chrome.
 
 If a change intentionally alters a parser's output, rebaseline the affected
 snapshot with `npm run test:e2e:update` and commit it — a snapshot mismatch in

@@ -2,3065 +2,654 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>qPCR Analysis · LabTools</title>
-  <link rel="stylesheet" href="../../assets/css/labtools.css"/>
+  <link rel="stylesheet" href="../../assets/css/labtools.css" />
+  <link rel="stylesheet" href="./tool.css" />
   <script src="../../assets/js/labtools-calc.js"></script>
-  <script src="../../assets/js/labtools-types.js"></script>
-  <script src="../../assets/js/labtools-store.js"></script>
-  <script src="../../assets/js/labtools-workbench.js"></script>
   <script src="../../assets/js/labtools-common.js"></script>
-  <script src="../../assets/js/labtools-artifact.js"></script>
-  <script src="../../assets/js/labtools-artifact-ui.js"></script>
-  <script src="../../assets/js/labtools-workflow.js"></script>
-  <script src="../../assets/js/labtools-runtime.js"></script>
-  <script src="manifest.js"></script>
-  <style>
-    .card { max-width: 1180px; }
-
-    /* page title/subtitle use shared .lt-tool-title / .lt-tool-subtitle */
-
-    /* ── Drop zone ── */
-    .drop-zone {
-      border: 1.5px dashed var(--border); border-radius: var(--radius-md);
-      background: var(--surface-subtle); padding: 26px 20px; text-align: center;
-      transition: border-color 0.15s, background 0.15s; cursor: pointer;
-    }
-    .drop-zone.drag { border-color: var(--blue); background: var(--blue-bg); }
-    .drop-zone-icon  { font-size: 1.8rem; margin-bottom: 8px; }
-    .drop-zone-main  { font-size: var(--fs-base); font-weight: 600; color: var(--text); }
-    .drop-zone-sub   { font-size: var(--fs-xs); color: var(--text-muted); margin-top: 4px; line-height: 1.5; }
-    .drop-zone-link  { color: var(--blue-dark); font-weight: 700; text-decoration: underline; }
-
-    /* ── File status list ── */
-    .file-list { margin-top: 12px; display: flex; flex-direction: column; gap: 5px; }
-    .file-row  {
-      display: flex; align-items: center; gap: 9px; font-size: var(--fs-sm);
-      padding: 6px 10px; background: var(--surface-subtle);
-      border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
-    }
-    .file-row .fname { font-family: var(--font-mono); color: var(--text-secondary); flex: 1;
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-    /* ── Sections ── */
-    .section { margin-top: 26px; }
-    .section-head {
-      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
-    }
-    .section-title {
-      font-size: var(--fs-base); font-weight: 700; color: var(--text);
-      letter-spacing: -0.01em;
-    }
-    .section-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-
-    /* ── Run summary chips ── */
-    .summary-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-      gap: 10px;
-    }
-    .summary-item {
-      background: var(--surface-subtle); border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md); padding: 10px 12px;
-    }
-    .summary-k { font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: 0.05em;
-      color: var(--text-muted); font-weight: 700; }
-    .summary-v { font-size: var(--fs-md); font-weight: 700; color: var(--text); margin-top: 3px;
-      font-variant-numeric: tabular-nums; }
-    .summary-v small { font-weight: 500; color: var(--text-muted); font-size: var(--fs-xs); }
-
-    /* toolbar buttons use shared .lt-btn / .lt-btn-ghost / .lt-btn-primary,
-       sized down to fit the compact section toolbars */
-    .lt-btn { padding: 6px 12px; font-size: var(--fs-sm); white-space: nowrap; }
-    .lt-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-    /* segmented controls use shared .lt-segmented / .lt-segmented-btn */
-
-    .mini-select {
-      padding: 5px 8px; border: 1.5px solid var(--border); border-radius: var(--radius-sm);
-      font-size: var(--fs-sm); font-family: var(--font); color: var(--text); background: var(--surface);
-      outline: none; cursor: pointer;
-    }
-    .mini-label { font-size: var(--fs-xs); color: var(--text-muted); font-weight: 600; }
-
-    /* ── Plate ── */
-    /* multi-plate small-multiples */
-    .plate-grid { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; overflow-x: auto; }
-    .plate-cell { flex: 0 0 auto; }
-    .plate-cell .plate-title { font-size: var(--fs-sm); font-weight: 700; color: var(--text-secondary);
-      margin: 0 0 4px 2px; display: flex; align-items: center; gap: 6px; }
-    .plate-cell svg { touch-action: none; -webkit-user-select: none; user-select: none; max-width: 100%; height: auto; display: block; }
-    .plate-legend { display: flex; align-items: center; gap: 14px; margin-top: 10px; flex-wrap: wrap;
-      font-size: var(--fs-xs); color: var(--text-secondary); }
-    .legend-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px;
-      margin-right: 5px; border: 1px solid rgba(0,0,0,0.08); }
-    .legend-bar { width: 120px; height: 12px; border-radius: 3px; vertical-align: -2px;
-      border: 1px solid rgba(0,0,0,0.08); }
-
-    /* ── Chart ── */
-    .chart-wrap { background: var(--surface-subtle); border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md); padding: 8px; }
-    #ampSvg { width: 100%; height: auto; display: block; }
-    .chart-empty { text-align: center; color: var(--text-muted); font-size: var(--fs-sm); padding: 40px 10px; }
-
-    /* ── Tables ── */
-    .tbl-scroll { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
-    table.data { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
-    table.data th, table.data td { padding: 7px 10px; text-align: left; white-space: nowrap; }
-    table.data thead th {
-      background: var(--surface-subtle); color: var(--text-secondary); font-weight: 700;
-      font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: 0.04em;
-      border-bottom: 1px solid var(--border); position: sticky; top: 0;
-    }
-    table.data.sortable thead th { cursor: pointer; user-select: none; }
-    table.data.sortable thead th:hover { color: var(--text); }
-    table.data tbody tr { border-bottom: 1px solid var(--border-subtle); }
-    table.data tbody tr:hover { background: var(--surface-hover); }
-    table.data td.num, table.data th.num { text-align: right; font-variant-numeric: tabular-nums; }
-    .sort-ind { font-size: 0.6rem; color: var(--text-dim); margin-left: 3px; }
-    .results-scroll { max-height: 460px; overflow-y: auto; }
-
-    .sample-input {
-      width: 110px; padding: 3px 6px; border: 1px solid transparent; border-radius: var(--radius-xs);
-      font-size: var(--fs-sm); font-family: var(--font); color: var(--text); background: transparent;
-      outline: none; transition: border-color 0.12s, background 0.12s;
-    }
-    .sample-input:hover  { border-color: var(--border); background: var(--surface); }
-    .sample-input:focus  { border-color: var(--blue); background: var(--surface); }
-    .sample-input::placeholder { color: var(--text-placeholder); font-style: italic; }
-
-    .call-pos { color: var(--green-dark); font-weight: 700; }
-    .call-neg { color: var(--text-dim); }
-
-    /* ── QC flags (control wells + replicate spread) ── */
-    .qc-warn { color: var(--red); font-weight: 700; }
-    .qc-outlier { color: var(--red); font-weight: 700; }
-    .qc-badge { font-size: 0.78em; }
-    table.data tbody tr.qc-flag { background: var(--yellow-bg); }
-    table.data tbody tr.qc-flag:hover { background: var(--yellow-bg); }
-    .qc-sd { color: var(--yellow-dark); font-weight: 700; }
-
-    /* ── QC / MIQE verdict panels ── */
-    .qc-panel { display: flex; flex-direction: column; gap: 6px; }
-    .qc-item {
-      display: flex; align-items: flex-start; gap: 10px; padding: 9px 12px;
-      border: 1px solid var(--border-subtle); border-left-width: 4px;
-      border-radius: var(--radius-sm); background: var(--surface-subtle);
-    }
-    .qc-item .qc-ico { font-size: 15px; line-height: 1.35; flex: 0 0 auto; }
-    .qc-item .qc-body { flex: 1 1 auto; min-width: 0; }
-    .qc-item .qc-name { font-size: var(--fs-sm); font-weight: 700; color: var(--text); }
-    .qc-item .qc-detail { font-size: var(--fs-sm); color: var(--text-secondary); margin-top: 2px; }
-    .qc-item .qc-tag { font-size: 0.68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
-      color: var(--text-muted); margin-left: 6px; }
-    .qc-item.pass { border-left-color: var(--green, #57a85a); }
-    .qc-item.warn { border-left-color: var(--yellow-dark, #d9a700); background: var(--yellow-bg); }
-    .qc-item.fail { border-left-color: var(--red); background: var(--red-bg, #fdecec); }
-    .qc-item.na   { border-left-color: var(--border); opacity: 0.75; }
-    .qc-item.info { border-left-color: var(--blue-border); }
-    .qc-item.pass .qc-ico { color: var(--green, #57a85a); }
-    .qc-item.warn .qc-ico { color: var(--yellow-dark, #d9a700); }
-    .qc-item.fail .qc-ico { color: var(--red); }
-
-    .methods-text {
-      width: 100%; box-sizing: border-box; padding: 12px 14px; resize: vertical;
-      border: 1.5px solid var(--border); border-radius: var(--radius-sm);
-      font-family: var(--font-mono); font-size: 12.5px; line-height: 1.55;
-      color: var(--text); background: var(--surface-subtle); outline: none;
-    }
-    .methods-text:focus { border-color: var(--blue); }
-    /* fold-chart individual biological-replicate dots */
-    .fold-dot { fill: var(--text-secondary); fill-opacity: 0.85; stroke: #fff; stroke-width: 0.6; }
-
-    .empty-state { text-align: center; padding: 18px; color: var(--text-muted); font-size: var(--fs-sm); }
-
-    /* ── Selection / bulk-assign bar ── */
-    .sel-bar {
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      margin-top: 12px; padding: 10px 12px;
-      background: var(--surface-subtle); border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-    }
-    .sel-bar.has-sel { border-color: var(--blue-border); background: var(--blue-bg); }
-    .sel-count { font-size: var(--fs-sm); font-weight: 700; color: var(--text-secondary); white-space: nowrap; }
-    .sel-count b { color: var(--blue-dark); }
-    .grp-input {
-      flex: 1; min-width: 150px; max-width: 280px; padding: 6px 10px;
-      border: 1.5px solid var(--border); border-radius: var(--radius-sm);
-      font-size: var(--fs-sm); font-family: var(--font); color: var(--text);
-      background: var(--surface); outline: none; transition: border-color 0.12s;
-    }
-    .grp-input:focus { border-color: var(--blue); }
-    .sel-spacer { flex: 1 1 auto; }
-    .col-lbl, .row-lbl { cursor: pointer; }
-
-    /* table checkbox column */
-    table.data th.chk-col, table.data td.chk-col { width: 30px; text-align: center; padding-left: 6px; padding-right: 6px; }
-    .row-chk, .all-chk { cursor: pointer; }
-
-    /* assign-field toggle inside the selection bar */
-    .lt-segmented.sel-field .lt-segmented-btn { padding: 5px 10px; }
-
-    /* threshold input */
-    .thr-input {
-      width: 86px; padding: 5px 8px; border: 1.5px solid var(--border); border-radius: var(--radius-sm);
-      font-size: var(--fs-sm); font-family: var(--font-mono); color: var(--text); background: var(--surface);
-      outline: none; text-align: right; transition: border-color 0.12s;
-    }
-    .thr-input:focus { border-color: var(--blue); }
-    .thr-input:disabled { opacity: 0.5; }
-    .thr-custom { color: var(--yellow-dark); font-weight: 700; }
-
-    /* ΔΔCq reference-gene chips */
-    .dd-ref-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
-    .ref-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-    .ref-chip {
-      display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px;
-      border: 1.5px solid var(--border); border-radius: 999px; background: var(--surface);
-      font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); cursor: pointer;
-      user-select: none; transition: all 0.12s;
-    }
-    .ref-chip:hover { border-color: var(--text-dim); }
-    .ref-chip.on { background: var(--blue-bg); border-color: var(--blue-border); color: var(--blue-dark); }
-    .ref-chip input { display: none; }
-    .ref-chip .tick { font-size: 0.72rem; }
-
-    @media (max-width: 640px) {
-      .section-tools { width: 100%; margin-left: 0; }
-      .grp-input { max-width: none; }
-    }
-  </style>
+  <script src="../../assets/js/labtools-registry.js"></script>
+  <script src="../../assets/js/labtools-icons.js"></script>
+  <script src="../../assets/js/labtools-ui.js"></script>
+  <script src="../../assets/js/labtools-types.js"></script>
+  <script src="../../assets/js/labtools-workbench.js"></script>
+  <script src="../../assets/js/labtools-plate.js"></script>
+  <script src="../../assets/js/labtools-chart.js"></script>
 </head>
-<body>
+<body data-tool="qpcr-analysis">
+  <header class="lt-appbar">
+    <a class="lt-appbar-brand" href="../../index.html">🔬 LabTools</a>
+    <span class="lt-appbar-sep" aria-hidden="true">/</span>
+    <span class="lt-appbar-title">qPCR Analysis</span>
+    <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+  </header>
 
-  <nav class="lt-nav">
-    <a class="lt-nav-brand" href="../../index.html">🔬 LabTools</a>
-    <span class="lt-nav-sep">/</span>
-    <span class="lt-nav-page">qPCR Analysis</span>
-  </nav>
+  <main class="lt-main lt-main--wide" id="main">
+    <header class="lt-page-header">
+      <div class="lt-page-heading">
+        <h1 class="lt-page-title"><span class="lt-page-icon" data-tool-icon="qpcr-analysis" aria-hidden="true"></span>qPCR Analysis</h1>
+        <p class="lt-page-desc">Analyse Agilent AriaMx / Mx runs: plate annotation, MIQE QC, amplification curves, standard curves and ΔΔCq.</p>
+      </div>
+      <div class="lt-page-actions">
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-load-btn" type="button">Load from Workbench</button>
+        <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-save-btn" type="button">Save to Workbench</button>
+        <span class="lt-page-actions-sep" aria-hidden="true"></span>
+        <button class="lt-btn lt-btn-ghost lt-btn-sm" id="btnClearRun" type="button" disabled>Clear run</button>
+      </div>
+    </header>
 
-  <div class="lt-page-body">
-    <div class="card">
-
-      <h1 class="lt-tool-title">qPCR Analysis</h1>
-      <p class="lt-tool-subtitle">
-        Drop the text exports from your Agilent qPCR run (AriaMx / Stratagene Mx) to view a plate
-        overview, browse Cq results, overlay amplification curves, summarize replicates, and compute
-        ΔΔCq relative quantification. Everything runs in your browser — nothing is uploaded.
-      </p>
-
-      <!-- ── Import ── -->
-      <div class="drop-zone" id="dropZone">
-        <input type="file" id="fileInput" accept=".txt,.csv" multiple style="display:none" />
-        <div class="drop-zone-icon">📄</div>
-        <div class="drop-zone-main">Drop exported <code>.txt</code> files here</div>
-        <div class="drop-zone-sub">
-          or <span class="drop-zone-link">browse…</span><br/>
-          Tabular Results is required · Amplification Plots, Plate Setup, Thermal Profile &amp; Notes optional<br/>
-          Drop <b>several Tabular Results</b> files to load them as <b>multiple plates</b> (combined for QC &amp; ΔΔCq)<br/>
-          Also accepts a <b>Microplate Layout Planner</b> <code>.csv</code> to label samples by group
+    <!-- Sticky run summary strip (visible once a run is loaded) -->
+    <div class="qp-run-header" id="runHeader" hidden>
+      <div class="qp-run-bar">
+        <div class="qp-run-id">
+          <strong class="qp-run-name" id="runExpName">—</strong>
+          <span class="qp-run-meta lt-muted lt-text-sm" id="runMeta"></span>
+        </div>
+        <div class="qp-run-badges">
+          <button class="qp-qc-pill lt-badge lt-badge-default" id="runQcPill" type="button" title="Jump to QC step">QC —</button>
+          <span class="lt-badge lt-badge-yellow" id="runExclPill" hidden>0 excluded</span>
+          <span class="lt-badge lt-badge-blue" id="runDirtyPill" hidden>Unsaved labels</span>
         </div>
       </div>
-      <div class="file-list" id="fileList"></div>
-      <div class="lt-alert lt-alert-danger hidden" id="errAlert" style="margin-top:12px;"></div>
+    </div>
 
-      <!-- ── Results (hidden until a Tabular Results file is parsed) ── -->
-      <div id="results" style="display:none;">
+    <!-- 5-Step Workflow Navigation -->
+    <nav class="lt-steps" role="tablist" aria-label="qPCR analysis workflow" id="qpSteps">
+      <button class="lt-step" role="tab" type="button" id="tab-import" aria-controls="panel-import" aria-selected="true">
+        <span class="lt-step-num">1</span><span class="lt-step-label">Import</span>
+      </button>
+      <button class="lt-step" role="tab" type="button" id="tab-annotate" aria-controls="panel-annotate" aria-selected="false" aria-disabled="true">
+        <span class="lt-step-num">2</span><span class="lt-step-label">Annotate</span>
+      </button>
+      <button class="lt-step" role="tab" type="button" id="tab-qc" aria-controls="panel-qc" aria-selected="false" aria-disabled="true">
+        <span class="lt-step-num">3</span><span class="lt-step-label">QC</span>
+      </button>
+      <button class="lt-step" role="tab" type="button" id="tab-results" aria-controls="panel-results" aria-selected="false" aria-disabled="true">
+        <span class="lt-step-num">4</span><span class="lt-step-label">Results</span>
+      </button>
+      <button class="lt-step" role="tab" type="button" id="tab-report" aria-controls="panel-report" aria-selected="false" aria-disabled="true">
+        <span class="lt-step-num">5</span><span class="lt-step-label">Report</span>
+      </button>
+    </nav>
 
-        <!-- Run summary -->
-        <div class="section">
-          <div class="section-head">
-            <span class="section-title">Run summary</span>
-            <div class="section-tools">
-              <button class="lt-btn lt-btn-ghost" id="btnResetAll">Clear &amp; start over</button>
-              <button class="lt-btn lt-btn-ghost" id="wb-save-btn">Save to Workbench</button>
-              <button class="lt-btn lt-btn-ghost" id="wb-load-btn">Load from Workbench</button>
-              <span id="lt-artifact-controls" style="display:inline-flex;gap:8px;flex-wrap:wrap"></span>
-            </div>
+    <!-- ═══════════════════════════════════════════════════════════════════
+         STEP 1: IMPORT
+         ═══════════════════════════════════════════════════════════════════ -->
+    <section class="lt-tabpanel lt-stack" role="tabpanel" id="panel-import" aria-labelledby="tab-import">
+      <div class="lt-card lt-stack">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">Import instrument export</h2>
+            <p class="lt-card-desc">Drop one or more Agilent AriaMx / Mx tab-separated text exports. Files are auto-detected by content; everything stays in your browser.</p>
           </div>
-          <div class="summary-grid" id="summaryGrid"></div>
         </div>
 
-        <!-- Plate overview -->
-        <div class="section">
-          <div class="section-head">
-            <span class="section-title">Plate overview</span>
-            <div class="section-tools">
-              <span class="mini-label">Dye</span>
-              <select class="mini-select" id="plateDye"></select>
-              <div class="lt-segmented" id="plateMode">
-                <button data-mode="call" class="lt-segmented-btn active">Final call</button>
-                <button data-mode="cq" class="lt-segmented-btn">Cq gradient</button>
-                <button data-mode="target" class="lt-segmented-btn">Target</button>
-                <button data-mode="sample" class="lt-segmented-btn">Sample</button>
-                <button data-mode="welltype" class="lt-segmented-btn">Well type</button>
-              </div>
-              <button class="lt-btn lt-btn-ghost" id="btnExportLabels" title="Download Well, Sample and Gene labels as CSV (re-importable as a plate layout)">Export labels</button>
-              <button class="lt-btn lt-btn-ghost" id="btnPlatePng">PNG</button>
-            </div>
-          </div>
-          <div class="plate-grid" id="plateGrid"></div>
-
-          <!-- Selection + bulk group assignment -->
-          <div class="sel-bar" id="selBar">
-            <span class="sel-count" id="selCount"><b>0</b> wells selected</span>
-            <div class="lt-segmented sel-field" id="assignField">
-              <button data-field="sample" class="lt-segmented-btn active">Sample</button>
-              <button data-field="group" class="lt-segmented-btn">Group</button>
-              <button data-field="target" class="lt-segmented-btn">Gene</button>
-            </div>
-            <input class="grp-input" id="grpInput" list="sampleNameList" placeholder="Sample name…" autocomplete="off" />
-            <datalist id="sampleNameList"></datalist>
-            <button class="lt-btn lt-btn-primary" id="btnAssign">Assign to selection</button>
-            <button class="lt-btn lt-btn-ghost" id="btnClearName">Clear</button>
-            <span class="sel-spacer"></span>
-            <button class="lt-btn lt-btn-ghost" id="btnSelPos">Select positives</button>
-            <button class="lt-btn lt-btn-ghost" id="btnSelAll">Select all</button>
-            <button class="lt-btn lt-btn-ghost" id="btnSelNone">Clear selection</button>
-          </div>
-          <div class="plate-legend" id="plateLegend"></div>
-          <p class="drop-zone-sub" style="margin-top:8px;">
-            Drag across wells to select a block, click row/column headers to select a whole row/column, or
-            tick rows in the table (Shift-click for a range). Choose <b>Sample</b>, <b>Group</b> or <b>Gene</b>,
-            type a name, and <b>Assign to selection</b>. Gene labels apply to the current plate dye and feed ΔΔCq.
-            Each distinct <b>Sample</b> name is one <b>biological replicate</b>; <b>Group</b> (Control/Treatment) is
-            the comparison axis — auto-read from names like <code>Control_1</code>, or set it explicitly here.
-          </p>
+        <div class="lt-dropzone" id="dropZone" aria-label="Drop Agilent qPCR export files or click to browse">
+          <div class="lt-dropzone-icon" aria-hidden="true">📂</div>
+          <div class="lt-dropzone-title">Drop qPCR export files here, or click to browse</div>
+          <div class="lt-dropzone-sub">Tabular Results .txt (required; drop several for multi-plate) · optional Amplification Plots, Plate Setup, Thermal Profile, Notes, or Plate Map .csv</div>
+          <input type="file" id="fileInput" accept=".txt,.csv" multiple />
         </div>
 
-        <!-- Amplification curves -->
-        <div class="section" id="ampSection">
-          <div class="section-head">
-            <span class="section-title">Amplification curves</span>
-            <div class="section-tools">
-              <span class="mini-label" id="thrLabel">Threshold (ΔR)</span>
-              <input type="number" class="thr-input" id="thrInput" step="any" min="0" title="Threshold for the current dye — Cq is recomputed from the curves" />
-              <button class="lt-btn lt-btn-ghost" id="btnThrReset" title="Restore the instrument threshold">Reset</button>
-              <span class="sel-spacer" style="flex:0 0 6px;"></span>
-              <span class="mini-label">Color by</span>
-              <select class="mini-select" id="ampGroupBy">
-                <option value="sample">Sample</option>
-                <option value="gene">Gene</option>
-                <option value="sampleGene">Sample × Gene</option>
-                <option value="call">Call</option>
-                <option value="well">Well</option>
+        <div class="lt-alert lt-alert-danger" id="importError" role="alert" hidden></div>
+
+        <div id="fileListWrap" hidden>
+          <div class="lt-section-label lt-section-label--tight">Recognized files</div>
+          <div class="qp-file-list" id="fileList"></div>
+        </div>
+
+        <details class="lt-details">
+          <summary>Supported export formats &amp; multi-plate tips</summary>
+          <div class="qp-help-body lt-stack lt-stack--sm">
+            <p>Auto-detected from file headers (UTF-8 and UTF-16 BOM supported):</p>
+            <ul class="qp-help-list">
+              <li><strong>Tabular Results (.txt, required)</strong> — Cq, Final Call, Target, Dye, Well Type, Threshold, Baseline, Efficiency and Quantity. Drop several files at once to combine multiple plates.</li>
+              <li><strong>Amplification Plots (.txt, optional)</strong> — per-well ΔR-vs-cycle traces for curve inspection and interactive threshold adjustment (single-plate runs).</li>
+              <li><strong>Plate Setup (.txt, optional)</strong> — pre-fills sample names.</li>
+              <li><strong>Thermal Profile &amp; Experiment Notes (.txt, optional)</strong> — shown in the run summary.</li>
+              <li><strong>Plate Map / Labels (.csv, optional)</strong> — Microplate Layout Planner CSV or a labels CSV exported from this tool. Can also be dropped onto an already-loaded run.</li>
+            </ul>
+            <p class="lt-muted lt-text-sm">Raw instrument runs are not autosaved to localStorage so large fluorescence files do not fill browser storage; you will be warned before leaving if labels have unsaved edits.</p>
+          </div>
+        </details>
+      </div>
+
+      <div class="lt-card lt-stack" id="runSummaryCard" hidden>
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">Run summary</h2>
+            <p class="lt-card-desc" id="runSummarySub"></p>
+          </div>
+          <div class="lt-card-actions">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnSummaryLoadWb" type="button">Load labels from Workbench</button>
+            <button class="lt-btn lt-btn-primary lt-btn-sm" id="btnGoAnnotate" type="button">Continue to Annotate →</button>
+          </div>
+        </div>
+        <div class="lt-alert lt-alert-danger" id="importContamAlert" hidden></div>
+        <div class="lt-stat-grid" id="summaryGrid"></div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════════════
+         STEP 2: ANNOTATE
+         ═══════════════════════════════════════════════════════════════════ -->
+    <section class="lt-tabpanel lt-stack" role="tabpanel" id="panel-annotate" aria-labelledby="tab-annotate" hidden>
+      <!-- Plate Map + Bulk Assign -->
+      <div class="lt-card lt-stack">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">Plate map</h2>
+            <p class="lt-card-desc">Click, drag, click row/column headers, or use arrow keys + Shift/Space to select wells across plates.</p>
+          </div>
+          <div class="lt-card-actions">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnExportLabels" type="button">Export labels CSV</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnPlateSvg" type="button">Plate SVG</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnPlatePng" type="button">Plate PNG</button>
+          </div>
+        </div>
+
+        <div class="lt-toolbar">
+          <label class="qp-inline-field" for="plateDye">
+            <span class="lt-text-sm lt-muted">Dye</span>
+            <select class="lt-select lt-input-sm qp-select-auto" id="plateDye"></select>
+          </label>
+
+          <div class="lt-segmented" id="plateMode" aria-label="Color plate wells by">
+            <button class="lt-segmented-btn active" type="button" data-value="call">Call</button>
+            <button class="lt-segmented-btn" type="button" data-value="cq">Cq</button>
+            <button class="lt-segmented-btn" type="button" data-value="target">Gene</button>
+            <button class="lt-segmented-btn" type="button" data-value="sample">Sample</button>
+            <button class="lt-segmented-btn" type="button" data-value="welltype">Well type</button>
+          </div>
+
+          <span class="lt-spacer"></span>
+
+          <div class="lt-row lt-row--sm">
+            <label class="lt-choice-chip" title="On touch screens, tap wells to add/remove from selection">
+              <input type="checkbox" id="chkTouchMulti" />
+              <span>Tap multi-select</span>
+            </label>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnSelPos" type="button">Select +</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnSelAll" type="button">Select all</button>
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="btnSelNone" type="button" disabled>Deselect</button>
+          </div>
+        </div>
+
+        <div class="qp-plate-grid" id="plateGrid"></div>
+        <div class="qp-legend" id="plateLegend"></div>
+
+        <!-- Bulk Assign Bar: Sample / Group / Gene + Well Type in one action -->
+        <div class="qp-assign-bar" id="bulkAssignBar">
+          <div class="qp-assign-top">
+            <span class="qp-sel-count" id="selCount"><strong>0</strong> wells selected</span>
+            <span class="qp-parse-hint" id="assignHint" aria-live="polite"></span>
+          </div>
+          <div class="qp-assign-fields">
+            <div class="lt-field">
+              <label class="lt-label" for="assignSample">Sample</label>
+              <input class="lt-input lt-input-sm" id="assignSample" type="text" list="sampleNameList" placeholder="e.g. Control_1" autocomplete="off" />
+            </div>
+            <div class="lt-field">
+              <label class="lt-label" for="assignGroup">Group <span class="lt-opt">override</span></label>
+              <input class="lt-input lt-input-sm" id="assignGroup" type="text" list="groupNameList" placeholder="Auto from sample" autocomplete="off" />
+            </div>
+            <div class="lt-field">
+              <label class="lt-label" for="assignGene">Gene <span class="lt-opt" id="assignGeneDyeHint">for active dye</span></label>
+              <input class="lt-input lt-input-sm" id="assignGene" type="text" list="geneNameList" placeholder="e.g. GAPDH, IL6" autocomplete="off" />
+            </div>
+            <div class="lt-field">
+              <label class="lt-label" for="assignType">Well type</label>
+              <select class="lt-select lt-input-sm" id="assignType">
+                <option value="">Keep current</option>
+                <option value="Unknown">Unknown</option>
+                <option value="NTC">NTC</option>
+                <option value="NRT">NRT</option>
+                <option value="Standard">Standard</option>
+                <option value="__reset__">Reset to instrument</option>
               </select>
-              <div class="lt-segmented" id="ampLayout">
-                <button data-layout="together" class="lt-segmented-btn active">Together</button>
-                <button data-layout="separate" class="lt-segmented-btn">Separate</button>
-              </div>
-              <div class="lt-segmented" id="ampScale">
-                <button data-scale="linear" class="lt-segmented-btn active">Linear</button>
-                <button data-scale="log" class="lt-segmented-btn">Log</button>
-              </div>
-              <button class="lt-btn lt-btn-ghost" id="btnPlotPos">Plot all positives</button>
-              <button class="lt-btn lt-btn-ghost" id="btnPlotClear">Clear</button>
-              <button class="lt-btn lt-btn-ghost" id="btnAmpPng">PNG</button>
             </div>
           </div>
-          <div class="chart-wrap">
-            <svg id="ampSvg" viewBox="0 0 720 380" xmlns="http://www.w3.org/2000/svg"></svg>
-            <div class="chart-empty" id="ampEmpty">Select wells in the plate or table to plot their curves.</div>
+          <div class="qp-assign-actions">
+            <button class="lt-btn lt-btn-primary lt-btn-sm" id="btnBulkApply" type="button" disabled>Apply to selected</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnBulkClear" type="button" disabled>Clear labels</button>
+            <span class="lt-status" id="assignStatus" hidden></span>
+          </div>
+          <datalist id="sampleNameList"></datalist>
+          <datalist id="groupNameList"></datalist>
+          <datalist id="geneNameList"></datalist>
+        </div>
+
+        <details class="lt-details">
+          <summary>Sample naming &amp; plate selection shortcuts</summary>
+          <div class="qp-help-body lt-stack lt-stack--sm">
+            <p>Each distinct <strong>Sample</strong> name represents one <strong>biological replicate</strong> (technical replicate wells share the same sample name and are averaged before ΔΔCq). Name biological replicates like <code>Control_1</code>, <code>Control_2</code>, <code>Treat_1</code>, <code>Treat_2</code> to auto-detect experimental groups, or set an explicit <strong>Group</strong> override.</p>
+            <p><strong>Keyboard on plate:</strong> <span class="lt-kbd">↑↓←→</span> move focus, <span class="lt-kbd">Shift</span>+arrows extend, <span class="lt-kbd">Space</span> toggle well, <span class="lt-kbd">Shift</span>+<span class="lt-kbd">Space</span> select row, <span class="lt-kbd">Ctrl/⌘</span>+<span class="lt-kbd">A</span> select all, <span class="lt-kbd">Esc</span> clear.</p>
+          </div>
+        </details>
+      </div>
+
+      <!-- Editable Wells Table -->
+      <div class="lt-card lt-stack">
+        <div class="lt-card-header">
+          <div class="lt-row lt-row--sm">
+            <h2 class="lt-card-title">Wells table</h2>
+            <span class="lt-count" id="wellsTableCount">0</span>
+          </div>
+          <div class="lt-card-actions">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnCopyWellsCsv" type="button">Copy CSV</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnDownloadWellsCsv" type="button">Export CSV</button>
           </div>
         </div>
 
-        <!-- Results table -->
-        <div class="section">
-          <div class="section-head">
-            <span class="section-title">Results</span>
-            <div class="section-tools">
-              <span class="mini-label">Dye</span>
-              <select class="mini-select" id="fltDye"></select>
-              <span class="mini-label">Call</span>
-              <select class="mini-select" id="fltCall">
-                <option value="">All</option>
-                <option value="+">Positive</option>
-                <option value="-">Negative</option>
-              </select>
-              <button class="lt-btn lt-btn-ghost" id="btnCopy">Copy CSV</button>
-              <button class="lt-btn lt-btn-ghost" id="btnCsv">Download CSV</button>
-            </div>
-          </div>
-          <div class="tbl-scroll results-scroll">
-            <table class="data sortable" id="resTable">
-              <thead><tr id="resHead"></tr></thead>
-              <tbody id="resBody"></tbody>
-            </table>
-          </div>
-          <p class="drop-zone-sub" style="margin-top:8px;">
-            Sample names are editable inline — type to label a well; replicates that share a name are grouped
-            below. For many wells at once, select on the plate and use <b>Assign to selection</b> above.
-          </p>
+        <div class="lt-toolbar">
+          <label class="qp-inline-field" for="fltDye">
+            <span class="lt-text-sm lt-muted">Dye</span>
+            <select class="lt-select lt-input-sm qp-select-auto" id="fltDye"></select>
+          </label>
+          <label class="qp-inline-field" for="fltCall">
+            <span class="lt-text-sm lt-muted">Call</span>
+            <select class="lt-select lt-input-sm qp-select-auto" id="fltCall">
+              <option value="">All</option>
+              <option value="+">Positive (+)</option>
+              <option value="-">Negative (−)</option>
+            </select>
+          </label>
+          <input class="lt-input lt-input-sm qp-search-input" id="fltSearch" type="search" placeholder="Filter well, sample or gene…" aria-label="Filter wells table" />
+          <span class="lt-spacer"></span>
+          <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnGoQc" type="button">Continue to QC →</button>
         </div>
 
-        <!-- Per-target summary -->
-        <div class="section">
-          <div class="section-head">
-            <span class="section-title">Per-sample / target summary</span>
-            <div class="section-tools">
-              <span class="mini-label">Show</span>
-              <div class="lt-segmented" id="sumFilter">
-                <button data-filter="withcq" class="lt-segmented-btn active">With Cq</button>
-                <button data-filter="named" class="lt-segmented-btn">Named</button>
-                <button data-filter="all" class="lt-segmented-btn">All</button>
-              </div>
-              <input class="grp-input" id="sumSearch" placeholder="Filter sample / gene…" autocomplete="off" style="min-width:120px;max-width:180px" />
-              <span class="mini-label" id="sumCount"></span>
-              <span class="mini-label">Flag SD Cq &gt;</span>
-              <input type="number" class="thr-input" id="qcThrInput" step="0.1" min="0" value="0.5"
-                title="Highlight replicate groups whose Cq SD exceeds this value" />
-            </div>
+        <div class="lt-table-wrap lt-table-wrap--scroll">
+          <table class="lt-table lt-table--compact lt-table--sticky" id="wellsTable">
+            <thead>
+              <tr id="resHead"></tr>
+            </thead>
+            <tbody id="resBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════════════
+         STEP 3: QC
+         ═══════════════════════════════════════════════════════════════════ -->
+    <section class="lt-tabpanel lt-stack" role="tabpanel" id="panel-qc" aria-labelledby="tab-qc" hidden>
+      <!-- Run OK? Verdict Card -->
+      <div class="lt-card lt-stack">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">Run quality check</h2>
+            <p class="lt-card-desc">Verify NTC/NRT contamination, technical replicate precision, LOD cutoffs and primer efficiency before interpreting fold changes.</p>
           </div>
-          <div class="tbl-scroll">
-            <table class="data" id="sumTable">
-              <thead><tr>
-                <th>Sample</th><th>Target</th><th>Dye</th>
-                <th class="num">n</th><th class="num">Positive</th>
-                <th class="num">Mean Cq</th><th class="num">SD Cq</th><th class="num">CV %</th>
-              </tr></thead>
-              <tbody id="sumBody"></tbody>
-            </table>
+          <div class="lt-card-actions">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnRestoreExcluded" type="button" hidden>Restore excluded wells</button>
+            <button class="lt-btn lt-btn-primary lt-btn-sm" id="btnGoResults" type="button">Continue to Results →</button>
           </div>
         </div>
 
-        <!-- Data QC: 5 checks -->
-        <div class="section">
-          <div class="section-head">
-            <span class="section-title">Data QC — 5 checks (MIQE)</span>
-            <div class="section-tools">
-              <span class="mini-label">n.d. cutoff Cq &gt;</span>
-              <input type="number" class="thr-input" id="lodInput" step="0.5" min="0" value="38"
-                title="Cq above this (or Undetermined) is treated as below detection (n.d.) and excluded from ΔCq/stats (§5.2.5)" />
-            </div>
-          </div>
-          <div id="qcPanel" class="qc-panel"></div>
-          <p class="drop-zone-sub" style="margin-top:8px;">
-            Run these before trusting ΔCq. Checks 2–3 need NTC/NRT wells labelled by Well Type in the export;
-            Check 4 (melt) needs a Tm column. See the manual §5.2 for the rationale behind each.
-          </p>
+        <div class="lt-result-hero is-muted" id="qcVerdictHero" aria-live="polite">
+          <div class="lt-result-label">Run OK?</div>
+          <div class="lt-result-value qp-verdict-title" id="qcVerdictTitle">—</div>
+          <div class="lt-result-sub" id="qcVerdictSub">Load a run to evaluate QC checks.</div>
         </div>
 
-        <!-- Standard curve / amplification efficiency -->
-        <div class="section" id="stdSection" style="display:none;">
-          <div class="section-head">
-            <span class="section-title">Standard curve &amp; efficiency</span>
+        <div class="lt-toolbar">
+          <label class="qp-inline-field" for="qcThrInput">
+            <span class="lt-text-sm lt-muted">Replicate SD limit</span>
+            <input class="lt-input lt-input-sm qp-num-sm" id="qcThrInput" type="text" inputmode="decimal" value="0.5" />
+          </label>
+          <label class="qp-inline-field" for="lodInput">
+            <span class="lt-text-sm lt-muted">n.d. cutoff (Cq &gt;)</span>
+            <input class="lt-input lt-input-sm qp-num-sm" id="lodInput" type="text" inputmode="decimal" value="38" />
+          </label>
+        </div>
+
+        <div class="qp-qc-list" id="qcPanel"></div>
+
+        <details class="lt-details">
+          <summary>How these 5 MIQE QC checks work</summary>
+          <div class="qp-help-body lt-stack lt-stack--sm">
+            <p><strong>1 · Technical replicate SD:</strong> flags any sample × target group with Cq SD above the threshold; in groups of ≥3 replicates, the well deviating most from the group median is marked so you can inspect and exclude it.</p>
+            <p><strong>2 · NTC &amp; 3 · NRT:</strong> any no-template control showing signal fails the run (reagent contamination or primer-dimer); NRT signal warns of gDNA carryover.</p>
+            <p><strong>4 · Melt curve &amp; 5 · LOD:</strong> wells with Cq above the n.d. cutoff are treated as below detection and excluded from ΔCq/statistics (never substituted with 0).</p>
           </div>
-          <div class="tbl-scroll">
-            <table class="data" id="stdTable">
-              <thead><tr>
-                <th>Gene</th><th class="num">n</th><th class="num">Slope</th>
-                <th class="num">R²</th><th class="num">E</th><th class="num">Efficiency %</th><th>Verdict</th>
-              </tr></thead>
+        </details>
+      </div>
+
+      <!-- Replicate Summary & Outlier Exclusion -->
+      <div class="lt-card lt-stack">
+        <div class="lt-card-header">
+          <div>
+            <div class="lt-row lt-row--sm">
+              <h2 class="lt-card-title">Replicate summary</h2>
+              <span class="lt-count" id="sumCount">0</span>
+            </div>
+            <p class="lt-card-desc">Exclude outlier technical replicates directly; excluded wells stay visible struck through everywhere and are left out of means, standard curves and ΔΔCq.</p>
+          </div>
+        </div>
+
+        <div class="lt-toolbar">
+          <div class="lt-segmented" id="sumFilter" aria-label="Filter replicate groups">
+            <button class="lt-segmented-btn active" type="button" data-value="withcq">With Cq</button>
+            <button class="lt-segmented-btn" type="button" data-value="named">Named</button>
+            <button class="lt-segmented-btn" type="button" data-value="flagged">Flagged</button>
+            <button class="lt-segmented-btn" type="button" data-value="all">All</button>
+          </div>
+          <input class="lt-input lt-input-sm qp-search-input" id="sumSearch" type="search" placeholder="Search sample or gene…" aria-label="Search replicate summary" />
+        </div>
+
+        <div class="lt-table-wrap lt-table-wrap--scroll">
+          <table class="lt-table lt-table--compact lt-table--sticky" id="sumTable">
+            <thead>
+              <tr>
+                <th>Sample</th>
+                <th>Target</th>
+                <th>Dye</th>
+                <th class="num">n</th>
+                <th class="num">Pos</th>
+                <th class="num">Mean Cq</th>
+                <th class="num">SD Cq</th>
+                <th class="num">CV %</th>
+                <th>Replicate wells / Action</th>
+              </tr>
+            </thead>
+            <tbody id="sumBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Amplification Curves & Interactive Threshold -->
+      <div class="lt-card lt-stack">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">Amplification curves &amp; threshold</h2>
+            <p class="lt-card-desc">Inspect ΔR traces and adjust the fluorescence threshold to recompute Cq values and refit standard curves.</p>
+          </div>
+          <div class="lt-card-actions">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnAmpSvg" type="button">Export SVG</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnAmpPng" type="button">Export PNG</button>
+          </div>
+        </div>
+
+        <div class="lt-toolbar">
+          <label class="qp-inline-field" for="ampDye">
+            <span class="lt-text-sm lt-muted">Dye</span>
+            <select class="lt-select lt-input-sm qp-select-auto" id="ampDye"></select>
+          </label>
+          <label class="qp-inline-field" for="thrInput">
+            <span class="lt-text-sm lt-muted" id="thrLabel">Threshold (ΔR)</span>
+            <input class="lt-input lt-input-sm qp-num-md" id="thrInput" type="text" inputmode="decimal" />
+          </label>
+          <span class="lt-badge lt-badge-blue" id="thrCustomBadge" hidden>Custom</span>
+          <button class="lt-btn lt-btn-ghost lt-btn-sm" id="btnThrReset" type="button" disabled>Reset threshold</button>
+          <span class="lt-spacer"></span>
+          <div class="lt-segmented" id="ampSource" aria-label="Curves to plot">
+            <button class="lt-segmented-btn active" type="button" data-value="auto">Selected / All</button>
+            <button class="lt-segmented-btn" type="button" data-value="pos">Positive (+)</button>
+            <button class="lt-segmented-btn" type="button" data-value="all">All traces</button>
+          </div>
+        </div>
+
+        <div class="lt-toolbar">
+          <div class="lt-segmented" id="ampScale" aria-label="Fluorescence axis scale">
+            <button class="lt-segmented-btn active" type="button" data-value="linear">Linear</button>
+            <button class="lt-segmented-btn" type="button" data-value="log">Log</button>
+          </div>
+          <label class="qp-inline-field" for="ampGroupBy">
+            <span class="lt-text-sm lt-muted">Color by</span>
+            <select class="lt-select lt-input-sm qp-select-auto" id="ampGroupBy">
+              <option value="sample">Sample</option>
+              <option value="gene">Gene</option>
+              <option value="sampleGene">Sample × Gene</option>
+              <option value="call">Call</option>
+              <option value="well">Well</option>
+            </select>
+          </label>
+          <div class="lt-segmented" id="ampLayout" aria-label="Curve layout">
+            <button class="lt-segmented-btn active" type="button" data-value="together">Overlay</button>
+            <button class="lt-segmented-btn" type="button" data-value="separate">Small multiples</button>
+          </div>
+        </div>
+
+        <div class="qp-chart-wrap" id="ampChartWrap">
+          <svg class="qp-chart-svg" id="ampSvg" role="img" aria-label="Amplification curves" hidden></svg>
+          <div class="lt-empty" id="ampEmpty">
+            <div class="lt-empty-icon" aria-hidden="true">〰️</div>
+            <div class="lt-empty-title">No amplification traces loaded</div>
+            <p class="lt-empty-text">Drop an Amplification Plots .txt export in Step 1 to plot curves and adjust the threshold.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Standard Curve & PCR Efficiency -->
+      <div class="lt-card lt-stack" id="stdSection">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">Standard curve &amp; amplification efficiency</h2>
+            <p class="lt-card-desc">Fitted from <code>Standard</code> wells with a known Quantity (E = 10<sup>−1/slope</sup>). Automatically refits on threshold or exclusion changes.</p>
+          </div>
+          <div class="lt-card-actions" id="stdExportActions" hidden>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnStdSvg" type="button">Export SVG</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnStdPng" type="button">Export PNG</button>
+          </div>
+        </div>
+
+        <div class="lt-empty" id="stdEmpty">
+          <div class="lt-empty-icon" aria-hidden="true">📐</div>
+          <div class="lt-empty-title">No standard curve wells in this run</div>
+          <p class="lt-empty-text">Include Standard wells with a Quantity column to fit PCR efficiency per gene, or enable efficiency-corrected fold using exported well efficiencies in Results.</p>
+        </div>
+
+        <div class="qp-std-content lt-stack" id="stdContent" hidden>
+          <div class="qp-chart-wrap">
+            <svg class="qp-chart-svg" id="stdSvg" role="img" aria-label="Standard curve plot"></svg>
+          </div>
+          <div class="lt-table-wrap">
+            <table class="lt-table lt-table--compact" id="stdTable">
+              <thead>
+                <tr>
+                  <th>Gene</th>
+                  <th class="num">n</th>
+                  <th class="num">Slope</th>
+                  <th class="num">R²</th>
+                  <th class="num">E (factor)</th>
+                  <th class="num">Efficiency (%)</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
               <tbody id="stdBody"></tbody>
             </table>
           </div>
-          <p class="drop-zone-sub" style="margin-top:8px;">
-            Fitted from wells with <b>Well Type = Standard</b> and a Quantity value: E = 10<sup>−1/slope</sup>
-            (100% ≈ slope −3.32, E 2.0). When a curve is present its E feeds the efficiency-corrected (Pfaffl) fold.
-          </p>
         </div>
-
-        <!-- ΔΔCq -->
-        <div class="section">
-          <div class="section-head">
-            <span class="section-title">ΔΔCq relative quantification</span>
-            <div class="section-tools" id="ddTools">
-              <span class="mini-label">Control group</span>
-              <select class="mini-select" id="ddControl"></select>
-              <span class="mini-label" id="ddCalLabel" style="display:none">Inter-plate calibrator</span>
-              <select class="mini-select" id="ddCal" style="display:none"></select>
-              <label class="mini-label" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
-                <input type="checkbox" id="ddPaired"> Paired design
-              </label>
-              <label class="mini-label" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
-                <input type="checkbox" id="ddEffCorr"> Efficiency-corrected (Pfaffl)
-              </label>
-              <button class="lt-btn lt-btn-primary" id="btnDdRecalc">Recalculate</button>
-              <button class="lt-btn lt-btn-ghost" id="btnDdCsv">CSV</button>
-            </div>
-          </div>
-          <div class="dd-ref-row" id="ddRefRow">
-            <span class="mini-label">Reference gene(s)</span>
-            <div class="ref-chips" id="ddRefChips"></div>
-          </div>
-          <div class="lt-alert lt-alert-info" id="ddAlert">
-            ΔΔCq needs ≥2 genes with Cq (≥1 reference + ≥1 gene of interest), named samples, and ≥2 groups.
-            Label wells with <b>Gene</b> and <b>Group</b> above, pick reference gene(s), then the control group.
-          </div>
-          <div class="lt-alert lt-alert-danger hidden" id="ddPseudoWarn" style="margin-top:10px;"></div>
-          <div class="lt-alert lt-alert-info hidden" id="ddPlateNote" style="margin-top:10px;"></div>
-          <div class="tbl-scroll" id="ddTableWrap" style="display:none;">
-            <table class="data" id="ddTable">
-              <thead><tr>
-                <th>Group</th><th>Gene</th><th class="num">n (bio)</th>
-                <th class="num">Mean ΔCq</th><th class="num">ΔΔCq</th>
-                <th class="num">Fold</th><th class="num">95% CI</th>
-                <th class="num">p (ΔCq)</th><th class="num">p adj.</th><th>Sig.</th>
-              </tr></thead>
-              <tbody id="ddBody"></tbody>
-            </table>
-          </div>
-          <p class="drop-zone-sub" id="ddStatNote" style="display:none;margin-top:8px;">
-            Two-tailed Student's t-test on <b>ΔCq</b> (not fold; Yuan 2006), each group vs control;
-            n = biological replicates. <b>p adj.</b> = Holm across all group×gene tests (multiple-testing, MIQE #10).
-            Error bars/CI span biological-replicate spread — the control group carries its own error bar (§5.6.3).
-          </p>
-          <div id="ddChartWrap" style="display:none;">
-            <div class="section-head" style="margin-top:14px;">
-              <span class="section-title" style="font-size:13px;">Fold-change</span>
-              <div class="section-tools">
-                <div class="lt-segmented" id="foldScale">
-                  <button data-scale="linear" class="lt-segmented-btn active">Linear</button>
-                  <button data-scale="log2" class="lt-segmented-btn">Log₂</button>
-                </div>
-                <button class="lt-btn lt-btn-ghost" id="btnFoldPng">PNG</button>
-              </div>
-            </div>
-            <div class="chart-wrap">
-              <svg id="foldChart" viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg"></svg>
-              <div class="chart-empty" id="foldEmpty">No fold-change values to plot.</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- MIQE 2.0 checklist -->
-        <div class="section">
-          <div class="section-head">
-            <span class="section-title">MIQE 2.0 checklist (essential)</span>
-          </div>
-          <div id="miqePanel" class="qc-panel"></div>
-          <p class="drop-zone-sub" style="margin-top:8px;">
-            The 12 essential items from MIQE 2.0 (Bustin et al. 2025, Appendix A). Auto-status where the tool can
-            verify from the run; the rest are reminders for your Methods/supplementary.
-          </p>
-        </div>
-
-        <!-- Methods paragraph -->
-        <div class="section">
-          <div class="section-head">
-            <span class="section-title">Methods paragraph</span>
-            <div class="section-tools">
-              <input class="grp-input" id="methodInstrument" placeholder="Instrument model…" style="width:150px" autocomplete="off" />
-              <button class="lt-btn lt-btn-ghost" id="btnMethodsCopy">Copy</button>
-            </div>
-          </div>
-          <textarea id="methodsText" class="methods-text" readonly rows="7"></textarea>
-          <p class="drop-zone-sub" style="margin-top:8px;">
-            A submission-ready draft filled from this run (§5.8.5 template). Review the bracketed fields before use.
-          </p>
-        </div>
-
       </div>
-    </div>
-  </div>
-
-  <footer class="lt-footer">LabTools · Open source lab utilities</footer>
-
-<script>
-'use strict';
-
-// ════════════════════════════════════════════════════════════════════════
-//  qPCR Analysis — parses Agilent AriaMx / Stratagene Mx tab-separated exports.
-//  No persistence: this is one-off file analysis (see init()).
-// ════════════════════════════════════════════════════════════════════════
-
-const LS_KEY = 'qpcr-analysis-state'; // only used to clear any stale data on load
-
-// ── State ────────────────────────────────────────────────────────────────
-const state = {
-  expName: '',
-  records: [],           // merged per well×dye records
-  byKey: new Map(),      // "WELL|DYE" -> record
-  sampleByWell: {},      // WELL -> sample name (editable, in-memory only)
-  thermal: null,
-  notes: '',
-  dyes: [],
-  targets: [],
-  plateDye: '',
-  plateMode: 'call',
-  fltDye: '',
-  fltCall: '',
-  ampScale: 'linear',
-  foldScale: 'linear',   // fold-change chart: 'linear' | 'log2'
-  selWells: new Set(),   // WELL ids selected (drives grouping + chart)
-  sort: { col: 'well', dir: 1 },
-  files: [],             // {name, type}
-  wellsPresent: new Set(),
-  lastRowIdx: null,      // for Shift-range selection in the table
-  assignField: 'sample', // bulk-assign target field: 'sample' | 'target'
-  targetByKey: {},       // "WELL|DYE" -> gene name override
-  thresholds: {},        // dye -> threshold (ΔR) used for Cq
-  customThr: {},         // dye -> true when user overrode the instrument threshold
-  ddRefs: new Set(),     // reference gene names for ΔΔCq
-  ddRefsInit: false,     // whether default references were auto-picked
-  ddControlGroup: '',    // experimental group used as the ΔΔCq baseline (control)
-  ddControlInit: false,  // whether the control group was auto-picked
-  ddEffCorr: false,      // efficiency-corrected (Pfaffl) fold vs 2^(-ΔΔCq)
-  pairedDesign: false,   // paired design → control subtracts itself (SD 0), per §5.6.3
-  chartGroupBy: 'sample',// curve color grouping: sample | gene | sampleGene | call | well
-  chartLayout: 'together', // together | separate (small multiples)
-  userNamed: new Set(),  // wells the user explicitly named (vs auto-seeded) — keeps controls as samples
-  userGroup: {},         // WELL -> explicit group override (beats the naming convention)
-  labelsDirty: false,    // sample/gene labels changed since last Export Labels
-  qcSdThr: 0.5,          // replicate QC: flag groups whose Cq SD exceeds this
-  sumFilter: 'withcq',   // summary table: withcq | named | all
-  sumSearch: '',         // summary table free-text filter
-  lodCutoff: 38,         // Cq above this (or Undetermined) = below detection → n.d., excluded (§5.2.5)
-  plates: [],            // plate ids in load order (each Tabular Results file = one plate)
-  plateGeoms: {},        // plate id -> { ML, MT, pitch, rad, nRows, nCols } for pointer hit-testing
-  interPlateCal: '',     // inter-plate calibrator sample name (shared cDNA on every plate, §5.7)
-  interPlateInit: false, // whether the calibrator was auto-detected
-};
-// Unit separator: joins plate id + well label into a globally-unique well key (r.well).
-const PSEP = '␟';
-const drag = { active: false, mode: 'add', baseline: null, start: null, last: null, plate: null };
-
-const $ = id => document.getElementById(id);
-const NULLISH = /^(no cq|n\/a|no reference|no tm|---|\s*)$/i;
-const PALETTE = ['#5c8dff','#e07832','#57a85a','#b15cd1','#d9a700','#3bb5b0','#e0567a','#7b8794'];
-
-// ── Control-well classification (on the Well Type field) ───────────────────
-const CONTROL_RE = /ntc|no template|nrt|no rt|standard|ptc/i;       // exclude these from ΔΔCq samples
-const CONTAM_RE  = /ntc|no template|nrt|no rt/i;                    // NTC/NRT → contamination check
-const WELLTYPE_COLORS = { NTC: '#e0567a', NRT: '#e07832', Standard: '#b15cd1', PTC: '#3bb5b0', Unknown: '#cfd8e3' };
-function wellTypeCat(r) {
-  const t = (r.wellType || '').toLowerCase();
-  if (/no template|ntc/.test(t)) return 'NTC';
-  if (/no rt|nrt/.test(t)) return 'NRT';
-  if (/standard/.test(t)) return 'Standard';
-  if (/ptc|positive control/.test(t)) return 'PTC';
-  if (/unknown/.test(t) || !t) return 'Unknown';
-  return r.wellType;
-}
-// A control record is excluded from sample analysis unless the user explicitly named its well.
-function isControlRec(r) { return CONTROL_RE.test(r.wellType || '') && !state.userNamed.has(r.well); }
-
-// ── Generic parsing helpers ───────────────────────────────────────────────
-function splitLines(text) {
-  return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-}
-function cleanCell(s) { return (s == null ? '' : s).trim(); }
-function isNullish(s) { return NULLISH.test(cleanCell(s)); }
-function numOrNull(s) {
-  if (isNullish(s)) return null;
-  const v = parseFloat(cleanCell(s));
-  return Number.isFinite(v) ? v : null;
-}
-
-// Detect which export a file is, from its content.
-function detectType(text) {
-  const lines = splitLines(text).filter(l => l.trim());
-  if (!lines.length) return 'unknown';
-  const head = lines[0];
-  const lower = head.toLowerCase();
-  // Plate-label CSV (comma-delimited, no tabs): either the Microplate Layout Planner export
-  // (well + group) or this tool's own Export labels (well + sample [+ group] [+ gene]).
-  if (head.indexOf('\t') === -1) {
-    const cl = parseCsvLine(head).map(c => c.trim().toLowerCase());
-    if (cl.includes('well') && (cl.includes('group') || cl.includes('sample'))) return 'platelayout';
-  }
-  const cells = head.split('\t').map(cleanCell);
-  const headerHas = s => cells.some(c => c.toLowerCase().startsWith(s));
-  if (headerHas('well') && cells.some(c => /^cq\b|^cq \(/.test(c.toLowerCase()))) return 'tabular';
-  if (cells[0] && cells[0].indexOf(',') !== -1 && /cycles/i.test(head)) return 'amplification';
-  if (headerHas('well') && headerHas('sample name')) return 'platesetup';
-  if (lower.startsWith('segment')) return 'thermal';
-  if (lower.startsWith('date')) return 'notes';
-  return 'unknown';
-}
-// Minimal CSV line parser with quote handling.
-function parseCsvLine(line) {
-  const out = []; let cur = '', q = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (q) {
-      if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; }
-      else cur += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ',') { out.push(cur); cur = ''; }
-    else cur += ch;
-  }
-  out.push(cur);
-  return out;
-}
-// Microplate Layout Planner CSV → Map(well -> group name).
-function parsePlateLayout(text) {
-  const samples = new Map(), genes = new Map(), groups = new Map();
-  const lines = splitLines(text).filter(l => l.trim().length);
-  if (lines.length < 2) return { samples, genes, groups };
-  const header = parseCsvLine(lines[0]).map(h => h.trim().toLowerCase());
-  const iWell = header.indexOf('well'), iPlate = header.indexOf('plate');
-  const iSample = header.indexOf('sample'), iGroup = header.indexOf('group'), iGene = header.indexOf('gene');
-  // Sample-name source: this tool's Sample column, else the Map Generator's group column.
-  const iName = iSample >= 0 ? iSample : iGroup;
-  // Explicit group override only when a separate Group column sits alongside Sample.
-  const iGroupOverride = (iSample >= 0 && iGroup >= 0) ? iGroup : -1;
-  if (iWell < 0 || iName < 0) return { samples, genes, groups };
-  for (let i = 1; i < lines.length; i++) {
-    const c = parseCsvLine(lines[i]);
-    const well = cleanCell(c[iWell]);
-    if (!well) continue;
-    const plate = iPlate >= 0 ? cleanCell(c[iPlate]) : '';
-    const k = plate ? plate + '␟' + well : well;    // encode plate so multi-plate labels resolve
-    const name = cleanCell(c[iName]);
-    const gene = iGene >= 0 ? cleanCell(c[iGene]) : '';
-    const grp = iGroupOverride >= 0 ? cleanCell(c[iGroupOverride]) : '';
-    if (name) samples.set(k, name);
-    if (gene) genes.set(k, gene);
-    if (grp) groups.set(k, grp);
-  }
-  return { samples, genes, groups };
-}
-
-// Tabular Results: 1 row per well × dye.
-function parseTabular(text) {
-  const lines = splitLines(text).filter(l => l.trim().length);
-  if (lines.length < 2) return { error: 'Tabular Results file has no data rows.' };
-  const header = lines[0].split('\t').map(c => cleanCell(c).toLowerCase());
-  const find = pred => header.findIndex(pred);
-  const startsWith = p => (h => h.startsWith(p));
-  const col = {
-    well:     find(h => h === 'well'),
-    wellType: find(h => h === 'well type'),
-    wellName: find(h => h === 'well name'),
-    dye:      find(h => h === 'dye'),
-    target:   find(h => h === 'target'),
-    replicate:find(h => h === 'replicate'),
-    cq:       find(h => h === 'cq' || h.startsWith('cq (')),
-    call:     find(startsWith('final call')),
-    threshold:find(startsWith('threshold')),
-    blStart:  find(startsWith('baseline start')),
-    blEnd:    find(startsWith('baseline end')),
-    quantity: find(h => h === 'quantity' || h.startsWith('quantity ') || h.startsWith('quantity(')),
-    eff:      find(startsWith('efficiency')),
-    cqAvg:    find(startsWith('cq avg')),
-    cqSd:     find(startsWith('cq sd')),
-    tm:       find(h => h === 'tm' || h.startsWith('tm ') || h.startsWith('tm(') || h.startsWith('melt')),
-  };
-  if (col.well < 0 || col.dye < 0 || col.cq < 0) {
-    return { error: 'Could not find Well / Dye / Cq columns — is this the Tabular Results export?' };
-  }
-  const recs = [];
-  for (let i = 1; i < lines.length; i++) {
-    const c = lines[i].split('\t');
-    const get = idx => idx >= 0 ? cleanCell(c[idx]) : '';
-    const well = get(col.well);
-    if (!well) continue;
-    const callRaw = get(col.call);
-    const call = callRaw === '+' ? '+' : (callRaw === '-' ? '-' : null);
-    recs.push({
-      well,
-      row: well.charCodeAt(0) - 65,
-      colIdx: (parseInt(well.slice(1), 10) || 1) - 1,
-      wellType: get(col.wellType),
-      wellName: isNullish(get(col.wellName)) ? '' : get(col.wellName),
-      dye: get(col.dye),
-      target: get(col.target) || get(col.dye),
-      replicate: isNullish(get(col.replicate)) ? '' : get(col.replicate),
-      cq: numOrNull(get(col.cq)),
-      call,
-      threshold: numOrNull(get(col.threshold)),
-      blStart: numOrNull(get(col.blStart)),
-      blEnd: numOrNull(get(col.blEnd)),
-      quantity: numOrNull(get(col.quantity)),
-      eff: numOrNull(get(col.eff)),
-      cqAvg: numOrNull(get(col.cqAvg)),
-      cqSd: numOrNull(get(col.cqSd)),
-      tm: numOrNull(get(col.tm)),
-      series: null,
-      sampleName: '',
-    });
-  }
-  if (!recs.length) return { error: 'No well rows parsed from Tabular Results.' };
-  return { recs };
-}
-
-// Amplification Plots: blocks "WELL, DYE, TYPE \t Cycles \t Fluorescence", then cycle rows.
-function parseAmplification(text) {
-  const lines = splitLines(text);
-  const map = new Map();
-  let key = null, series = null;
-  for (const line of lines) {
-    if (!line.trim()) { key = null; series = null; continue; }
-    const cells = line.split('\t');
-    const first = cleanCell(cells[0]);
-    if (first.indexOf(',') !== -1 && /cycles/i.test(line)) {
-      const parts = first.split(',').map(s => s.trim());
-      const well = parts[0], dye = parts[1] || '';
-      key = well + '|' + dye;
-      series = [];
-      map.set(key, series);
-      continue;
-    }
-    if (series) {
-      const cycle = numOrNull(cells[1]);
-      const fluor = numOrNull(cells[2]);
-      if (cycle != null && fluor != null) series.push({ cycle, fluor });
-    }
-  }
-  return map;
-}
-
-// Plate Setup: pull sample names.
-function parsePlateSetup(text) {
-  const lines = splitLines(text).filter(l => l.trim().length);
-  if (lines.length < 2) return new Map();
-  const header = lines[0].split('\t').map(c => cleanCell(c).toLowerCase());
-  const iWell = header.findIndex(h => h === 'well');
-  const iSample = header.findIndex(h => h.startsWith('sample name'));
-  const iName = header.findIndex(h => h === 'well name');
-  const map = new Map();
-  if (iWell < 0) return map;
-  for (let i = 1; i < lines.length; i++) {
-    const c = lines[i].split('\t');
-    const well = cleanCell(c[iWell]);
-    if (!well) continue;
-    const sample = iSample >= 0 && !isNullish(c[iSample]) ? cleanCell(c[iSample]) : '';
-    const wname  = iName   >= 0 && !isNullish(c[iName])   ? cleanCell(c[iName])   : '';
-    if (!map.has(well)) map.set(well, { sampleName: sample, wellName: wname });
-  }
-  return map;
-}
-
-// Thermal Profile: extract a one-line summary + cycle count.
-function parseThermal(text) {
-  const lines = splitLines(text).filter(l => l.trim().length);
-  if (lines.length < 2) return null;
-  const header = lines[0].split('\t').map(c => cleanCell(c).toLowerCase());
-  const iSeg = header.findIndex(h => h.startsWith('segment'));
-  const iTemp = header.findIndex(h => h.startsWith('temperature') && !h.includes('step'));
-  const iDur = header.findIndex(h => h.startsWith('duration'));
-  const iCyc = header.findIndex(h => h === 'cycle');
-  const rows = [];
-  for (let i = 1; i < lines.length; i++) {
-    const c = lines[i].split('\t').map(cleanCell);
-    if (!c[iSeg]) continue;
-    rows.push({ segment: c[iSeg], temp: c[iTemp], dur: c[iDur], cycle: parseInt(c[iCyc], 10) || 1 });
-  }
-  // Amplification cycle count = largest repeated cycle value
-  const maxCycle = rows.reduce((m, r) => Math.max(m, r.cycle), 0);
-  // Build a compact summary from the amplification segment(s)
-  const amp = rows.filter(r => /ampl/i.test(r.segment));
-  let summary = '';
-  if (amp.length) {
-    const steps = amp.map(r => `${r.temp} °C ${fmtDur(r.dur)}`).join(' → ');
-    summary = `${maxCycle}× [${steps}]`;
-  }
-  return { rows, maxCycle, summary };
-}
-function fmtDur(d) {
-  // "00:00:15" -> "15s", "00:02:00" -> "2m"
-  const m = /^(\d+):(\d+):(\d+)$/.exec(d || '');
-  if (!m) return d || '';
-  const h = +m[1], mi = +m[2], s = +m[3];
-  if (h) return `${h}h${mi ? mi + 'm' : ''}`;
-  if (mi) return `${mi}m${s ? s + 's' : ''}`;
-  return `${s}s`;
-}
-
-function parseNotes(text) {
-  const lines = splitLines(text).filter(l => l.trim().length);
-  if (lines.length < 2) return '';
-  const c = lines[1].split('\t').map(cleanCell);
-  const note = c[1] || '';
-  return /no experiment notes/i.test(note) ? '' : note;
-}
-
-function stripSuffix(name) {
-  // "CX169 IVH E D7 - Tabular Results.txt" -> "CX169 IVH E D7"
-  return name.replace(/\.[^.]+$/, '').replace(/\s*-\s*(tabular results|amplification plots|plate setup|thermal profile|experiment notes).*$/i, '').trim();
-}
-
-// ── File reading (UTF-16 BOM detection — shared via labtools-common.js) ────
-
-async function handleFiles(fileList) {
-  showError('');
-  const files = Array.from(fileList).filter(f => /\.(txt|csv)$/i.test(f.name) && !f.name.startsWith('._'));
-  if (!files.length) { showError('No .txt/.csv files found. Export the run as tab-separated text from the Agilent software.'); return; }
-
-  const parsed = { tabulars: [], amp: null, setup: null, thermal: null, notes: '', layout: null };
-  const seen = [];
-  for (const f of files) {
-    let text;
-    try { text = labtoolsDecodeBuffer(await labtoolsReadFileAsArrayBuffer(f)); }
-    catch (e) { seen.push({ name: f.name, type: 'unknown' }); continue; }
-    const type = detectType(text);
-    seen.push({ name: f.name, type });
-    if (type === 'tabular') parsed.tabulars.push({ name: f.name, res: parseTabular(text) });   // one plate per file
-    else if (type === 'amplification') parsed.amp = parseAmplification(text);
-    else if (type === 'platesetup') parsed.setup = parsePlateSetup(text);
-    else if (type === 'thermal') parsed.thermal = parseThermal(text);
-    else if (type === 'notes') parsed.notes = parseNotes(text);
-    else if (type === 'platelayout') parsed.layout = parsePlateLayout(text);
-  }
-  state.files = seen;
-  renderFileList();
-
-  if (!parsed.tabulars.length) { showError('No Tabular Results file recognized. It is required — it holds the Cq values and calls.'); return; }
-  const bad = parsed.tabulars.find(t => t.res.error);
-  if (bad) { showError(bad.res.error); return; }
-
-  // Assign a unique plate id to each Tabular Results file, tag every record, and namespace
-  // its well into a globally-unique key (r.well = plate␟A1) while keeping r.wellLabel for display.
-  const usedIds = new Set();
-  const plateIds = [];
-  const allRecs = [];
-  parsed.tabulars.forEach((t, i) => {
-    let id = stripSuffix(t.name) || ('Plate ' + (i + 1));
-    let base = id, k = 2;
-    while (usedIds.has(id)) id = base + ' (' + (k++) + ')';
-    usedIds.add(id); plateIds.push(id);
-    for (const r of t.res.recs) {
-      r.plate = id;
-      r.wellLabel = r.well;
-      r.well = id + PSEP + r.well;
-      allRecs.push(r);
-    }
-  });
-  state.plates = plateIds;
-
-  // Build state
-  state.expName = plateIds.length > 1 ? `${plateIds.length} plates` : stripSuffix(parsed.tabulars[0].name);
-  state.records = allRecs;
-  state.thermal = parsed.thermal;
-  state.notes = parsed.notes;
-  state.byKey = new Map();
-  state.sampleByWell = {};
-  state.selWells = new Set();
-  state.wellsPresent = new Set(state.records.map(r => r.well));
-  state.lastRowIdx = null;
-  state.targetByKey = {};
-  state.thresholds = {};
-  state.customThr = {};
-  state.ddRefs = new Set();
-  state.ddRefsInit = false;
-  state.ddControlGroup = '';
-  state.ddControlInit = false;
-  state.interPlateCal = '';
-  state.interPlateInit = false;
-  state.userNamed = new Set();
-  state.userGroup = {};
-  state.plateGeoms = {};
-  state.labelsDirty = false;
-  _stdCache = null; _stdCacheKey = '';
-
-  // Amplification traces + Plate Setup key by the plain well label. With multiple plates their
-  // wells collide, so curve overlay + custom-threshold recompute are limited to single-plate loads.
-  const singlePlate = state.plates.length === 1;
-  for (const r of state.records) {
-    const key = r.well + '|' + r.dye;                    // uid|dye — globally unique
-    state.byKey.set(key, r);
-    const ampKey = r.wellLabel + '|' + r.dye;
-    if (singlePlate && parsed.amp && parsed.amp.has(ampKey)) r.series = parsed.amp.get(ampKey);
-    // remember the instrument values so a custom threshold can be reset
-    r.cq0 = r.cq; r.call0 = r.call; r.threshold0 = r.threshold; r.target0 = r.target;
-    // seed per-dye threshold from the instrument value
-    if (state.thresholds[r.dye] == null && r.threshold != null) state.thresholds[r.dye] = r.threshold;
-    // sample name: prefer Plate Setup, else any non-empty Well Name from tabular
-    if (state.sampleByWell[r.well] == null) {
-      let s = '';
-      if (parsed.setup && parsed.setup.has(r.wellLabel)) s = parsed.setup.get(r.wellLabel).sampleName || '';
-      if (!s && r.wellName) s = r.wellName;
-      state.sampleByWell[r.well] = s;
-    }
-  }
-  // Imported plate labels (Microplate Layout Planner, or this tool's own Export labels).
-  // The CSV carries plain well labels (+ an optional Plate column); resolve each to a uid.
-  if (parsed.layout) {
-    const resolve = (plate, well) => {
-      if (plate) return state.wellsPresent.has(plate + PSEP + well) ? plate + PSEP + well : null;
-      if (singlePlate) { const u = state.plates[0] + PSEP + well; return state.wellsPresent.has(u) ? u : null; }
-      // multi-plate with no Plate column: apply to that well on every plate
-      return state.plates.map(p => p + PSEP + well).filter(u => state.wellsPresent.has(u));
-    };
-    const each = (map, fn) => { for (const [k, v] of map) {
-      const [plate, well] = k.indexOf(PSEP) >= 0 ? k.split(PSEP) : ['', k];
-      const uid = resolve(plate, well);
-      (Array.isArray(uid) ? uid : uid ? [uid] : []).forEach(u => fn(u, v));
-    } };
-    each(parsed.layout.samples, (u, name) => { state.sampleByWell[u] = name; state.userNamed.add(u); });
-    each(parsed.layout.groups, (u, grp) => { state.userGroup[u] = grp; });
-    each(parsed.layout.genes, (u, gene) => {
-      for (const r of state.records) if (r.well === u) state.targetByKey[r.well + '|' + r.dye] = gene;
-    });
-  }
-  applySampleNames();
-  applyTargetNames();
-
-  state.dyes = uniq(state.records.map(r => r.dye)).filter(Boolean);
-  recomputeTargets();
-  // default plate dye = dye with most positive calls
-  state.plateDye = bestDye();
-  state.fltDye = '';
-
-  $('results').style.display = 'block';
-  renderAll();
-
-  // A layout received via workflow handoff before this file was loaded now has
-  // wells to label — apply it.
-  if (pendingHandoffLayout) {
-    applyFromWorkbench(pendingHandoffLayout.data, pendingHandoffLayout.type);
-    showToast('✓ Applied handed-off layout');
-    pendingHandoffLayout = null;
-  }
-}
-
-function applySampleNames() {
-  for (const r of state.records) r.sampleName = state.sampleByWell[r.well] || '';
-}
-function applyTargetNames() {
-  for (const r of state.records) {
-    const o = state.targetByKey[r.well + '|' + r.dye];
-    r.target = (o != null && o !== '') ? o : r.target0;
-  }
-}
-function recomputeTargets() {
-  state.targets = uniq(state.records.map(r => r.target)).filter(Boolean);
-}
-// Compute Cq as the (interpolated) cycle where ΔR crosses the threshold.
-function computeCq(series, thr) {
-  if (!series || !series.length || thr == null) return null;
-  if (series[0].fluor >= thr) return series[0].cycle;
-  for (let i = 1; i < series.length; i++) {
-    const a = series[i - 1], b = series[i];
-    if (a.fluor < thr && b.fluor >= thr) {
-      const f = (thr - a.fluor) / (b.fluor - a.fluor);
-      return a.cycle + f * (b.cycle - a.cycle);
-    }
-  }
-  return null;
-}
-// Recompute Cq + call for one dye from its threshold (or restore instrument values).
-function refreshDyeCq(dye) {
-  const recs = state.records.filter(r => r.dye === dye);
-  if (!state.customThr[dye]) {
-    for (const r of recs) { r.cq = r.cq0; r.call = r.call0; r.threshold = r.threshold0; }
-    return;
-  }
-  const thr = state.thresholds[dye];
-  for (const r of recs) {
-    r.threshold = thr;
-    if (r.series && r.series.length) { r.cq = computeCq(r.series, thr); r.call = r.cq != null ? '+' : '-'; }
-    else { r.cq = null; r.call = '-'; }
-  }
-}
-// Whether the current plate dye can recompute Cq (needs amplification traces).
-function dyeHasSeries(dye) {
-  return state.records.some(r => r.dye === dye && r.series && r.series.length);
-}
-function uniq(arr) { return Array.from(new Set(arr)); }
-function bestDye() {
-  let best = state.dyes[0] || '', bestN = -1;
-  for (const d of state.dyes) {
-    const n = state.records.filter(r => r.dye === d && r.call === '+').length;
-    if (n > bestN) { bestN = n; best = d; }
-  }
-  return best;
-}
-
-// ── Rendering ─────────────────────────────────────────────────────────────
-function renderAll() {
-  renderSummary();
-  renderPlateControls();
-  renderPlate();
-  renderTable();
-  renderSummaryTable();
-  renderAnalysis();
-  renderChart();
-  updateSelBar();
-  updateThrInput();
-}
-// QC + relative-quantification + reporting panels (everything downstream of Cq/labels).
-// renderDDControls first: it auto-picks reference genes + control group that the QC/MIQE panels read.
-function renderAnalysis() {
-  renderStdCurve();
-  renderDDControls();
-  renderDD();
-  renderQcPanel();
-  renderMiqe();
-  renderMethods();
-}
-
-function renderFileList() {
-  const wrap = $('fileList');
-  const labels = { tabular: 'Tabular Results', amplification: 'Amplification Plots', platesetup: 'Plate Setup',
-    thermal: 'Thermal Profile', notes: 'Experiment Notes', platelayout: 'Plate Map (groups)', unknown: 'Not recognized' };
-  wrap.innerHTML = state.files.map(f => {
-    const ok = f.type !== 'unknown';
-    const badge = ok ? 'lt-badge-green' : 'lt-badge-default';
-    return `<div class="file-row"><span>📄</span><span class="fname">${esc(f.name)}</span>` +
-      `<span class="lt-badge ${badge}">${labels[f.type]}</span></div>`;
-  }).join('');
-}
-
-function renderSummary() {
-  const recs = state.records;
-  const wells = uniq(recs.map(r => r.well)).length;
-  const posDye = recs.filter(r => r.dye === state.plateDye && r.call === '+').length;
-  const items = [
-    ['Experiment', state.expName || '—'],
-  ];
-  if (state.plates.length > 1) items.push(['Plates', `${state.plates.length} <small>· ${state.plates.map(esc).join(', ')}</small>`]);
-  items.push(
-    ['Wells', `${wells} <small>× ${state.dyes.length} dye${state.dyes.length !== 1 ? 's' : ''}</small>`],
-    ['Dyes', state.dyes.join(', ') || '—'],
-    ['Targets', state.targets.join(', ') || '—'],
-    ['Positive (' + state.plateDye + ')', `${posDye} <small>/ ${wells}</small>`],
-  );
-  if (state.thermal && state.thermal.summary) items.push(['Thermal profile', state.thermal.summary]);
-  if (state.notes) items.push(['Notes', state.notes]);
-  // Control QC: NTC/NRT wells that amplified suggest contamination.
-  const contam = uniq(recs.filter(r => CONTAM_RE.test(r.wellType || '') && (r.call === '+' || r.cq != null))
-    .map(r => r.well)).length;
-  if (contam) items.push(['Control QC',
-    `<span class="qc-warn">⚠ ${contam} NTC/NRT amplified — possible contamination</span>`]);
-  $('summaryGrid').innerHTML = items.map(([k, v]) =>
-    `<div class="summary-item"><div class="summary-k">${esc(k)}</div><div class="summary-v">${v}</div></div>`).join('');
-}
-
-function renderPlateControls() {
-  const sel = $('plateDye');
-  sel.innerHTML = state.dyes.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
-  sel.value = state.plateDye;
-  const f = $('fltDye');
-  f.innerHTML = `<option value="">All</option>` + state.dyes.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
-  f.value = state.fltDye;
-}
-
-// Cq color range for the selected dye (only amplifying wells)
-function cqRange(dye) {
-  const cqs = state.records.filter(r => r.dye === dye && r.cq != null).map(r => r.cq);
-  if (!cqs.length) return null;
-  return { min: Math.min(...cqs), max: Math.max(...cqs) };
-}
-function hexLerp(a, b, t) {
-  const pa = [parseInt(a.slice(1,3),16), parseInt(a.slice(3,5),16), parseInt(a.slice(5,7),16)];
-  const pb = [parseInt(b.slice(1,3),16), parseInt(b.slice(3,5),16), parseInt(b.slice(5,7),16)];
-  const c = pa.map((v,i) => Math.round(v + (pb[i]-v)*t));
-  return '#' + c.map(v => v.toString(16).padStart(2,'0')).join('');
-}
-function targetColor(target) {
-  const i = state.targets.indexOf(target);
-  return PALETTE[(i < 0 ? 0 : i) % PALETTE.length];
-}
-function sortedSamples() {
-  return uniq(state.records.map(r => r.sampleName).filter(Boolean)).sort();
-}
-function sampleColor(name) {
-  if (!name) return '#eef0f2';
-  const i = sortedSamples().indexOf(name);
-  return PALETTE[(i < 0 ? 0 : i) % PALETTE.length];
-}
-// Stable per-group color for the fold chart (indexed by the current group list).
-function groupColor(name) {
-  const groups = Array.from(ddGroupMap().keys());
-  const i = groups.indexOf(name);
-  return PALETTE[(i < 0 ? 0 : i) % PALETTE.length];
-}
-function wellFill(r, range) {
-  if (state.plateMode === 'call') return r.call === '+' ? '#57a85a' : (r.call === '-' ? '#eceae6' : '#f5f4f2');
-  if (state.plateMode === 'target') return r.cq != null ? targetColor(r.target) : '#f0efed';
-  if (state.plateMode === 'sample') return sampleColor(r.sampleName);
-  if (state.plateMode === 'welltype') return WELLTYPE_COLORS[wellTypeCat(r)] || '#cfd8e3';
-  // cq gradient: low Cq (abundant) = dark green, high Cq = pale
-  if (r.cq == null || !range) return '#f0efed';
-  const t = range.max === range.min ? 0 : (r.cq - range.min) / (range.max - range.min);
-  return hexLerp('#2d7a2d', '#dcefdc', t);
-}
-
-// Render one plate's SVG grid; geometry is stored in state.plateGeoms[plate] for hit-testing.
-function renderOnePlate(plate, range) {
-  const recs = state.records.filter(r => r.plate === plate && r.dye === state.plateDye);
-  const plateRecs = state.records.filter(r => r.plate === plate);
-  const nRows = Math.max(8, ...plateRecs.map(r => r.row + 1));
-  const nCols = Math.max(12, ...plateRecs.map(r => r.colIdx + 1));
-  const ML = 26, MT = 22, pitch = 34, rad = 13;
-  const W = ML + nCols * pitch + 8;
-  const H = MT + nRows * pitch + 8;
-  state.plateGeoms[plate] = { ML, MT, pitch, rad, nRows, nCols };
-  const byLabel = new Map(recs.map(r => [r.wellLabel, r]));
-
-  let s = '';
-  for (let c = 0; c < nCols; c++) {
-    const x = ML + c * pitch + pitch / 2;
-    s += `<text class="col-lbl" data-col="${c}" x="${x}" y="${MT - 7}" text-anchor="middle" font-size="10" fill="var(--text-muted)" font-family="var(--font)">${c + 1}</text>`;
-  }
-  for (let row = 0; row < nRows; row++) {
-    const rowLetter = String.fromCharCode(65 + row);
-    const y = MT + row * pitch + pitch / 2;
-    s += `<text class="row-lbl" data-row="${row}" x="${ML - 9}" y="${y + 4}" text-anchor="middle" font-size="10" fill="var(--text-muted)" font-family="var(--font)">${rowLetter}</text>`;
-    for (let c = 0; c < nCols; c++) {
-      const label = rowLetter + (c + 1);
-      const cx = ML + c * pitch + pitch / 2;
-      const cy = MT + row * pitch + pitch / 2;
-      const r = byLabel.get(label);
-      const fill = r ? wellFill(r, range) : '#fafafa';
-      const isSel = r && state.selWells.has(r.well);
-      const stroke = isSel ? 'var(--blue-dark)' : '#d8d6d0';
-      const sw = isSel ? 3 : 1.2;
-      const txt = r ? cqLabel(r) : '';
-      const tip = r ? `${plate} · ${label}${r.sampleName ? ' · ' + r.sampleName : ''} · ${state.plateDye} · ${r.target}${r.wellType ? ' · ' + r.wellType : ''}\nCq: ${r.cq != null ? r.cq.toFixed(2) : 'No Cq'} · Call: ${r.call || '—'}` : label;
-      s += `<g class="well-g" style="pointer-events:none">`;
-      s += `<title>${esc(tip)}</title>`;
-      s += `<circle cx="${cx}" cy="${cy}" r="${rad}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
-      if (txt) s += `<text x="${cx}" y="${cy + 3}" text-anchor="middle" font-size="8" fill="${labelColor(fill)}" font-family="var(--font-mono)">${txt}</text>`;
-      s += `</g>`;
-    }
-  }
-  return { svg: s, W, H };
-}
-function renderPlate() {
-  const grid = $('plateGrid');
-  const range = cqRange(state.plateDye);
-  const multi = state.plates.length > 1;
-  state.plateGeoms = {};
-  grid.innerHTML = state.plates.map(plate => {
-    const { svg, W, H } = renderOnePlate(plate, range);
-    const title = multi ? `<div class="plate-title">${esc(plate)} <span class="qc-tag">${state.records.filter(r => r.plate === plate && r.dye === state.plateDye && r.call === '+').length} +</span></div>` : '';
-    return `<div class="plate-cell">${title}` +
-      `<svg data-plate="${esc(plate)}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" xmlns="http://www.w3.org/2000/svg">${svg}</svg></div>`;
-  }).join('');
-  renderLegend(range);
-}
-function cqLabel(r) {
-  if (state.plateMode === 'cq' && r.cq != null) return r.cq.toFixed(1);
-  if (state.plateMode === 'call') return r.call || '';
-  return '';
-}
-function labelColor(fill) {
-  // dark text on pale fills, white on saturated
-  const hex = fill.startsWith('#') ? fill : '#888888';
-  const r = parseInt(hex.slice(1,3),16), g = parseInt(hex.slice(3,5),16), b = parseInt(hex.slice(5,7),16);
-  const lum = (0.299*r + 0.587*g + 0.114*b);
-  return lum > 150 ? 'var(--text-secondary)' : '#ffffff';
-}
-function renderLegend(range) {
-  const wrap = $('plateLegend');
-  if (state.plateMode === 'call') {
-    wrap.innerHTML = `<span><span class="legend-swatch" style="background:#57a85a"></span>Positive (+)</span>` +
-      `<span><span class="legend-swatch" style="background:#eceae6"></span>Negative (−)</span>`;
-  } else if (state.plateMode === 'cq') {
-    if (!range) { wrap.innerHTML = '<span>No Cq values for this dye.</span>'; return; }
-    wrap.innerHTML = `<span>Cq ${range.min.toFixed(1)}` +
-      `<span class="legend-bar" style="margin:0 6px;background:linear-gradient(90deg,#2d7a2d,#dcefdc)"></span>${range.max.toFixed(1)}</span>` +
-      `<span><span class="legend-swatch" style="background:#f0efed"></span>No Cq</span>`;
-  } else if (state.plateMode === 'sample') {
-    const samples = sortedSamples();
-    if (!samples.length) { wrap.innerHTML = '<span>No samples named yet — select wells and Assign a name.</span>'; return; }
-    wrap.innerHTML = samples.map(n =>
-      `<span><span class="legend-swatch" style="background:${sampleColor(n)}"></span>${esc(n)}</span>`).join('') +
-      `<span><span class="legend-swatch" style="background:#eef0f2"></span>Unassigned</span>`;
-  } else if (state.plateMode === 'welltype') {
-    const cats = uniq(state.records.filter(r => r.dye === state.plateDye).map(wellTypeCat));
-    wrap.innerHTML = cats.map(c =>
-      `<span><span class="legend-swatch" style="background:${WELLTYPE_COLORS[c] || '#cfd8e3'}"></span>${esc(c)}</span>`).join('');
-  } else {
-    wrap.innerHTML = state.targets.map(t =>
-      `<span><span class="legend-swatch" style="background:${targetColor(t)}"></span>${esc(t)}</span>`).join('');
-  }
-}
-
-// ── Well selection (drives grouping + chart); keys are uids (plate␟label) ─────
-function uidFor(plate, row, col) { return plate + PSEP + String.fromCharCode(65 + row) + (col + 1); }
-function setWellSel(uid, on) {
-  if (!state.wellsPresent.has(uid)) return;
-  if (on) state.selWells.add(uid); else state.selWells.delete(uid);
-}
-function selectWells(uids, on) { for (const u of uids) setWellSel(u, on); }
-// Apply a rectangular block (between two {row,col} cells on one plate) to a baseline set.
-function applyRect(plate, baseline, a, b, on) {
-  state.selWells = new Set(baseline);
-  const r0 = Math.min(a.row, b.row), r1 = Math.max(a.row, b.row);
-  const c0 = Math.min(a.col, b.col), c1 = Math.max(a.col, b.col);
-  for (let row = r0; row <= r1; row++)
-    for (let col = c0; col <= c1; col++)
-      setWellSel(uidFor(plate, row, col), on);
-}
-function wellsInRow(plate, row) {
-  const g = state.plateGeoms[plate];
-  return Array.from({ length: g.nCols }, (_, c) => uidFor(plate, row, c)).filter(u => state.wellsPresent.has(u));
-}
-function wellsInCol(plate, col) {
-  const g = state.plateGeoms[plate];
-  return Array.from({ length: g.nRows }, (_, r) => uidFor(plate, r, col)).filter(u => state.wellsPresent.has(u));
-}
-// Refresh everything affected by a selection change.
-function refreshSelection(full) {
-  renderPlate();
-  updateSelBar();
-  if (full !== false) { renderChart(); syncRowChecks(); }
-}
-function updateSelBar() {
-  const n = state.selWells.size;
-  $('selCount').innerHTML = `<b>${n}</b> well${n === 1 ? '' : 's'} selected`;
-  $('selBar').classList.toggle('has-sel', n > 0);
-  $('btnAssign').disabled = n === 0;
-  $('btnClearName').disabled = n === 0;
-  $('btnSelNone').disabled = n === 0;
-  updateDatalist();
-}
-function updateDatalist() {
-  let names;
-  if (state.assignField === 'target') names = state.targets.slice().sort();
-  else if (state.assignField === 'group') names = Array.from(ddGroupMap().keys()).sort();
-  else names = sortedSamples();
-  $('sampleNameList').innerHTML = names.map(n => `<option value="${esc(n)}"></option>`).join('');
-}
-function setAssignField(field) {
-  state.assignField = field;
-  $('grpInput').placeholder = field === 'target' ? 'Gene / target name…'
-    : field === 'group' ? 'Group (Control / Treatment)…' : 'Sample name…';
-  updateDatalist();
-}
-
-// ── Threshold control (per current plate dye) ───────────────────────────────
-function updateThrInput() {
-  const dye = state.plateDye;
-  const inp = $('thrInput');
-  const hasSeries = dyeHasSeries(dye);
-  inp.disabled = !hasSeries;
-  const v = state.thresholds[dye];
-  inp.value = v != null ? +v.toFixed(4) : '';
-  $('thrLabel').innerHTML = state.customThr[dye]
-    ? `Threshold (ΔR) <span class="thr-custom">· custom</span>`
-    : 'Threshold (ΔR)';
-  $('btnThrReset').disabled = !state.customThr[dye];
-  inp.title = hasSeries
-    ? 'Threshold for the current dye — Cq is recomputed from the curves'
-    : 'Import the Amplification Plots export to recompute Cq at a custom threshold';
-}
-function applyThreshold(val) {
-  const dye = state.plateDye;
-  if (!dyeHasSeries(dye)) { showError('Import the Amplification Plots export to recompute Cq at a custom threshold.'); updateThrInput(); return; }
-  if (!Number.isFinite(val) || val <= 0) { updateThrInput(); return; }
-  showError('');
-  state.thresholds[dye] = val;
-  state.customThr[dye] = true;
-  refreshDyeCq(dye);
-  renderAfterCq();
-}
-function resetThreshold() {
-  const dye = state.plateDye;
-  state.customThr[dye] = false;
-  // restore the instrument threshold value for display
-  const r0 = state.records.find(r => r.dye === dye && r.threshold0 != null);
-  if (r0) state.thresholds[dye] = r0.threshold0;
-  refreshDyeCq(dye);
-  renderAfterCq();
-}
-// Re-render everything that depends on Cq / call values.
-function renderAfterCq() {
-  renderSummary();
-  renderPlate();
-  renderTable();
-  renderSummaryTable();
-  renderAnalysis();
-  renderChart();
-  updateThrInput();
-}
-
-// The <svg data-plate> the pointer is over, or null.
-function plateSvgAt(e) {
-  const t = e.target;
-  return t && t.closest ? t.closest('svg[data-plate]') : null;
-}
-// Find a plate's current SVG element by id (re-query after renderPlate rebuilds the grid).
-function plateSvgById(plate) {
-  return Array.from($('plateGrid').querySelectorAll('svg[data-plate]')).find(s => s.dataset.plate === plate) || null;
-}
-// Map a pointer event to a {row,col} cell on a specific plate's SVG, or null if outside the grid.
-function svgCell(svg, plate, e) {
-  const g = state.plateGeoms[plate]; if (!g) return null;
-  const ctm = svg.getScreenCTM(); if (!ctm) return null;
-  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-  const p = pt.matrixTransform(ctm.inverse());
-  const col = Math.floor((p.x - g.ML) / g.pitch);
-  const row = Math.floor((p.y - g.MT) / g.pitch);
-  if (row < 0 || col < 0 || row >= g.nRows || col >= g.nCols) return null;
-  return { row, col };
-}
-function onPlateDown(e) {
-  const svg = plateSvgAt(e); if (!svg) return;
-  const plate = svg.dataset.plate;
-  const t = e.target;
-  // Row / column header click → toggle that whole row / column on this plate.
-  if (t.classList && t.classList.contains('row-lbl')) { e.preventDefault(); toggleLine(wellsInRow(plate, +t.dataset.row)); return; }
-  if (t.classList && t.classList.contains('col-lbl')) { e.preventDefault(); toggleLine(wellsInCol(plate, +t.dataset.col)); return; }
-  const cell = svgCell(svg, plate, e);
-  if (!cell) return;
-  e.preventDefault();
-  const startUid = uidFor(plate, cell.row, cell.col);
-  if (!state.wellsPresent.has(startUid)) return;
-  drag.active = true;
-  drag.plate = plate;
-  drag.mode = state.selWells.has(startUid) ? 'remove' : 'add'; // toggle-drag like a spreadsheet
-  drag.baseline = new Set(state.selWells);
-  drag.start = cell; drag.last = cell;
-  applyRect(plate, drag.baseline, cell, cell, drag.mode === 'add');
-  refreshSelection(false);          // light: plate + bar only while dragging
-  // Capture on the persistent grid — renderPlate() rebuilds the inner SVGs each move.
-  try { $('plateGrid').setPointerCapture(e.pointerId); } catch (_) {}
-}
-function onPlateMove(e) {
-  if (!drag.active) return;
-  const svg = plateSvgById(drag.plate);        // re-query: the SVG element is recreated each render
-  const cell = svg ? svgCell(svg, drag.plate, e) : null;
-  if (!cell || (cell.row === drag.last.row && cell.col === drag.last.col)) return;
-  drag.last = cell;
-  applyRect(drag.plate, drag.baseline, drag.start, cell, drag.mode === 'add');
-  refreshSelection(false);
-}
-function onPlateUp(e) {
-  if (!drag.active) return;
-  drag.active = false;
-  renderChart(); renderTable();     // finalize chart + table checkboxes
-}
-function toggleLine(uids) {
-  const allSel = uids.length > 0 && uids.every(u => state.selWells.has(u));
-  selectWells(uids, !allSel);
-  refreshSelection(); renderTable();
-}
-
-// ── Results table ──────────────────────────────────────────────────────────
-const COLS = [
-  { key: 'well', label: 'Well', num: false },
-  { key: 'sampleName', label: 'Sample', num: false, edit: true },
-  { key: 'target', label: 'Target', num: false },
-  { key: 'wellType', label: 'Type', num: false },
-  { key: 'dye', label: 'Dye', num: false },
-  { key: 'cq', label: 'Cq', num: true },
-  { key: 'call', label: 'Call', num: false },
-  { key: 'threshold', label: 'Threshold', num: true },
-  { key: 'eff', label: 'Eff %', num: true },
-];
-// Prepend a Plate column when more than one plate is loaded.
-function activeCols() {
-  return state.plates.length > 1 ? [{ key: 'plate', label: 'Plate', num: false }, ...COLS] : COLS;
-}
-
-function renderTable() {
-  const rows = filteredRows();
-  const head = $('resHead');
-  const allSel = rows.length > 0 && rows.every(r => state.selWells.has(r.well));
-  const cols = activeCols();
-  head.innerHTML = `<th class="chk-col"><input type="checkbox" class="all-chk" title="Select all rows shown"${allSel ? ' checked' : ''}></th>` +
-    cols.map(c => {
-      const ind = state.sort.col === c.key ? `<span class="sort-ind">${state.sort.dir > 0 ? '▲' : '▼'}</span>` : '';
-      return `<th data-col="${c.key}" class="${c.num ? 'num' : ''}">${c.label}${ind}</th>`;
-    }).join('');
-  head.querySelectorAll('th[data-col]').forEach(th =>
-    th.addEventListener('click', () => { sortBy(th.dataset.col); }));
-  head.querySelector('.all-chk').addEventListener('change', function () {
-    selectWells(rows.map(r => r.well), this.checked);
-    refreshSelection();
-    renderTable();
-  });
-
-  const outliers = outlierKeys();
-  const body = $('resBody');
-  body.innerHTML = rows.map((r, i) => {
-    const checked = state.selWells.has(r.well) ? 'checked' : '';
-    const cells = cols.map(c => {
-      let v = r[c.key];
-      if (c.edit) {
-        return `<td><input class="sample-input" data-well="${esc(r.well)}" placeholder="—" value="${esc(r.sampleName)}"/></td>`;
-      }
-      if (c.key === 'well') return `<td>${esc(r.wellLabel)}</td>`;
-      if (c.key === 'plate') return `<td>${esc(r.plate)}</td>`;
-      if (c.key === 'cq') {
-        const isOut = r.cq != null && outliers.has(r.well + '|' + r.dye);
-        const txt = r.cq == null ? '—' : r.cq.toFixed(2);
-        return `<td class="num${isOut ? ' qc-outlier' : ''}"${isOut ? ' title="Replicate outlier — deviates most from the group median Cq"' : ''}>${txt}${isOut ? ' <span class="qc-badge">⚠</span>' : ''}</td>`;
-      }
-      if (c.key === 'call') {
-        const cls = v === '+' ? 'call-pos' : 'call-neg';
-        return `<td class="${cls}">${v || '—'}</td>`;
-      }
-      if (c.num) {
-        const txt = v == null ? '—' : (c.key === 'eff' ? v.toFixed(1) : v.toFixed(2));
-        return `<td class="num">${txt}</td>`;
-      }
-      return `<td>${esc(v == null ? '' : String(v)) || '—'}</td>`;
-    }).join('');
-    return `<tr data-well="${esc(r.well)}"><td class="chk-col"><input type="checkbox" class="row-chk" data-well="${esc(r.well)}" data-idx="${i}" ${checked}></td>${cells}</tr>`;
-  }).join('');
-
-  body.querySelectorAll('.sample-input').forEach(inp => {
-    inp.addEventListener('change', () => { setSample(inp.dataset.well, inp.value); });
-  });
-  body.querySelectorAll('.row-chk').forEach(chk => {
-    chk.addEventListener('click', function (e) {
-      const idx = +this.dataset.idx;
-      const on = this.checked;
-      if (e.shiftKey && state.lastRowIdx != null) {
-        const lo = Math.min(idx, state.lastRowIdx), hi = Math.max(idx, state.lastRowIdx);
-        selectWells(rows.slice(lo, hi + 1).map(r => r.well), on);
-      } else {
-        setWellSel(this.dataset.well, on);
-      }
-      state.lastRowIdx = idx;
-      refreshSelection();
-      renderTable();
-    });
-  });
-}
-
-function filteredRows() {
-  let rows = state.records.slice();
-  if (state.fltDye) rows = rows.filter(r => r.dye === state.fltDye);
-  if (state.fltCall) rows = rows.filter(r => r.call === state.fltCall);
-  const { col, dir } = state.sort;
-  rows.sort((a, b) => {
-    let x = a[col], y = b[col];
-    if (col === 'well' || col === 'plate') { // plate then natural well order (row, then column number)
-      if (a.plate !== b.plate) return String(a.plate).localeCompare(String(b.plate), undefined, { numeric: true }) * dir;
-      if (a.row !== b.row) return (a.row - b.row) * dir;
-      return (a.colIdx - b.colIdx) * dir;
-    }
-    if (x == null && y == null) return 0;
-    if (x == null) return 1;   // nulls last
-    if (y == null) return -1;
-    if (typeof x === 'number') return (x - y) * dir;
-    return String(x).localeCompare(String(y)) * dir;
-  });
-  return rows;
-}
-function sortBy(col) {
-  if (state.sort.col === col) state.sort.dir *= -1;
-  else { state.sort.col = col; state.sort.dir = 1; }
-  renderTable();
-}
-function setSample(well, name) {
-  const n = name.trim();
-  state.sampleByWell[well] = n;
-  if (n) state.userNamed.add(well); else state.userNamed.delete(well);
-  afterSampleChange();
-}
-// Assign / clear a Sample or Gene name for every selected well in one action.
-function assignToSelection(name) {
-  if (!state.selWells.size) return;
-  const n = name.trim();
-  if (state.assignField === 'target') {
-    for (const w of state.selWells) {
-      const key = w + '|' + state.plateDye;
-      if (state.byKey.has(key)) state.targetByKey[key] = n;
-    }
-    applyTargetNames(); recomputeTargets();
-  } else if (state.assignField === 'group') {
-    for (const w of state.selWells) {
-      if (n) state.userGroup[w] = n; else delete state.userGroup[w];
-    }
-  } else {
-    for (const w of state.selWells) {
-      state.sampleByWell[w] = n;
-      if (n) state.userNamed.add(w); else state.userNamed.delete(w);
-    }
-  }
-  afterSampleChange();
-}
-function afterSampleChange() {
-  state.labelsDirty = true;
-  applySampleNames();
-  renderSummary();
-  renderPlate();
-  renderTable();
-  renderSummaryTable();
-  renderAnalysis();
-  updateDatalist();
-}
-function syncRowChecks() {
-  document.querySelectorAll('.row-chk').forEach(chk => {
-    chk.checked = state.selWells.has(chk.dataset.well);
-  });
-  const all = document.querySelector('.all-chk');
-  if (all) {
-    const rows = Array.from(document.querySelectorAll('.row-chk'));
-    all.checked = rows.length > 0 && rows.every(c => c.checked);
-  }
-}
-
-// ── Grouped summary ─────────────────────────────────────────────────────────
-function groupKey(r) { return (r.sampleName || r.well) + '|' + r.target + '|' + r.dye; }
-function buildGroups() {
-  const groups = new Map();
-  for (const r of state.records) {
-    const k = groupKey(r);
-    if (!groups.has(k)) groups.set(k, { sample: r.sampleName || r.well, target: r.target, dye: r.dye, recs: [] });
-    groups.get(k).recs.push(r);
-  }
-  for (const g of groups.values()) {
-    const cqs = g.recs.filter(r => r.cq != null).map(r => r.cq);
-    g.n = g.recs.length;
-    g.nPos = g.recs.filter(r => r.call === '+').length;
-    g.meanCq = cqs.length ? statMean(cqs) : null;
-    g.sdCq = cqs.length > 1 ? statSD(cqs) : null;
-  }
-  return groups;
-}
-function median(a) { const s = a.slice().sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
-// mean/sd come from labtools-calc.js (statMean/statSD — identical sample-SD semantics).
-// Replicate QC: in groups whose Cq SD exceeds the threshold, the well deviating most from the
-// group median is flagged. Needs ≥3 replicates so a single outlier is distinguishable. Keyed "WELL|DYE".
-function outlierKeys() {
-  const set = new Set();
-  for (const g of buildGroups().values()) {
-    if (g.sdCq == null || g.sdCq <= state.qcSdThr) continue;
-    const cqRecs = g.recs.filter(r => r.cq != null);
-    if (cqRecs.length < 3) continue;
-    const med = median(cqRecs.map(r => r.cq));
-    let worst = null, dev = -1;
-    for (const r of cqRecs) { const d = Math.abs(r.cq - med); if (d > dev) { dev = d; worst = r; } }
-    if (worst) set.add(worst.well + '|' + worst.dye);
-  }
-  return set;
-}
-
-function renderSummaryTable() {
-  const all = Array.from(buildGroups().values())
-    .sort((a, b) => a.sample.localeCompare(b.sample) || a.target.localeCompare(b.target));
-  // Filter out empty/unnamed wells so a 96-well plate does not print 96 rows.
-  const named = g => g.recs.some(r => r.sampleName);        // has a real sample name (not a bare well id)
-  const q = state.sumSearch.trim().toLowerCase();
-  const groups = all.filter(g => {
-    if (state.sumFilter === 'withcq' && g.meanCq == null) return false;   // hide wells with no Cq
-    if (state.sumFilter === 'named' && !named(g)) return false;           // hide unnamed wells
-    if (q && !(g.sample.toLowerCase().includes(q) || (g.target || '').toLowerCase().includes(q))) return false;
-    return true;
-  });
-  const cnt = $('sumCount');
-  if (cnt) cnt.textContent = groups.length === all.length ? `${all.length} groups` : `${groups.length} of ${all.length}`;
-  $('sumBody').innerHTML = groups.map(g => {
-    const flag = g.sdCq != null && g.sdCq > state.qcSdThr;
-    const cv = (g.sdCq != null && g.meanCq) ? g.sdCq / g.meanCq * 100 : null;
-    return `<tr${flag ? ' class="qc-flag"' : ''}><td>${esc(g.sample)}</td><td>${esc(g.target)}</td><td>${esc(g.dye)}</td>` +
-      `<td class="num">${g.n}</td><td class="num">${g.nPos}</td>` +
-      `<td class="num">${g.meanCq != null ? g.meanCq.toFixed(2) : '—'}</td>` +
-      `<td class="num${flag ? ' qc-sd' : ''}"${flag ? ` title="SD Cq exceeds ${state.qcSdThr} — check replicates"` : ''}>` +
-      `${g.sdCq != null ? g.sdCq.toFixed(2) : '—'}${flag ? ' ⚠' : ''}</td>` +
-      `<td class="num">${cv != null ? cv.toFixed(1) : '—'}</td></tr>`;
-  }).join('') ||
-    `<tr><td colspan="8" class="empty-state">${all.length ? 'No groups match the current filter.' : 'No data.'}</td></tr>`;
-}
-
-// ── Data QC: the 5 checks (§5.2) rendered as pass/warning/fail verdicts ───────
-const QC_ICON = { pass: '✓', warn: '△', fail: '✕', na: '–', info: 'ⓘ' };
-function qcItem(status, name, detail, tag) {
-  return `<div class="qc-item ${status}"><span class="qc-ico">${QC_ICON[status] || '–'}</span>` +
-    `<div class="qc-body"><div class="qc-name">${esc(name)}${tag ? `<span class="qc-tag">${esc(tag)}</span>` : ''}</div>` +
-    `<div class="qc-detail">${detail}</div></div></div>`;
-}
-function isSybr() { return state.dyes.some(d => /sybr/i.test(d)); }
-function renderQcPanel() {
-  const panel = $('qcPanel');
-  if (!panel) return;
-  const items = [];
-
-  // Check 1: technical-replicate Cq SD < threshold
-  const grp = Array.from(buildGroups().values()).filter(g => g.sdCq != null);
-  const bad = grp.filter(g => g.sdCq > state.qcSdThr);
-  if (!grp.length) items.push(qcItem('na', 'Check 1 · Technical replicate Cq SD', 'No replicate groups with ≥2 wells yet.', 'mandatory'));
-  else items.push(qcItem(bad.length ? 'warn' : 'pass', 'Check 1 · Technical replicate Cq SD < ' + state.qcSdThr,
-    bad.length ? `${bad.length} of ${grp.length} groups exceed SD ${state.qcSdThr} — see the summary table; redo or mark outliers.`
-               : `All ${grp.length} replicate groups within SD ${state.qcSdThr}.`, 'mandatory'));
-
-  // Check 2: NTC no signal
-  const ntc = state.records.filter(r => /no template|ntc/i.test(r.wellType || ''));
-  const ntcPos = ntc.filter(r => r.call === '+' || (!cqIsND(r.cq)));
-  if (!ntc.length) items.push(qcItem('na', 'Check 2 · NTC no signal', 'No NTC (no-template control) wells found in the export. Label them by Well Type.', 'mandatory · MIQE'));
-  else items.push(qcItem(ntcPos.length ? 'fail' : 'pass', 'Check 2 · NTC no signal',
-    ntcPos.length ? `${ntcPos.length} NTC well(s) show signal (Cq ≤ ${state.lodCutoff} or a positive call) → reagent contamination or primer-dimer; the whole plate is unusable (§4.5.3).`
-                  : `${ntc.length} NTC well(s), all below detection.`, 'mandatory · MIQE'));
-
-  // Check 3: NRT control present / signal
-  const nrt = state.records.filter(r => /no rt|nrt/i.test(r.wellType || ''));
-  const nrtPos = nrt.filter(r => !cqIsND(r.cq));
-  if (!nrt.length) items.push(qcItem('info', 'Check 3 · NRT (no-RT) control', 'No NRT wells on this plate. NRT need not be on every plate, but must exist for first primer validation and each new RNA batch (§2.5.2). MIQE 2.0: essential→desirable once DNA-free is validated.', 'MIQE'));
-  else items.push(qcItem(nrtPos.length ? 'warn' : 'pass', 'Check 3 · NRT (no-RT) control',
-    nrtPos.length ? `${nrtPos.length} NRT well(s) show signal → gDNA background; quantify with- vs without-RT copies before trusting low-Cq targets.`
-                  : `${nrt.length} NRT well(s), all below detection — DNA-free confirmed on this plate.`, 'MIQE'));
-
-  // Check 4: melt curve single peak (SYBR only) — needs Tm data (not in this export)
-  if (!isSybr()) items.push(qcItem('na', 'Check 4 · Melt curve single peak', 'Dyes are probe-based (e.g. TaqMan) — melt-curve check does not apply.', 'SYBR only · MIQE'));
-  else {
-    const hasTm = state.records.some(r => r.tm != null);
-    items.push(qcItem(hasTm ? 'info' : 'na', 'Check 4 · Melt curve single peak (SYBR)',
-      hasTm ? 'Tm values present — inspect for a single dissociation peak per assay.'
-            : 'No melt / Tm data in this export. Add the dissociation-curve export (or a Tm column) to verify single-peak specificity (§3.3.2).', 'SYBR only · MIQE'));
-  }
-
-  // Check 5: Cq cutoff / below-detection counts
-  const withCq = state.records.filter(r => !isControlRec(r) && r.cq != null);
-  const suspect = withCq.filter(r => r.cq > 35 && r.cq <= state.lodCutoff).length;
-  const belowLod = withCq.filter(r => r.cq > state.lodCutoff).length;
-  items.push(qcItem(belowLod || suspect ? 'warn' : 'pass', 'Check 5 · Cq cutoff & LOD',
-    `${suspect} well(s) with Cq 35–${state.lodCutoff} (suspect); ${belowLod} well(s) above ${state.lodCutoff} treated as below detection (n.d.), excluded from ΔCq/stats. ` +
-    `Report LOD + LLOQ per assay from a dilution series for clinical/high-impact work.`, 'mandatory · MIQE'));
-
-  // Design checks: biological n and reference count
-  const gmap = ddGroupMap();
-  const smallGroups = Array.from(gmap.entries()).filter(([, ss]) => ss.length < 3).map(([g]) => g);
-  if (gmap.size) items.push(qcItem(smallGroups.length ? 'warn' : 'pass', 'Design · Biological n ≥ 3 per group',
-    smallGroups.length ? `Group(s) ${smallGroups.map(esc).join(', ')} have < 3 biological replicates (distinct sample names).`
-                       : `All ${gmap.size} groups have ≥ 3 biological replicates.`, 'mandatory'));
-  const nRef = Array.from(state.ddRefs).length;
-  items.push(qcItem(nRef >= 2 ? 'pass' : (nRef === 1 ? 'warn' : 'na'), 'Design · Reference genes ≥ 2',
-    nRef >= 2 ? `${nRef} reference genes selected — normalize on their mean (geNorm-style).`
-      : nRef === 1 ? 'Only 1 reference gene. MIQE expects a validated panel of ≥ 2 (geNorm/RefFinder M < 0.5).'
-      : 'No reference gene selected yet.', 'MIQE'));
-
-  // Multi-plate design: every plate must hold both control and treatment; never one plate all-control (§5.7).
-  if (state.plates.length > 1) {
-    const groupsByPlate = {};
-    for (const r of state.records) {
-      if (!r.sampleName || isControlRec(r) || r.sampleName === state.interPlateCal) continue;   // skip controls + calibrator
-      const g = groupOf(r.sampleName);
-      (groupsByPlate[r.plate] = groupsByPlate[r.plate] || new Set()).add(g);
-    }
-    const control = state.ddControlGroup;
-    const confounded = state.plates.filter(p => {
-      const gs = groupsByPlate[p]; if (!gs) return false;
-      const hasCtrl = control ? gs.has(control) : false;
-      return gs.size <= 1 || (control && (!hasCtrl || gs.size === 1));   // single-group plate = confound
-    });
-    const singleGroupPlates = state.plates.filter(p => (groupsByPlate[p] || new Set()).size === 1);
-    const hasCal = !!state.interPlateCal;
-    items.push(qcItem(singleGroupPlates.length ? (hasCal ? 'warn' : 'fail') : 'pass',
-      'Design · Each plate holds control + treatment (§5.7)',
-      singleGroupPlates.length
-        ? `Plate(s) ${singleGroupPlates.map(esc).join(', ')} carry only one experimental group — group differences are confounded with plate/batch. ` +
-          (hasCal ? `An inter-plate calibrator (${esc(state.interPlateCal)}) is correcting offsets, but balanced plates are still preferred.` : `Add an inter-plate calibrator, or split groups across plates so each plate has both.`)
-        : `All ${state.plates.length} plates carry more than one group — plate offset cancels in ΔΔCq.`, 'MIQE'));
-  }
-
-  panel.innerHTML = items.join('');
-}
-
-// ── Standard curve (Tier 3) ──────────────────────────────────────────────────
-function renderStdCurve() {
-  const fits = stdCurveByGene();
-  const genes = Object.keys(fits);
-  const sec = $('stdSection');
-  if (!genes.length) { sec.style.display = 'none'; return; }
-  sec.style.display = 'block';
-  $('stdBody').innerHTML = genes.map(g => {
-    const f = fits[g];
-    const okE = f.effPct >= 90 && f.effPct <= 110, okR = f.r2 >= 0.98;
-    const verdict = okE && okR ? '<span class="qc-tag">good</span>'
-      : `<span class="qc-warn">${!okE ? 'efficiency off 90–110%' : 'R² < 0.98'}</span>`;
-    return `<tr><td>${esc(g)}</td><td class="num">${f.n}</td><td class="num">${f.slope.toFixed(3)}</td>` +
-      `<td class="num">${f.r2.toFixed(4)}</td><td class="num">${f.E.toFixed(3)}</td>` +
-      `<td class="num${okE ? '' : ' qc-warn'}">${f.effPct.toFixed(1)}</td><td>${verdict}</td></tr>`;
-  }).join('');
-}
-
-// ── geNorm reference-gene stability (Tier 3): M across candidate references ───
-function genormForRefs() {
-  const refs = Array.from(state.ddRefs);
-  if (refs.length < 2) return null;
-  const samples = ddSamples();
-  const cqByGene = {};
-  for (const g of refs) cqByGene[g] = samples.map(s => { const v = meanCqFor(s, g); return v == null ? NaN : v; });
-  return genormM(cqByGene);
-}
-
-// ── MIQE 2.0 essential checklist (Appendix A) ────────────────────────────────
-function renderMiqe() {
-  const panel = $('miqePanel');
-  if (!panel) return;
-  const items = [];
-  const st = (ok, warn) => ok ? 'pass' : (warn ? 'warn' : 'na');
-
-  // 1 primer sequences (can't verify from export)
-  items.push(qcItem('info', '1 · Primer/probe sequences published', 'Provide in supplementary — not derivable from the run.'));
-  // 2 reference panel + geNorm M
-  const gm = genormForRefs();
-  const worstM = gm && gm.ranked.length ? gm.ranked[gm.ranked.length - 1].m : null;
-  const nRef = Array.from(state.ddRefs).length;
-  items.push(qcItem(nRef >= 2 ? (worstM != null && worstM < 0.5 ? 'pass' : 'warn') : 'na',
-    '2 · Reference gene panel + geNorm validation',
-    nRef >= 2 ? `${nRef} references; geNorm M (max) = ${worstM != null ? worstM.toFixed(2) : '—'} (target < 0.5).`
-              : 'Select ≥ 2 reference genes to compute geNorm M.'));
-  // 3 PCR efficiency per primer pair
-  const fits = stdCurveByGene(); const nFit = Object.keys(fits).length;
-  items.push(qcItem(nFit ? 'pass' : 'na', '3 · PCR efficiency per primer pair',
-    nFit ? `${nFit} gene(s) have a standard-curve efficiency (see the Standard curve table).`
-         : 'Add Standard wells with Quantity to fit efficiency, or report it from a dilution series.'));
-  // 4 biological n stated
-  const gmap = ddGroupMap();
-  const allBio3 = gmap.size && Array.from(gmap.values()).every(ss => ss.length >= 3);
-  items.push(qcItem(gmap.size ? (allBio3 ? 'pass' : 'warn') : 'na', '4 · Biological n stated (n ≥ 3)',
-    gmap.size ? Array.from(gmap.entries()).map(([g, ss]) => `${esc(g)}: n=${ss.length}`).join(' · ') : 'Name samples by group to establish n.'));
-  // 5 stats on ΔCq
-  items.push(qcItem('pass', '5 · Statistics performed on ΔCq', 'This tool runs the two-tailed t-test on ΔCq (not fold), per Yuan 2006.'));
-  // 6 NTC
-  const ntc = state.records.filter(r => /no template|ntc/i.test(r.wellType || ''));
-  const ntcClean = ntc.length && !ntc.some(r => r.call === '+' || !cqIsND(r.cq));
-  items.push(qcItem(ntc.length ? (ntcClean ? 'pass' : 'fail') : 'na', '6 · NTC results reported',
-    ntc.length ? (ntcClean ? `${ntc.length} NTC well(s), clean.` : 'NTC shows signal — see Check 2.') : 'No NTC wells labelled.'));
-  // 7 NRT
-  const nrt = state.records.filter(r => /no rt|nrt/i.test(r.wellType || ''));
-  items.push(qcItem(nrt.length ? 'pass' : 'info', '7 · NRT results (essential first time)',
-    nrt.length ? `${nrt.length} NRT well(s) present.` : 'Report NRT for first primer validation / new RNA batch (desirable once DNA-free).'));
-  // 8 melt curve
-  items.push(qcItem(!isSybr() ? 'na' : (state.records.some(r => r.tm != null) ? 'pass' : 'warn'), '8 · Melt curve single peak (SYBR)',
-    !isSybr() ? 'Probe chemistry — not applicable.' : (state.records.some(r => r.tm != null) ? 'Tm data present.' : 'No melt/Tm data in this export — see Check 4.')));
-  // 9 raw Cq + raw fluorescence (RDML)
-  const hasCurves = state.records.some(r => r.series && r.series.length);
-  items.push(qcItem('warn', '9 · Raw Cq + raw fluorescence (RDES/RDML) — NEW',
-    hasCurves ? 'Amplification curves loaded; export raw Cq + fluorescence in RDML for submission (MIQE 2.0 essential).'
-              : 'MIQE 2.0 now requires raw Cq + fluorescence (RDML). Include the amplification data.'));
-  // 10 efficiency-corrected quantity
-  items.push(qcItem(state.ddEffCorr ? 'pass' : 'warn', '10 · Efficiency-corrected quantity (not pure ΔΔCq)',
-    state.ddEffCorr ? 'Efficiency-corrected (Pfaffl) fold is enabled.' : 'MIQE 2.0 recommends against pure ΔΔCq — enable efficiency correction (with a standard-curve E).'));
-  // 11 LOD + LLOQ
-  items.push(qcItem('warn', '11 · LOD + LLOQ per assay — NEW', 'Determine from a dilution series and report both (MIQE 2.0).'));
-  // 12 statistical power / sample-size justification
-  items.push(qcItem('info', '12 · Statistical power / sample-size justification — NEW', 'Justify n a priori (MIQE 2.0 new essential).'));
-
-  panel.innerHTML = items.join('');
-}
-
-// ── Methods paragraph generator (§5.8.5 template) ────────────────────────────
-function buildMethodsText() {
-  const instrument = ($('methodInstrument') && $('methodInstrument').value.trim()) || '[instrument model]';
-  const dye = state.dyes[0] || 'SYBR Green';
-  const refs = Array.from(state.ddRefs);
-  const refStr = refs.length ? refs.join(', ') : '[reference genes]';
-  const gmap = ddGroupMap();
-  const ns = Array.from(gmap.values()).map(ss => ss.length);
-  const nStr = ns.length ? (uniq(ns).length === 1 ? String(ns[0]) : `${Math.min(...ns)}–${Math.max(...ns)}`) : '[X]';
-  const method = state.ddEffCorr ? 'the efficiency-corrected method (Pfaffl 2001)' : 'the ΔΔCq method (Livak & Schmittgen 2001)';
-  const effLine = Object.keys(stdCurveByGene()).length
-    ? 'PCR efficiency for each primer pair was determined from a standard curve (slope, R², E reported in supplementary).'
-    : 'PCR efficiency for each primer pair was determined from a 5-point standard curve (slope, R², dynamic range reported in supplementary).';
-  const plateLine = state.plates.length > 1
-    ? (state.interPlateCal
-        ? `Samples were distributed across ${state.plates.length} plates; an inter-plate calibrator (a shared cDNA run on every plate) was used to correct plate-to-plate variation. `
-        : `Samples were distributed across ${state.plates.length} plates, with each plate containing both control and treatment so that plate effects cancel in the ΔΔCq. `)
-    : '';
-  return `Quantitative real-time PCR was performed using ${dye} chemistry on a ${instrument}. ` +
-    `Each sample was assayed in technical triplicate (n = ${nStr} biological replicates per group). ` +
-    plateLine +
-    `Reference genes (${refStr}) were validated (geNorm M < 0.5) prior to use; normalization employed the arithmetic mean ` +
-    `of Cq values from ${refs.length || '[N]'} reference genes (mathematically equivalent to the geometric mean of quantities). ` +
-    `Relative expression was calculated using ${method}. Statistical comparison between groups was performed on ΔCq values ` +
-    `using a two-tailed Student's t-test (Holm correction across targets for multiple testing). ` +
-    `Cq > ${state.lodCutoff} or Undetermined was considered below LOD and shown as n.d. ${effLine} ` +
-    `Reporting follows MIQE 2.0 guidelines (Bustin et al. 2025).`;
-}
-function renderMethods() {
-  const ta = $('methodsText');
-  if (ta) ta.value = buildMethodsText();
-}
-
-// ── ΔΔCq ────────────────────────────────────────────────────────────────────
-function targetsWithCq() {
-  return state.targets.filter(t => state.records.some(r => r.target === t && r.cq != null));
-}
-function namedSamples() {
-  return uniq(state.records.filter(r => r.sampleName && !isControlRec(r)).map(r => r.sampleName));
-}
-// Below detection (n.d.): missing Cq, Undetermined, or Cq above the LOD cutoff (§5.2.5).
-// n.d. values are excluded from ΔCq and statistics — never treated as 0.
-function cqIsND(cq) { return cq == null || cq > state.lodCutoff; }
-function cqsFor(sample, target, plate) {
-  return state.records
-    .filter(r => (r.sampleName || r.well) === sample && r.target === target && !cqIsND(r.cq) && (plate == null || r.plate === plate))
-    .map(r => r.cq);
-}
-function meanCqFor(sample, target, plate) {
-  const cqs = cqsFor(sample, target, plate);
-  return cqs.length ? statMean(cqs) : null;
-}
-// Mean amplification efficiency E (=1+eff%/100) for one or more genes. Prefers a fitted
-// standard-curve E when available (Tier 3 / valid Pfaffl), else the per-well Agilent
-// efficiency, else falls back to 2.0 (100%).
-function effForGenes(genes) {
-  const fitted = genes.map(g => (stdCurveByGene()[g] || {}).E).filter(v => v != null && isFinite(v));
-  if (fitted.length) return statMean(fitted);
-  const effs = state.records.filter(r => genes.includes(r.target) && r.eff != null).map(r => r.eff);
-  return effs.length ? 1 + statMean(effs) / 100 : 2.0;
-}
-// Combined reference Cq for a sample = mean Cq across the selected reference genes
-// (the arithmetic mean of Cq equals the geometric mean of quantities — geNorm-style).
-function refCqFor(sample, refs, plate) {
-  if (!refs.length) return null;
-  const vals = refs.map(t => meanCqFor(sample, t, plate));
-  if (vals.some(v => v == null)) return null;       // require every reference for the sample
-  return statMean(vals);
-}
-// Which plate a biological-replicate sample lives on (its first record's plate).
-function plateOfSample(sample) {
-  const r = state.records.find(rr => (rr.sampleName || rr.well) === sample);
-  return r ? r.plate : null;
-}
-// Samples that appear on ≥2 plates (candidate inter-plate calibrators, §5.7).
-function crossPlateSamples() {
-  const byName = new Map();
-  for (const r of state.records) {
-    if (!r.sampleName) continue;
-    if (!byName.has(r.sampleName)) byName.set(r.sampleName, new Set());
-    byName.get(r.sampleName).add(r.plate);
-  }
-  return Array.from(byName.entries()).filter(([, ps]) => ps.size >= 2).map(([n]) => n);
-}
-const HOUSEKEEPING = /^(gapdh|actb|b-?actin|β-?actin|b2m|18s|hprt1?|ppia|tbp|ywhaz|rpl\d|rps\d|gusb|tubb|sdha|pgk1|ubc)$/i;
-const CONTROL_GROUP_RE = /control|ctrl|vehicle|veh|wild|^wt$|mock|untreated|dmso|sham|scramble|shscr|\bnc\b|^0$/i;
-// Samples for ΔΔCq: named biological replicates if any, else fall back to well ids.
-function ddSamples() {
-  const named = namedSamples();
-  if (named.length) return named;
-  return uniq(state.records.filter(r => !isControlRec(r)).map(r => r.sampleName || r.well)).filter(Boolean);
-}
-// Experimental group of a sample: an explicit per-well override wins, else the naming
-// convention (parseSampleAnnotation). This is the ΔΔCq comparison axis; the sample name
-// itself is the biological-replicate unit.
-function groupOf(sample) {
-  for (const r of state.records) {
-    if ((r.sampleName || r.well) === sample) {
-      const ov = state.userGroup[r.well];
-      if (ov != null && ov !== '') return ov;
-    }
-  }
-  return parseSampleAnnotation(sample).group || sample;
-}
-// Map group name → [sample names] over the ΔΔCq samples.
-function ddGroupMap() {
-  const m = new Map();
-  for (const s of ddSamples()) {
-    const g = groupOf(s);
-    if (!m.has(g)) m.set(g, []);
-    m.get(g).push(s);
-  }
-  return m;
-}
-function autoControlGroup(names) {
-  return names.find(n => CONTROL_GROUP_RE.test(n)) || names[0] || '';
-}
-// Holm–Bonferroni step-down adjustment; mutates each test object's .pAdj (MIQE #10).
-function holmAdjust(tests) {
-  const valid = tests.filter(t => t && t.p != null && !isNaN(t.p));
-  const m = valid.length;
-  valid.sort((a, b) => a.p - b.p);
-  let prev = 0;
-  valid.forEach((t, i) => {
-    const adj = Math.min(1, Math.max(prev, (m - i) * t.p));
-    t.pAdj = adj; prev = adj;
-  });
-}
-
-// ── Standard curve (Tier 3): E = 10^(−1/slope) per gene from Standard wells ──
-let _stdCache = null, _stdCacheKey = '';
-function stdCurveByGene() {
-  const key = state.records.length + '|' + state.lodCutoff + '|' + Object.keys(state.targetByKey).length;
-  if (_stdCache && _stdCacheKey === key) return _stdCache;
-  const byGene = {};
-  for (const r of state.records) {
-    if (!/standard/i.test(r.wellType || '')) continue;
-    if (r.quantity == null || r.quantity <= 0 || cqIsND(r.cq)) continue;
-    (byGene[r.target] = byGene[r.target] || []).push({ quantity: r.quantity, cq: r.cq });
-  }
-  const out = {};
-  for (const g of Object.keys(byGene)) {
-    const fit = stdCurveFit(byGene[g]);
-    if (fit) out[g] = fit;
-  }
-  _stdCache = out; _stdCacheKey = key;
-  return out;
-}
-
-// ── ΔΔCq computation (biological-replicate based, control-group baseline) ────
-// Inter-plate calibrator offset per plate for a gene t (§5.7): the calibrator sample's ΔCq on
-// each plate minus the across-plate mean. Subtracting it removes plate-specific batch shift.
-// Returns { plate -> offset } or null when correction is off/unavailable.
-function interPlateOffsets(t, refs) {
-  const cal = state.interPlateCal;
-  if (!cal || state.plates.length < 2) return null;
-  const per = {};
-  for (const p of state.plates) {
-    const tgt = meanCqFor(cal, t, p), rf = refCqFor(cal, refs, p);
-    if (tgt != null && rf != null) per[p] = tgt - rf;
-  }
-  const ps = Object.keys(per);
-  if (ps.length < 2) return null;                  // need the calibrator on ≥2 plates
-  const gm = statMean(ps.map(p => per[p]));
-  const off = {};
-  for (const p of ps) off[p] = per[p] - gm;
-  return off;
-}
-function ddCompute() {
-  const refs = Array.from(state.ddRefs);
-  const cal = state.interPlateCal;
-  const goi = targetsWithCq().filter(t => !state.ddRefs.has(t));
-  const gmap = ddGroupMap();
-  // The inter-plate calibrator is a correction sample, not an experimental group.
-  const groupNames = Array.from(gmap.keys()).filter(g => !(cal && gmap.get(g).length === 1 && gmap.get(g)[0] === cal));
-  const control = groupNames.includes(state.ddControlGroup) ? state.ddControlGroup : autoControlGroup(groupNames);
-  const effCorr = state.ddEffCorr, paired = state.pairedDesign;
-  const eRef = effForGenes(refs);
-  const rows = [], tests = [];
-  let ipApplied = false;
-  for (const t of goi) {
-    const eTgt = effForGenes([t]);
-    const base = effCorr ? eTgt : 2;
-    const offsets = interPlateOffsets(t, refs);     // plate → ΔCq offset, or null
-    if (offsets) ipApplied = true;
-    // one ΔCq per biological replicate (technical wells already averaged by meanCqFor),
-    // with any inter-plate offset removed from the target channel before ΔCq.
-    const repByGroup = new Map();
-    for (const g of groupNames) {
-      const arr = [];
-      for (const s of gmap.get(g)) {
-        const plate = plateOfSample(s);
-        let tgtCq = meanCqFor(s, t, plate), refCq = refCqFor(s, refs, plate);
-        if (tgtCq == null || refCq == null) continue;
-        if (offsets && offsets[plate] != null) tgtCq -= offsets[plate];   // inter-plate calibration
-        arr.push({ sample: s, plate, tgtCq, refCq, dCq: tgtCq - refCq });
-      }
-      repByGroup.set(g, arr);
-    }
-    const ctrl = repByGroup.get(control) || [];
-    const ctrlDeltas = ctrl.map(r => r.dCq);
-    const ctrlMeanDCq = ctrlDeltas.length ? statMean(ctrlDeltas) : null;
-    const calTgt = ctrl.length ? statMean(ctrl.map(r => r.tgtCq)) : null;
-    const calRef = ctrl.length ? statMean(ctrl.map(r => r.refCq)) : null;
-    for (const g of groupNames) {
-      const reps = repByGroup.get(g);
-      if (!reps.length) continue;
-      const isCtrl = g === control;
-      const detail = reps.map(r => {
-        let ddCq = ctrlMeanDCq != null ? r.dCq - ctrlMeanDCq : null;
-        if (paired && isCtrl) ddCq = 0;
-        let fold = null;
-        if (effCorr && calTgt != null) {
-          fold = Math.pow(eTgt, calTgt - r.tgtCq) / Math.pow(eRef, calRef - r.refCq);
-        } else if (ddCq != null) {
-          fold = Math.pow(2, -ddCq);
-        }
-        return { sample: r.sample, dCq: r.dCq, ddCq, fold };
-      });
-      const dCqs = detail.map(r => r.dCq);
-      const nB = dCqs.length;
-      const meanDCq = statMean(dCqs);
-      const sdDCq = nB > 1 ? statSD(dCqs) : null;
-      const ddCq = (paired && isCtrl) ? 0 : (ctrlMeanDCq != null ? meanDCq - ctrlMeanDCq : null);
-      const meanFold = ddCq != null ? Math.pow(base, -ddCq) : null;
-      // 95% CI in ΔCq space (t-based) mapped to fold; control keeps its own error (§5.6.3)
-      let ciLoFold = null, ciHiFold = null, ciHalf = null;
-      if (nB > 1 && sdDCq != null && ddCq != null && !(paired && isCtrl)) {
-        ciHalf = tCritical(nB - 1) * sdDCq / Math.sqrt(nB);
-        ciLoFold = meanFold * Math.pow(base, -ciHalf);
-        ciHiFold = meanFold * Math.pow(base, ciHalf);
-      }
-      // per-replicate fold values for the dot overlay (method 3)
-      const repFolds = detail.map(r => r.fold).filter(v => v != null && isFinite(v) && v > 0);
-      let tt = null;
-      if (!isCtrl && ctrlDeltas.length >= 2 && dCqs.length >= 2) {
-        tt = tTestTwoSided(dCqs, ctrlDeltas);
-        if (tt) tests.push(tt);
-      }
-      rows.push({ group: g, target: t, isControl: isCtrl, nBio: nB, nWells: reps.reduce((s, r) => s + cqsFor(r.sample, t).length, 0),
-        meanDCq, ddCq, meanFold, sdDCq, ciLoFold, ciHiFold, repFolds, ttest: tt });
-    }
-  }
-  holmAdjust(tests);
-  return { rows, control, groupNames, interPlateApplied: ipApplied };
-}
-
-function renderDDControls() {
-  const tgts = targetsWithCq();
-  // First time we have ≥2 genes, auto-pick any housekeeping-looking ones as references.
-  if (!state.ddRefsInit && tgts.length >= 2) {
-    tgts.filter(t => HOUSEKEEPING.test(t)).forEach(t => state.ddRefs.add(t));
-    state.ddRefsInit = true;
-  }
-  // Drop references that no longer exist.
-  for (const r of Array.from(state.ddRefs)) if (!tgts.includes(r)) state.ddRefs.delete(r);
-
-  // Reference-gene chips
-  $('ddRefChips').innerHTML = tgts.length
-    ? tgts.map(t => {
-        const on = state.ddRefs.has(t);
-        return `<label class="ref-chip ${on ? 'on' : ''}" data-gene="${esc(t)}">` +
-          `<span class="tick">${on ? '✓' : '+'}</span>${esc(t)}</label>`;
-      }).join('')
-    : `<span class="drop-zone-sub">No genes with Cq yet — assign Gene labels above.</span>`;
-  $('ddRefChips').querySelectorAll('.ref-chip').forEach(chip => {
-    chip.addEventListener('click', () => {
-      const g = chip.dataset.gene;
-      if (state.ddRefs.has(g)) state.ddRefs.delete(g); else state.ddRefs.add(g);
-      renderDDControls(); renderDD();
-    });
-  });
-
-  // Control-group select (the ΔΔCq baseline)
-  const gmap = ddGroupMap();
-  const groupNames = Array.from(gmap.keys());
-  if (!state.ddControlInit && groupNames.length) { state.ddControlGroup = autoControlGroup(groupNames); state.ddControlInit = true; }
-  if (!groupNames.includes(state.ddControlGroup)) state.ddControlGroup = autoControlGroup(groupNames);
-  const ctrlSel = $('ddControl');
-  ctrlSel.innerHTML = groupNames.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
-  ctrlSel.value = state.ddControlGroup;
-
-  // Inter-plate calibrator select (only meaningful with ≥2 plates and a shared sample)
-  const multiPlate = state.plates.length > 1;
-  const calCands = multiPlate ? crossPlateSamples() : [];
-  const calLabel = $('ddCalLabel'), calSel = $('ddCal');
-  if (calCands.length) {
-    if (!state.interPlateInit) {
-      state.interPlateCal = calCands.find(n => /cal|ipc|link|inter|reference sample/i.test(n)) || calCands[0];
-      state.interPlateInit = true;
-    }
-    if (!calCands.includes(state.interPlateCal)) state.interPlateCal = calCands[0];
-    calLabel.style.display = ''; calSel.style.display = '';
-    calSel.innerHTML = `<option value="">— none —</option>` + calCands.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
-    calSel.value = state.interPlateCal;
-  } else {
-    state.interPlateCal = '';
-    calLabel.style.display = 'none'; calSel.style.display = 'none';
-  }
-
-  // Gating + guidance
-  const refs = Array.from(state.ddRefs);
-  const goi = tgts.filter(t => !state.ddRefs.has(t));
-  let msg = '';
-  if (tgts.length < 2) msg = 'ΔΔCq needs at least two genes with Cq. Use the Gene assignment above to label wells (e.g. a target and a housekeeping gene).';
-  else if (!refs.length) msg = 'Select at least one reference (housekeeping) gene above.';
-  else if (!goi.length) msg = 'All genes are marked as reference — leave at least one gene of interest unselected.';
-  else if (groupNames.length < 2) msg = 'ΔΔCq needs ≥2 experimental groups (e.g. Control and Treatment). Name samples like "Control_1"/"Treat_1" or set Group explicitly.';
-  const ready = !msg;
-  $('ddAlert').style.display = ready ? 'none' : 'block';
-  if (!ready) $('ddAlert').innerHTML = msg;
-  $('ddTableWrap').style.display = ready ? 'block' : 'none';
-  $('ddChartWrap').style.display = ready ? 'block' : 'none';
-  $('ddStatNote').style.display = ready ? 'block' : 'none';
-  $('btnDdCsv').disabled = !ready;
-}
-function fmtP(p) { return p == null || isNaN(p) ? '—' : (p < 0.001 ? '<0.001' : p.toFixed(3)); }
-function sigStars(p) { return p == null || isNaN(p) ? '' : (p < 0.001 ? '***' : p < 0.01 ? '**' : p < 0.05 ? '*' : 'ns'); }
-
-function renderDD() {
-  if ($('ddTableWrap').style.display === 'none') return;
-  const { rows, control, interPlateApplied } = ddCompute();
-  const fmtFoldT = v => v == null ? '—' : (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2));
-
-  // Inter-plate calibration status (multi-plate only)
-  const pnote = $('ddPlateNote');
-  if (state.plates.length > 1) {
-    pnote.classList.remove('hidden');
-    pnote.innerHTML = interPlateApplied
-      ? `<b>${esc(state.plates.length)} plates</b> combined; ΔCq corrected for plate offset using calibrator <b>${esc(state.interPlateCal)}</b> (§5.7).`
-      : `<b>${esc(state.plates.length)} plates</b> combined <u>without</u> inter-plate calibration. Pick a shared calibrator sample above (a common cDNA run on every plate) to remove plate-to-plate offset, or ensure each plate holds both control and treatment so offsets cancel in ΔΔCq.`;
-  } else {
-    pnote.classList.add('hidden');
-  }
-  $('ddBody').innerHTML = rows.map(r => {
-    const p = r.ttest ? r.ttest.p : null, pAdj = r.ttest ? r.ttest.pAdj : null;
-    const ci = (r.ciLoFold != null && r.ciHiFold != null) ? fmtFoldT(r.ciLoFold) + '–' + fmtFoldT(r.ciHiFold) : '—';
-    const star = r.isControl ? '<span class="qc-tag">control</span>' : sigStars(pAdj != null ? pAdj : p);
-    return `<tr${r.isControl ? '' : ''}><td><b>${esc(r.group)}</b></td><td>${esc(r.target)}</td>` +
-      `<td class="num">${r.nBio}</td>` +
-      `<td class="num">${r.meanDCq != null ? r.meanDCq.toFixed(2) : '—'}</td>` +
-      `<td class="num">${r.ddCq != null ? r.ddCq.toFixed(2) : '—'}</td>` +
-      `<td class="num">${fmtFoldT(r.meanFold)}</td>` +
-      `<td class="num">${ci}</td>` +
-      `<td class="num">${r.isControl ? '—' : fmtP(p)}</td>` +
-      `<td class="num">${r.isControl ? '—' : fmtP(pAdj)}</td>` +
-      `<td>${star}</td></tr>`;
-  }).join('') ||
-    `<tr><td colspan="10" class="empty-state">No paired gene/reference Cq values for the named samples.</td></tr>`;
-
-  // Pseudoreplication guard: warn when a group's statistical n is thin or absent.
-  const warn = $('ddPseudoWarn');
-  const groups = uniq(rows.map(r => r.group));
-  const nByGroup = {};
-  rows.forEach(r => { nByGroup[r.group] = Math.max(nByGroup[r.group] || 0, r.nBio); });
-  const singles = groups.filter(g => (nByGroup[g] || 0) < 2);
-  const thin = groups.filter(g => (nByGroup[g] || 0) >= 2 && (nByGroup[g] || 0) < 3);
-  if (singles.length) {
-    warn.classList.remove('hidden');
-    warn.innerHTML = `<b>Pseudoreplication risk:</b> group(s) <b>${singles.map(esc).join(', ')}</b> have only 1 biological ` +
-      `replicate. Technical replicates (wells sharing a sample name) are <u>not</u> independent n — statistics on them ` +
-      `measure pipetting noise, not biology (§5.4.1). Add distinct biological replicates (e.g. Control_1, Control_2, Control_3).`;
-  } else if (thin.length) {
-    warn.classList.remove('hidden');
-    warn.innerHTML = `<b>Low power:</b> group(s) <b>${thin.map(esc).join(', ')}</b> have n = 2 biological replicates. ` +
-      `MIQE and most journals expect n ≥ 3. Interpret p-values with caution.`;
-  } else {
-    warn.classList.add('hidden');
-  }
-  renderFoldChart();
-}
-
-// ── Fold-change bar chart: genes on x-axis, a bar per group, 95% CI whiskers,
-//    and individual biological-replicate dots overlaid (methods 2+3, §5.6.4). ──
-function renderFoldChart() {
-  const svg = $('foldChart'), empty = $('foldEmpty');
-  if (!svg) return;
-  const { rows } = ddCompute();
-  const usable = rows.filter(r => r.meanFold != null && isFinite(r.meanFold) && r.meanFold > 0);
-  if (!usable.length) {
-    svg.innerHTML = ''; svg.style.display = 'none'; empty.style.display = 'block';
-    return;
-  }
-  svg.style.display = 'block'; empty.style.display = 'none';
-
-  const log2 = state.foldScale === 'log2';
-  const genes = uniq(usable.map(r => r.target));
-  const groups = uniq(rows.map(r => r.group));           // keep control first-ish order
-  const byKey = {};
-  usable.forEach(r => byKey[r.group + '|' + r.target] = r);
-
-  const tf = log2 ? (v => Math.log2(v)) : (v => v);
-  const baseVal = 1;
-  let lo = Infinity, hi = -Infinity;
-  for (const r of usable) {
-    const vals = [r.meanFold, r.ciLoFold, r.ciHiFold, ...(r.repFolds || [])];
-    for (const v of vals) {
-      if (v == null || !isFinite(v) || v <= 0) continue;
-      lo = Math.min(lo, tf(v)); hi = Math.max(hi, tf(v));
-    }
-  }
-  const baseT = tf(baseVal);
-  lo = Math.min(lo, baseT); hi = Math.max(hi, baseT);
-  if (!log2) lo = Math.min(lo, 0);
-  if (lo === hi) { lo -= 1; hi += 1; }
-  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
-
-  const W = 800, H = 400, ML = 54, MR = 16, MT = 30, MB = 64;
-  const px = ML, py = MT, pw = W - ML - MR, ph = H - MT - MB;
-  const yS = v => py + ph - (tf(v) - lo) / (hi - lo) * ph;
-  const yT = t => py + ph - (t - lo) / (hi - lo) * ph;
-  const fmtFold = v => v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
-
-  let s = '';
-  s += `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="var(--surface)" stroke="var(--border-subtle)" rx="4"/>`;
-  for (const t of niceTicks(lo, hi, 5)) {
-    const yy = yT(t);
-    if (yy < py - 0.5 || yy > py + ph + 0.5) continue;
-    s += `<line x1="${px}" y1="${yy}" x2="${px + pw}" y2="${yy}" stroke="var(--border-subtle)" stroke-width="1"/>`;
-    const label = log2 ? fmtFold(Math.pow(2, t)) : fmtFold(t);
-    s += `<text x="${px - 6}" y="${yy + 3}" text-anchor="end" font-size="9" fill="var(--text-muted)" font-family="var(--font)">${label}</text>`;
-  }
-  const y1 = yS(baseVal);
-  if (y1 >= py && y1 <= py + ph) {
-    s += `<line x1="${px}" y1="${y1}" x2="${px + pw}" y2="${y1}" stroke="var(--text-muted)" stroke-width="1" stroke-dasharray="5 4" opacity="0.7"/>`;
-    s += `<text x="${px + pw - 2}" y="${y1 - 3}" text-anchor="end" font-size="8.5" fill="var(--text-muted)" font-family="var(--font)">fold = 1</text>`;
-  }
-
-  const baseY = log2 ? y1 : yS(0);
-  const groupW = pw / genes.length;
-  const barGap = 0.2;
-  const slotW = groupW / groups.length;
-  const barW = slotW * (1 - barGap);
-
-  genes.forEach((g, gi) => {
-    const gx = px + gi * groupW;
-    groups.forEach((grp, si) => {
-      const r = byKey[grp + '|' + g];
-      if (!r) return;
-      const color = groupColor(grp);
-      const bx = gx + si * slotW + (slotW - barW) / 2;
-      const cx = bx + barW / 2;
-      const yv = yS(r.meanFold);
-      const top = Math.min(yv, baseY), bh = Math.abs(yv - baseY);
-      s += `<rect x="${bx.toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, bh).toFixed(1)}" fill="${color}" opacity="0.85" rx="1.5"/>`;
-      // 95% CI whisker
-      if (r.ciLoFold != null && r.ciHiFold != null && r.ciLoFold > 0) {
-        const yTop = yS(r.ciHiFold), yBot = yS(r.ciLoFold);
-        const cap = Math.min(barW * 0.35, 5);
-        s += `<line x1="${cx.toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="var(--text)" stroke-width="1"/>`;
-        s += `<line x1="${(cx - cap).toFixed(1)}" y1="${yTop.toFixed(1)}" x2="${(cx + cap).toFixed(1)}" y2="${yTop.toFixed(1)}" stroke="var(--text)" stroke-width="1"/>`;
-        s += `<line x1="${(cx - cap).toFixed(1)}" y1="${yBot.toFixed(1)}" x2="${(cx + cap).toFixed(1)}" y2="${yBot.toFixed(1)}" stroke="var(--text)" stroke-width="1"/>`;
-      }
-      // individual biological-replicate dots (deterministic jitter by index)
-      (r.repFolds || []).forEach((v, di) => {
-        if (v == null || !isFinite(v) || v <= 0) return;
-        const jm = (r.repFolds.length - 1) / 2;
-        const jx = cx + (di - jm) * Math.min(barW / Math.max(1, r.repFolds.length), 4);
-        s += `<circle class="fold-dot" cx="${jx.toFixed(1)}" cy="${yS(v).toFixed(1)}" r="2.6"/>`;
-      });
-      // significance star above the bar (vs control)
-      if (!r.isControl && r.ttest) {
-        const st = sigStars(r.ttest.pAdj != null ? r.ttest.pAdj : r.ttest.p);
-        if (st && st !== 'ns') {
-          const topY = Math.min(yv, r.ciHiFold != null ? yS(r.ciHiFold) : yv);
-          s += `<text x="${cx.toFixed(1)}" y="${(topY - 4).toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--text)" font-family="var(--font)" font-weight="700">${st}</text>`;
-        }
-      }
-    });
-    // gene label
-    const cxg = gx + groupW / 2;
-    s += `<text x="${cxg.toFixed(1)}" y="${py + ph + 14}" text-anchor="middle" font-size="9.5" fill="var(--text-secondary)" font-family="var(--font)">${esc(g)}</text>`;
-  });
-
-  s += `<line x1="${px}" y1="${py}" x2="${px}" y2="${py + ph}" stroke="var(--border)" stroke-width="1.1"/>`;
-  s += `<line x1="${px}" y1="${py + ph}" x2="${px + pw}" y2="${py + ph}" stroke="var(--border)" stroke-width="1.1"/>`;
-
-  // group legend (top)
-  let lx = px + 4, ly = py - 14;
-  groups.slice(0, 8).forEach(grp => {
-    s += `<rect x="${lx}" y="${ly - 7}" width="10" height="10" rx="2" fill="${groupColor(grp)}"/>`;
-    s += `<text x="${lx + 14}" y="${ly + 2}" font-size="10" fill="var(--text-secondary)" font-family="var(--font)">${esc(grp)}</text>`;
-    lx += 22 + grp.length * 6.2;
-  });
-
-  const yTitle = log2 ? 'Fold change (log₂)' : 'Fold change';
-  s += `<text x="13" y="${py + ph / 2}" text-anchor="middle" font-size="11" fill="var(--text-secondary)" font-family="var(--font)" font-weight="600" transform="rotate(-90 13 ${py + ph / 2})">${yTitle}</text>`;
-
-  svg.innerHTML = s;
-}
-
-// ── Amplification chart (SVG string, mirrors bca-assay) ─────────────────────
-function chartGroupLabel(r) {
-  const wl = state.plates.length > 1 ? r.plate + '·' + r.wellLabel : r.wellLabel;
-  switch (state.chartGroupBy) {
-    case 'gene': return r.target || '—';
-    case 'sampleGene': return (r.sampleName || wl) + ' · ' + (r.target || '—');
-    case 'call': return r.call === '+' ? 'Positive' : (r.call === '-' ? 'Negative' : 'No call');
-    case 'well': return wl;
-    default: return r.sampleName || wl;
-  }
-}
-function renderChart() {
-  const svg = $('ampSvg');
-  const empty = $('ampEmpty');
-  const recs = Array.from(state.selWells)
-    .map(w => state.byKey.get(w + '|' + state.plateDye))
-    .filter(r => r && r.series && r.series.length)
-    .sort((a, b) => a.row - b.row || a.colIdx - b.colIdx);
-  if (!recs.length) {
-    svg.innerHTML = ''; svg.style.display = 'none'; empty.style.display = 'block';
-    empty.textContent = state.selWells.size > 0
-      ? `Selected wells have no amplification trace for ${state.plateDye}. Import the Amplification Plots export, or switch the plate dye.`
-      : 'Select wells in the plate or table to plot their curves.';
-    return;
-  }
-  svg.style.display = 'block'; empty.style.display = 'none';
-
-  const log = state.ampScale === 'log';
-  const thrVal = state.thresholds[state.plateDye];
-  // Global scales so panels are comparable
-  let maxCycle = 0, maxY = -Infinity, minY = Infinity;
-  for (const r of recs) for (const p of r.series) {
-    maxCycle = Math.max(maxCycle, p.cycle);
-    maxY = Math.max(maxY, p.fluor); minY = Math.min(minY, p.fluor);
-  }
-  if (log) { minY = Math.max(0.1, minY); maxY = Math.max(maxY, 1); }
-  else { minY = Math.min(0, minY); }
-  const yLo = log ? Math.log10(Math.max(0.1, minY)) : minY;
-  const yHi = log ? Math.log10(maxY * 1.1) : maxY * 1.05;
-
-  // Groups + stable color map
-  const groups = uniq(recs.map(chartGroupLabel)).sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
-  const colorOf = {};
-  groups.forEach((g, i) => colorOf[g] = PALETTE[i % PALETTE.length]);
-
-  const separate = state.chartLayout === 'separate';
-  const panels = separate
-    ? groups.map(g => ({ title: g, recs: recs.filter(r => chartGroupLabel(r) === g) }))
-    : [{ title: null, recs }];
-
-  const W = 720, LO = 16, BO = 18;          // outer gutters for global axis titles
-  const cols = separate ? (panels.length <= 1 ? 1 : panels.length <= 4 ? 2 : 3) : 1;
-  const nrows = Math.ceil(panels.length / cols);
-  const panelW = (W - LO) / cols;
-  const panelH = separate ? 210 : 360;
-  const H = nrows * panelH + BO;
-  const fmtY = v => log ? Math.pow(10, v).toPrecision(2) : v.toFixed(Math.abs(v) >= 100 ? 0 : 1);
-
-  let s = '';
-  panels.forEach((panel, idx) => {
-    const gx = LO + (idx % cols) * panelW;
-    const gy = Math.floor(idx / cols) * panelH;
-    const ML = 46, MR = 12, MT = separate ? 22 : 14, MB = 26;
-    const px = gx + ML, py = gy + MT, pw = panelW - ML - MR, ph = panelH - MT - MB;
-    const xS = c => px + (c - 1) / (maxCycle - 1 || 1) * pw;
-    const yS = f => { const v = log ? Math.log10(Math.max(0.1, f)) : f; return py + ph - (v - yLo) / (yHi - yLo || 1) * ph; };
-
-    s += `<rect x="${px}" y="${py}" width="${pw}" height="${ph}" fill="var(--surface)" stroke="var(--border-subtle)" rx="4"/>`;
-    for (const t of niceTicks(yLo, yHi, 4)) {
-      const yy = py + ph - (t - yLo) / (yHi - yLo || 1) * ph;
-      if (yy < py - 0.5 || yy > py + ph + 0.5) continue;
-      s += `<line x1="${px}" y1="${yy}" x2="${px + pw}" y2="${yy}" stroke="var(--border-subtle)" stroke-width="1"/>`;
-      s += `<text x="${px - 5}" y="${yy + 3}" text-anchor="end" font-size="9" fill="var(--text-muted)" font-family="var(--font)">${fmtY(t)}</text>`;
-    }
-    for (const t of niceTicks(1, maxCycle, 5).filter(t => t >= 1 && t <= maxCycle)) {
-      s += `<text x="${xS(t)}" y="${py + ph + 13}" text-anchor="middle" font-size="9" fill="var(--text-muted)" font-family="var(--font)">${Math.round(t)}</text>`;
-    }
-    if (thrVal != null) {
-      const yy = yS(thrVal);
-      if (yy >= py && yy <= py + ph) s += `<line x1="${px}" y1="${yy}" x2="${px + pw}" y2="${yy}" stroke="var(--red)" stroke-width="1" stroke-dasharray="5 4" opacity="0.6"/>`;
-    }
-    panel.recs.forEach(r => {
-      const color = colorOf[chartGroupLabel(r)];
-      const pts = r.series.map(p => `${xS(p.cycle).toFixed(1)},${yS(p.fluor).toFixed(1)}`).join(' ');
-      s += `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.6" opacity="0.9"/>`;
-    });
-    s += `<line x1="${px}" y1="${py}" x2="${px}" y2="${py + ph}" stroke="var(--border)" stroke-width="1.1"/>`;
-    s += `<line x1="${px}" y1="${py + ph}" x2="${px + pw}" y2="${py + ph}" stroke="var(--border)" stroke-width="1.1"/>`;
-    if (panel.title != null) {
-      s += `<text x="${px + pw / 2}" y="${gy + 14}" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)" font-family="var(--font)">` +
-        `<tspan fill="${colorOf[panel.title]}">● </tspan>${esc(panel.title)}</text>`;
-    }
-  });
-
-  // Together: legend of groups (top-left of the single panel)
-  if (!separate) {
-    let lx = LO + 46 + 8, ly = 14 + 8;
-    groups.slice(0, 14).forEach(g => {
-      s += `<line x1="${lx}" y1="${ly}" x2="${lx + 14}" y2="${ly}" stroke="${colorOf[g]}" stroke-width="2.5"/>`;
-      s += `<text x="${lx + 19}" y="${ly + 3}" font-size="9.5" fill="var(--text-secondary)" font-family="var(--font)">${esc(g)}</text>`;
-      ly += 13;
-    });
-    if (groups.length > 14) s += `<text x="${lx}" y="${ly + 3}" font-size="9" fill="var(--text-muted)" font-family="var(--font)">+${groups.length - 14} more…</text>`;
-  }
-
-  // Global axis titles
-  s += `<text x="${LO + (W - LO) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="var(--text-secondary)" font-family="var(--font)" font-weight="600">Cycle</text>`;
-  s += `<text x="10" y="${(H - BO) / 2}" text-anchor="middle" font-size="11" fill="var(--text-secondary)" font-family="var(--font)" font-weight="600" transform="rotate(-90 10 ${(H - BO) / 2})">Fluorescence (ΔR)${log ? ' — log' : ''}</text>`;
-
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.innerHTML = s;
-}
-function niceTicks(lo, hi, n) {
-  if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo === hi) return [lo];
-  const span = hi - lo;
-  const raw = span / n;
-  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-  const norm = raw / mag;
-  const step = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * mag;
-  const ticks = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(+v.toFixed(10));
-  return ticks;
-}
-
-// ── Export ──────────────────────────────────────────────────────────────────
-/** TSV cell sanitizer: tabs/newlines inside a value would break the column/row grid. */
-function tsvCell(v) {
-  return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ');
-}
-function resultsTSV() {
-  const multi = state.plates.length > 1;
-  const cols = [...(multi ? ['Plate'] : []), 'Well', 'Sample', 'Target', 'Dye', 'Cq', 'Call', 'Threshold', 'Baseline Start', 'Baseline End', 'Efficiency (%)', 'Quantity'];
-  const lines = [cols.join('\t')];
-  for (const r of filteredRows()) {
-    lines.push([...(multi ? [r.plate] : []), r.wellLabel, r.sampleName, r.target, r.dye,
-      r.cq != null ? r.cq.toFixed(3) : '', r.call || '',
-      r.threshold != null ? r.threshold.toFixed(3) : '',
-      r.blStart ?? '', r.blEnd ?? '',
-      r.eff != null ? r.eff.toFixed(2) : '',
-      r.quantity != null ? r.quantity : ''].map(tsvCell).join('\t'));
-  }
-  return lines.join('\n');
-}
-function tsvToCsv(tsv) {
-  return tsv.split('\n').map(line =>
-    line.split('\t').map(c => /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c).join(',')).join('\n');
-}
-function ddCsv() {
-  const { rows, control } = ddCompute();
-  const foldLabel = state.ddEffCorr ? 'Mean fold (Pfaffl)' : 'Mean fold (2^-ddCq)';
-  const cell = c => /[",\n]/.test(String(c)) ? '"' + String(c).replace(/"/g, '""') + '"' : String(c);
-  const head = ['Group', 'Gene', 'Is control', 'n (bio)', 'Mean dCq', 'ddCq', foldLabel,
-    'Fold CI low', 'Fold CI high', 'SD dCq', 't', 'df', 'p (dCq)', 'p adj (Holm)'];
-  const lines = [`# Control group: ${control}`, head.map(cell).join(',')];
-  for (const r of rows) {
-    const tt = r.ttest;
-    lines.push([r.group, r.target, r.isControl ? 'yes' : 'no', r.nBio,
-      r.meanDCq != null ? r.meanDCq.toFixed(3) : '',
-      r.ddCq != null ? r.ddCq.toFixed(3) : '',
-      r.meanFold != null ? r.meanFold.toFixed(4) : '',
-      r.ciLoFold != null ? r.ciLoFold.toFixed(4) : '',
-      r.ciHiFold != null ? r.ciHiFold.toFixed(4) : '',
-      r.sdDCq != null ? r.sdDCq.toFixed(3) : '',
-      tt ? tt.t.toFixed(3) : '', tt ? tt.df.toFixed(2) : '',
-      tt ? tt.p.toFixed(4) : '', tt && tt.pAdj != null ? tt.pAdj.toFixed(4) : ''].map(cell).join(','));
-  }
-  return lines.join('\n');
-}
-// Plate, Well, Sample, Group, Gene labels — re-importable as a plate layout (round-trips via parsePlateLayout).
-function labelsCsv() {
-  const multi = state.plates.length > 1;
-  const cell = c => /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c;
-  // one row per well (uid), ordered by plate then natural well order
-  const seen = new Set(), wells = [];
-  for (const r of state.records) { if (!seen.has(r.well)) { seen.add(r.well); wells.push(r); } }
-  wells.sort((a, b) => String(a.plate).localeCompare(String(b.plate), undefined, { numeric: true }) || a.row - b.row || a.colIdx - b.colIdx);
-  const lines = [(multi ? 'Plate,' : '') + 'Well,Sample,Group,Gene'];
-  for (const r of wells) {
-    const w = r.well;
-    const sample = state.sampleByWell[w] || '';
-    const group = state.userGroup[w] || '';         // only explicit overrides; derived groups re-derive on import
-    let gene = '';
-    for (const rr of state.records) {
-      if (rr.well !== w) continue;
-      const g = state.targetByKey[w + '|' + rr.dye];
-      if (g) { gene = g; break; }
-    }
-    lines.push([...(multi ? [r.plate] : []), r.wellLabel, sample, group, gene].map(c => cell(String(c))).join(','));
-  }
-  return lines.join('\n');
-}
-function exportLabels() {
-  labtoolsDownloadText(exportName('labels.csv'), labelsCsv(), 'text/csv');
-  state.labelsDirty = false;
-}
-function exportName(suffix) {
-  const base = (state.expName || 'qpcr').replace(/[^\w.-]+/g, '_');
-  return `${base}_${suffix}`;
-}
-function svgToPng(svgEl, filename, scale) {
-  scale = scale || 2;
-  const clone = svgEl.cloneNode(true);
-  const vb = (svgEl.getAttribute('viewBox') || '').split(/\s+/).map(Number);
-  const w = vb[2] || svgEl.clientWidth || 720;
-  const h = vb[3] || svgEl.clientHeight || 380;
-  clone.setAttribute('width', w); clone.setAttribute('height', h);
-  // inline a white background so PNG isn't transparent
-  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-  bg.setAttribute('x', 0); bg.setAttribute('y', 0); bg.setAttribute('width', w); bg.setAttribute('height', h);
-  bg.setAttribute('fill', '#ffffff'); clone.insertBefore(bg, clone.firstChild);
-  let str = new XMLSerializer().serializeToString(clone);
-  // resolve CSS variables to concrete colors for export
-  str = resolveCssVars(str);
-  const url = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(str)));
-  const img = new Image();
-  img.onload = function () {
-    const canvas = document.createElement('canvas');
-    canvas.width = w * scale; canvas.height = h * scale;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob(b => { if (b) labtoolsDownloadBlob(filename, b); });
-  };
-  img.onerror = () => showError('Could not render PNG in this browser.');
-  img.src = url;
-}
-const CSS_VAR_MAP = {
-  '--surface': '#ffffff', '--surface-subtle': '#fafafa', '--border': '#e3e2df',
-  '--border-subtle': '#f0efed', '--text': '#37352f', '--text-secondary': '#6b6b6b',
-  '--text-muted': '#9b9a97', '--text-dim': '#b6b5b2', '--blue-dark': '#3366cc',
-  '--red': '#e03e3e', '--font': 'sans-serif', '--font-mono': 'monospace',
-};
-function resolveCssVars(str) {
-  return str.replace(/var\((--[\w-]+)\)/g, (m, v) => CSS_VAR_MAP[v] || '#000000');
-}
-
-function showError(msg) {
-  const a = $('errAlert');
-  if (!msg) { a.classList.add('hidden'); a.textContent = ''; return; }
-  a.classList.remove('hidden'); a.textContent = msg;
-}
-function esc(s) {
-  return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-}
-
-// ── Wiring ──────────────────────────────────────────────────────────────────
-function init() {
-  // Persistence is disabled — drop any stale state and stop value autofill.
-  try { localStorage.removeItem(LS_KEY); } catch (e) {}
-
-  const dz = $('dropZone'), fi = $('fileInput');
-  dz.addEventListener('click', () => fi.click());
-  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
-  dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
-  dz.addEventListener('drop', e => {
-    e.preventDefault(); dz.classList.remove('drag');
-    const items = e.dataTransfer.files;
-    if (items && items.length) handleFiles(items);
-  });
-  fi.addEventListener('change', () => { if (fi.files.length) handleFiles(fi.files); });
-
-  $('plateDye').addEventListener('change', e => { state.plateDye = e.target.value; renderSummary(); renderPlate(); renderChart(); updateThrInput(); });
-  $('plateMode').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    state.plateMode = b.dataset.mode;
-    setActive($('plateMode'), b); renderPlate();
-  });
-  $('ampScale').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    state.ampScale = b.dataset.scale; setActive($('ampScale'), b); renderChart();
-  });
-  $('ampGroupBy').addEventListener('change', e => { state.chartGroupBy = e.target.value; renderChart(); });
-  $('ampLayout').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    state.chartLayout = b.dataset.layout; setActive($('ampLayout'), b); renderChart();
-  });
-
-  // Adjustable threshold (recomputes Cq for the current dye from the curves)
-  $('thrInput').addEventListener('change', e => applyThreshold(parseFloat(e.target.value)));
-  $('btnThrReset').addEventListener('click', resetThreshold);
-
-  // Assign field (Sample vs Gene)
-  $('assignField').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    setActive($('assignField'), b); setAssignField(b.dataset.field);
-  });
-  $('fltDye').addEventListener('change', e => { state.fltDye = e.target.value; renderTable(); });
-  $('fltCall').addEventListener('change', e => { state.fltCall = e.target.value; renderTable(); });
-
-  // Replicate QC threshold (Cq SD flag)
-  $('qcThrInput').addEventListener('change', e => {
-    const v = parseFloat(e.target.value);
-    state.qcSdThr = Number.isFinite(v) && v >= 0 ? v : 0.5;
-    e.target.value = state.qcSdThr;
-    renderTable(); renderSummaryTable();
-  });
-
-  // Summary-table filters (hide empty/unnamed wells, free-text search)
-  $('sumFilter').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    state.sumFilter = b.dataset.filter; setActive($('sumFilter'), b); renderSummaryTable();
-  });
-  $('sumSearch').addEventListener('input', e => { state.sumSearch = e.target.value; renderSummaryTable(); });
-
-  // Plate drag-to-select
-  const pgrid = $('plateGrid');
-  pgrid.addEventListener('pointerdown', onPlateDown);
-  pgrid.addEventListener('pointermove', onPlateMove);
-  window.addEventListener('pointerup', onPlateUp);
-
-  // Selection bar
-  $('btnAssign').addEventListener('click', function () {
-    if (!state.selWells.size) return;
-    assignToSelection($('grpInput').value);
-    flash(this, 'Assigned ✓', 'Assign to selection');
-  });
-  $('grpInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAssign').click(); });
-  $('btnClearName').addEventListener('click', () => assignToSelection(''));
-  $('btnSelPos').addEventListener('click', () => {
-    selectWells(state.records.filter(r => r.dye === state.plateDye && r.call === '+').map(r => r.well), true);
-    refreshSelection(); renderTable();
-  });
-  $('btnSelAll').addEventListener('click', () => { selectWells(Array.from(state.wellsPresent), true); refreshSelection(); renderTable(); });
-  $('btnSelNone').addEventListener('click', () => { state.selWells.clear(); state.lastRowIdx = null; refreshSelection(); renderTable(); });
-
-  $('btnPlotPos').addEventListener('click', () => {
-    selectWells(state.records.filter(r => r.dye === state.plateDye && r.call === '+' && r.series && r.series.length).map(r => r.well), true);
-    refreshSelection(); renderTable();
-  });
-  $('btnPlotClear').addEventListener('click', () => { state.selWells.clear(); state.lastRowIdx = null; refreshSelection(); renderTable(); });
-
-  $('btnCopy').addEventListener('click', function () {
-    labtoolsCopyText(tsvToCsv(resultsTSV())).then(() => flash(this, 'Copied!', 'Copy CSV')).catch(() => {});
-  });
-  $('btnExportLabels').addEventListener('click', exportLabels);
-  $('btnCsv').addEventListener('click', () => labtoolsDownloadText(exportName('results.csv'), tsvToCsv(resultsTSV()), 'text/csv'));
-  $('btnDdCsv').addEventListener('click', () => labtoolsDownloadText(exportName('ddcq.csv'), ddCsv(), 'text/csv'));
-  $('btnPlatePng').addEventListener('click', () => {
-    const svgs = $('plateGrid').querySelectorAll('svg[data-plate]');
-    if (!svgs.length) return;
-    svgs.forEach((svg, i) => svgToPng(svg, exportName((svgs.length > 1 ? svg.dataset.plate + '-' : '') + 'plate.png')));
-  });
-  $('btnAmpPng').addEventListener('click', () => {
-    if (!state.selWells.size) { showError('Select wells to plot before exporting the chart.'); return; }
-    svgToPng($('ampSvg'), exportName('amplification.png'));
-  });
-
-  $('ddControl').addEventListener('change', e => { state.ddControlGroup = e.target.value; state.ddControlInit = true; renderDD(); renderQcPanel(); renderMiqe(); renderMethods(); });
-  $('ddCal').addEventListener('change', e => { state.interPlateCal = e.target.value; state.interPlateInit = true; renderDD(); renderQcPanel(); });
-  $('ddPaired').addEventListener('change', e => { state.pairedDesign = e.target.checked; renderDD(); });
-  $('ddEffCorr').addEventListener('change', e => { state.ddEffCorr = e.target.checked; renderDD(); renderMiqe(); renderMethods(); });
-  $('btnDdRecalc').addEventListener('click', function () { renderAnalysis(); flash(this, 'Recalculated ✓', 'Recalculate'); });
-  $('lodInput').addEventListener('change', e => {
-    const v = parseFloat(e.target.value);
-    state.lodCutoff = Number.isFinite(v) && v > 0 ? v : 38;
-    e.target.value = state.lodCutoff;
-    _stdCache = null; renderAfterCq();
-  });
-  $('methodInstrument').addEventListener('input', renderMethods);
-  $('btnMethodsCopy').addEventListener('click', function () {
-    labtoolsCopyText($('methodsText').value).then(() => flash(this, 'Copied!', 'Copy')).catch(() => {});
-  });
-  $('foldScale').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    state.foldScale = b.dataset.scale; setActive($('foldScale'), b); renderFoldChart();
-  });
-  $('btnFoldPng').addEventListener('click', () => svgToPng($('foldChart'), exportName('foldchange.png')));
-
-  $('btnResetAll').addEventListener('click', () => {
-    Object.assign(state, { records: [], byKey: new Map(), sampleByWell: {}, selWells: new Set(),
-      wellsPresent: new Set(), files: [], lastRowIdx: null, targetByKey: {}, thresholds: {},
-      customThr: {}, ddRefs: new Set(), ddRefsInit: false, ddControlGroup: '', ddControlInit: false,
-      interPlateCal: '', interPlateInit: false, plates: [], plateGeoms: {},
-      pairedDesign: false, userNamed: new Set(), userGroup: {}, labelsDirty: false });
-    _stdCache = null; _stdCacheKey = '';
-    $('results').style.display = 'none';
-    $('fileList').innerHTML = '';
-    $('fileInput').value = '';
-    showError('');
-  });
-
-  // Warn before leaving if labels were edited but not exported since.
-  window.addEventListener('beforeunload', e => {
-    if (!state.labelsDirty) return;
-    e.preventDefault();
-    e.returnValue = '';
-  });
-}
-function setActive(group, btn) { group.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === btn)); }
-function flash(btn, on, off) { btn.textContent = on; setTimeout(() => { btn.textContent = off; }, 1400); }
-
-// ─── Workbench integration ──────────────────────────────────────────────────
-const TOOL_NAME = 'qpcr-analysis';
-const WB_PRODUCES = 'qpcr-results';
-const WB_CONSUMES = ['plate-layout', 'sample-list'];
-
-function serializeForWorkbench() {
-  // Collect well-level labels (sample, gene, group)
-  var wells = {};
-  state.wellsPresent.forEach(function (w) {
-    var sample = state.sampleByWell[w] || '';
-    // targetByKey is keyed "WELL|DYE" (written at ingest/apply time) — the
-    // bare-well lookup previously here always missed, so gene labels were
-    // silently dropped from saves/handoffs (audit defect #3).
-    var gene = state.targetByKey[w + '|' + (state.plateDye || '')] || '';
-    var group = state.userGroup[w] || '';
-    if (sample || gene || group) {
-      wells[w] = { sample: sample, gene: gene, group: group };
-    }
-  });
-
-  return {
-    expName: state.expName,
-    plateCount: state.plates.length,
-    dyes: state.dyes.slice(),
-    targets: state.targets.slice(),
-    wellCount: state.records.length,
-    wells: wells,
-    notes: state.notes,
-  };
-}
-
-// A layout handed off via ?wbLoad can arrive before a results file is loaded (no
-// wells to label yet). Stash it here and apply once ingestion builds the wells.
-var pendingHandoffLayout = null;
-
-function applyFromWorkbench(data, type) {
-  if (type === 'plate-layout') {
-    // Convert plate-layout assignments to sample/gene/group maps
-    var samples = {};
-    var genes = {};
-    var groups = {};
-
-    // Category fields (e.g. gene or group) store a category id as the value; the
-    // human name lives in categoriesByField. Resolve ids → names so labels read
-    // "HPRT1"/"Control" rather than "g1"/"c2". Text fields pass through.
-    var cbf = data.categoriesByField || {};
-    var fieldById = {};
-    (data.fields || []).forEach(function (f) { if (f && f.id) fieldById[f.id] = f; });
-    var resolveVal = function (fieldId, value) {
-      var f = fieldById[fieldId];
-      if (f && f.kind === 'category') {
-        var cats = cbf[fieldId] || [];
-        for (var i = 0; i < cats.length; i++) if (cats[i].id === value) return cats[i].name;
-      }
-      return value;
-    };
-
-    (data.plates || []).forEach(function (plate) {
-      var assignments = plate.assignments || {};
-      Object.keys(assignments).forEach(function (wellId) {
-        var a = assignments[wellId];
-        if (a.sample) samples[wellId] = resolveVal('sample', a.sample);
-        if (a.gene) genes[wellId] = resolveVal('gene', a.gene);
-        if (a.group) groups[wellId] = resolveVal('group', a.group);
-      });
-    });
-
-    // Apply to state — resolve well IDs (plain labels like A1) to uid format (plate␟A1)
-    var singlePlate = state.plates.length === 1;
-    var applyEach = function (map, setter) {
-      Object.keys(map).forEach(function (well) {
-        var uid = singlePlate
-          ? (state.wellsPresent.has(state.plates[0] + PSEP + well) ? state.plates[0] + PSEP + well : null)
-          : state.plates.map(function (p) { return p + PSEP + well; }).filter(function (u) { return state.wellsPresent.has(u); });
-        if (!uid) return;
-        (Array.isArray(uid) ? uid : [uid]).forEach(function (u) { setter(u, map[well]); });
-      });
-    };
-
-    applyEach(samples, function (u, v) { state.sampleByWell[u] = v; state.userNamed.add(u); });
-    applyEach(groups, function (u, v) { state.userGroup[u] = v; });
-    // Apply gene labels per well×dye
-    applyEach(genes, function (u, v) {
-      state.records.forEach(function (r) {
-        if (r.well === u) state.targetByKey[u + '|' + (r.dye || state.plateDye)] = v;
-      });
-    });
-
-    state.labelsDirty = true;
-    state.userNamed = new Set(Object.keys(state.sampleByWell));
-    renderAll();
-  } else if (type === 'sample-list') {
-    // Apply sample list — populate sample names from the list
-    var samples = (data.samples || []);
-    if (samples.length === 0) return;
-    // For each named well in the current state, try to match by index
-    var wellIds = Array.from(state.wellsPresent);
-    samples.forEach(function (s, i) {
-      if (i < wellIds.length) {
-        state.sampleByWell[wellIds[i]] = s.name || '';
-        state.userNamed.add(wellIds[i]);
-      }
-    });
-    state.labelsDirty = true;
-    renderAll();
-  }
-}
-
-function suggestLabel() {
-  var exp = state.expName || 'qPCR Run';
-  var date = new Date().toISOString().slice(0, 10);
-  return exp + ' ' + date;
-}
-
-document.addEventListener('DOMContentLoaded', function () {
-  var saveBtn = document.getElementById('wb-save-btn');
-  var loadBtn = document.getElementById('wb-load-btn');
-
-  if (saveBtn) saveBtn.addEventListener('click', function () {
-    if (!state.records.length) { showToast('No data to save. Load a file first.'); return; }
-    var label = prompt('Name this item:', suggestLabel());
-    if (!label || !label.trim()) return;
-    label = label.trim();
-
-    workbench.findByName(label).then(function (existing) {
-      if (existing) {
-        if (!confirm('"' + label + '" already exists. Overwrite?')) return;
-        return workbench.remove(existing.id);
-      }
-    }).then(function () {
-      return workbench.put(WB_PRODUCES, label, serializeForWorkbench(),
-        { plateCount: state.plates.length, wellCount: state.records.length }, TOOL_NAME);
-    }).then(function () {
-      showToast('✓ Saved "' + label + '"');
-    }).catch(function (e) {
-      showToast('✗ ' + e.message);
-      console.error('Workbench save error:', e);
-    });
-  });
-
-  if (loadBtn) loadBtn.addEventListener('click', function () {
-    if (!state.records.length) { showToast('Load a file first to enable import.'); return; }
-    var allItems = [];
-    Promise.all(WB_CONSUMES.map(function (t) { return workbench.getByType(t); })).then(function (results) {
-      results.forEach(function (items, i) {
-        items.forEach(function (item) { allItems.push(item); });
-      });
-      if (allItems.length === 0) { showToast('No matching data in Workbench'); return; }
-      showPicker(allItems, function (item) {
-        applyFromWorkbench(item.data, item.type);
-        showToast('✓ Applied "' + item.label + '"');
-      });
-    }).catch(function (e) {
-      console.error('Workbench load error:', e);
-    });
-  });
-
-  // Workflow handoff: a plate-layout (or sample-list) passed via ?wbLoad. If a
-  // results file is already loaded, apply now; otherwise stash for after load
-  // (pendingHandoffLayout, consumed by ingestion). Dual channel: artifact
-  // envelopes wire through applyInputs (field ports), typed payloads keep the
-  // legacy path.
-  function stashOrApply(data, type) {
-    if (state.records && state.records.length) {
-      applyFromWorkbench(data, type);
-    } else {
-      pendingHandoffLayout = { data: data, type: type };
-      showToast('Layout received — load your qPCR results file to apply labels.');
-    }
-  }
-  function stashOrApplyWired(resolved) {
-    resolved = resolved || {};
-    const layout = resolved['plate-layout'];
-    const samples = resolved['sample-list'];
-    if (state.records && state.records.length) {
-      if (layout != null) applyFromWorkbench(layout, 'plate-layout');
-      if (samples != null) applyFromWorkbench(samples, 'sample-list');
-    } else if (layout != null || samples != null) {
-      pendingHandoffLayout = layout != null
-        ? { data: layout, type: 'plate-layout' }
-        : { data: samples, type: 'sample-list' };
-      showToast('Layout received — load your qPCR results file to apply labels.');
-    }
-  }
-  if (typeof labtoolsConsumeArtifactHandoff === 'function') {
-    labtoolsConsumeArtifactHandoff(qpcrTool, stashOrApplyWired);
-  }
-  if (typeof labtoolsConsumeHandoff === 'function') {
-    labtoolsConsumeHandoff(stashOrApply);
-  }
-});
-
-// ─── Artifact model (full-state recovery + wireable outputs) ────────────────
-// Pure-function view: the ingested records PLUS every label/analysis setting are
-// `params`. Derived structures (byKey Map, wellsPresent Set) rebuild from records;
-// transient selection (selWells, lastRowIdx) resets. Restoring params + rebuild +
-// renderAll() reproduces the tool without re-uploading the results file. Sets are
-// stored as arrays for JSON/CSV.
-
-/** Capture ALL reproducible state (records + labels + analysis settings). */
-function readParams() {
-  var s = state;
-  return {
-    expName: s.expName, notes: s.notes, thermal: s.thermal,
-    files: s.files, plates: s.plates, plateGeoms: s.plateGeoms,
-    records: s.records,
-    dyes: s.dyes, targets: s.targets, plateDye: s.plateDye, plateMode: s.plateMode,
-    fltDye: s.fltDye, fltCall: s.fltCall, ampScale: s.ampScale, foldScale: s.foldScale,
-    assignField: s.assignField, sort: { col: s.sort.col, dir: s.sort.dir },
-    chartGroupBy: s.chartGroupBy, chartLayout: s.chartLayout,
-    sumFilter: s.sumFilter, sumSearch: s.sumSearch, qcSdThr: s.qcSdThr, lodCutoff: s.lodCutoff,
-    sampleByWell: s.sampleByWell, targetByKey: s.targetByKey, userGroup: s.userGroup,
-    userNamed: [...s.userNamed], ddRefs: [...s.ddRefs],
-    thresholds: s.thresholds, customThr: s.customThr,
-    ddRefsInit: s.ddRefsInit, ddControlGroup: s.ddControlGroup, ddControlInit: s.ddControlInit,
-    ddEffCorr: s.ddEffCorr, pairedDesign: s.pairedDesign,
-    interPlateCal: s.interPlateCal, interPlateInit: s.interPlateInit,
-    labelsDirty: s.labelsDirty,
-  };
-}
-
-/** Restore state, rebuild derived structures, and re-render. */
-function applyParams(p) {
-  p = p || {};
-  var s = state;
-  s.expName = p.expName || ''; s.notes = p.notes || ''; s.thermal = p.thermal || null;
-  s.files = p.files || []; s.plates = p.plates || []; s.plateGeoms = p.plateGeoms || {};
-  s.records = p.records || [];
-  s.dyes = p.dyes || []; s.targets = p.targets || []; s.plateDye = p.plateDye || ''; s.plateMode = p.plateMode || 'call';
-  s.fltDye = p.fltDye || ''; s.fltCall = p.fltCall || ''; s.ampScale = p.ampScale || 'linear'; s.foldScale = p.foldScale || 'linear';
-  s.assignField = p.assignField || 'sample';
-  s.sort = p.sort ? { col: p.sort.col, dir: p.sort.dir } : { col: 'well', dir: 1 };
-  s.chartGroupBy = p.chartGroupBy || 'sample'; s.chartLayout = p.chartLayout || 'together';
-  s.sumFilter = p.sumFilter || 'withcq'; s.sumSearch = p.sumSearch || '';
-  s.qcSdThr = (p.qcSdThr != null) ? p.qcSdThr : 0.5; s.lodCutoff = (p.lodCutoff != null) ? p.lodCutoff : 38;
-  s.sampleByWell = p.sampleByWell || {}; s.targetByKey = p.targetByKey || {}; s.userGroup = p.userGroup || {};
-  s.userNamed = new Set(p.userNamed || []); s.ddRefs = new Set(p.ddRefs || []);
-  s.thresholds = p.thresholds || {}; s.customThr = p.customThr || {};
-  s.ddRefsInit = !!p.ddRefsInit; s.ddControlGroup = p.ddControlGroup || ''; s.ddControlInit = !!p.ddControlInit;
-  s.ddEffCorr = !!p.ddEffCorr; s.pairedDesign = !!p.pairedDesign;
-  s.interPlateCal = p.interPlateCal || ''; s.interPlateInit = !!p.interPlateInit;
-  s.labelsDirty = !!p.labelsDirty;
-
-  // Rebuild derived structures from records; reset transient selection.
-  s.byKey = new Map();
-  s.records.forEach(function (r) { s.byKey.set(r.well + '|' + r.dye, r); });
-  s.wellsPresent = new Set(s.records.map(function (r) { return r.well; }));
-  s.selWells = new Set(); s.lastRowIdx = null;
-
-  if (s.records.length) { var el = document.getElementById('results'); if (el) el.style.display = 'block'; }
-  if (typeof recomputeTargets === 'function') recomputeTargets();
-  if (typeof renderAll === 'function') renderAll();
-  syncControlsFromState();
-}
-
-/**
- * Mirror the restored state into the visible controls. renderAll() redraws
- * the data views, but segmented active classes, checkboxes and text inputs
- * only update in their click/change handlers — without this the UI and the
- * state disagree after a restore (audit defect #9).
- */
-function syncControlsFromState() {
-  var s = state;
-  function segByData(id, attr, val) {
-    var group = $(id); if (!group) return;
-    var hit = null;
-    group.querySelectorAll('button').forEach(function (b) {
-      var on = b.dataset[attr] === val;
-      b.classList.toggle('active', on);
-      if (on) hit = b;
-    });
-  }
-  segByData('plateMode', 'mode', s.plateMode);
-  segByData('ampScale', 'scale', s.ampScale);
-  segByData('ampLayout', 'layout', s.chartLayout);
-  segByData('assignField', 'field', s.assignField);
-  segByData('sumFilter', 'filter', s.sumFilter);
-  segByData('foldScale', 'scale', s.foldScale);
-
-  var ampGroupBy = $('ampGroupBy'); if (ampGroupBy) ampGroupBy.value = s.chartGroupBy;
-  var ddPaired = $('ddPaired'); if (ddPaired) ddPaired.checked = !!s.pairedDesign;
-  var ddEffCorr = $('ddEffCorr'); if (ddEffCorr) ddEffCorr.checked = !!s.ddEffCorr;
-  var lod = $('lodInput'); if (lod) lod.value = s.lodCutoff;
-  var qcThr = $('qcThrInput'); if (qcThr) qcThr.value = s.qcSdThr;
-  var method = $('methodInstrument'); if (method) method.value = s.interPlateCal || '';
-  var sumSearch = $('sumSearch'); if (sumSearch) sumSearch.value = s.sumSearch || '';
-  var plateDye = $('plateDye'); if (plateDye && s.plateDye) plateDye.value = s.plateDye;
-}
-
-/** Declared final outputs: the run summary, per-well Cq, and ΔΔCq expression. */
-function readOutputs() {
-  // Per-well Cq keyed by "WELL|DYE" (only wells with a called Cq).
-  var cq = {};
-  state.records.forEach(function (r) { if (r.cq != null) cq[r.well + '|' + r.dye] = r.cq; });
-  // ΔΔCq relative expression (null if no valid control group / insufficient data).
-  var ddcq = null;
-  try {
-    if (typeof ddCompute === 'function') {
-      var d = ddCompute();
-      ddcq = { control: d.control, rows: d.rows };
-    }
-  } catch (e) { ddcq = null; }
-  return {
-    'qpcr-results': serializeForWorkbench(),
-    'cq': cq,
-    'ddcq': ddcq,
-  };
-}
-
-// Bridge: registers workbench types and provides artifact build/save/restore/CSV.
-const qpcrTool = labtoolsDefineTool({
-  id: 'qpcr-analysis',
-  produces: ['qpcr-results'],
-  consumes: ['plate-layout', 'sample-list'],
-  readParams: readParams,
-  applyParams: applyParams,
-  readOutputs: readOutputs,
-  outputFields: [
-    { id: 'qpcr-results', label: 'Analyzed qPCR run' },
-    { id: 'cq', label: 'Per-well Cq' },
-    { id: 'ddcq', label: 'ΔΔCq relative expression' },
-  ],
-  inputPorts: [{ field: 'plate-layout' }, { field: 'sample-list' }],
-});
-
-// Explicit legacy declaration (kept for the static registry test; the bridge
-// above registers the same types at runtime — idempotent).
-labtoolsRegisterToolTypes('qpcr-analysis', ['qpcr-results'], ['plate-layout', 'sample-list']);
-
-if (typeof labtoolsMountArtifactControls === 'function') {
-  labtoolsMountArtifactControls(qpcrTool, { container: '#lt-artifact-controls', fileBase: 'qpcr-analysis' });
-}
-
-labtoolsRegisterTestHooks('qpcr-analysis', {
-  serialize: serializeForWorkbench,
-  apply: applyFromWorkbench,
-  readParams: readParams,
-  applyParams: applyParams,
-  readOutputs: readOutputs,
-  buildArtifact: function () { return qpcrTool.build(); },
-  toCsv: function () { return qpcrTool.toCsv(); },
-  fromCsv: function (text) { return qpcrTool.fromCsv(text); },
-  state: function () {
-    return {
-      expName: state.expName,
-      plates: state.plates.slice(),
-      wellCount: state.records.length,
-      namedWells: Object.keys(state.sampleByWell).length,
-    };
-  },
-});
-
-// ─── Shared-layer runtime boot (manifest + load self-check; idempotent) ──────
-if (typeof labtools !== 'undefined' && labtools.runtime && labtools.runtime.boot) {
-  labtools.runtime.boot({ manifest: Object.assign({}, window.labtoolsToolManifest, {
-    readParams: readParams, applyParams: applyParams, readOutputs: readOutputs,
-  })});
-}
-
-init();
-</script>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════════════
+         STEP 4: RESULTS (ΔΔCq)
+         ═══════════════════════════════════════════════════════════════════ -->
+    <section class="lt-tabpanel lt-stack" role="tabpanel" id="panel-results" aria-labelledby="tab-results" hidden>
+      <!-- ΔΔCq Configuration -->
+      <div class="lt-card lt-stack">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">Relative quantification (ΔΔCq)</h2>
+            <p class="lt-card-desc">Select reference genes, baseline control group and method options. All results update live.</p>
+          </div>
+          <div class="lt-card-actions">
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnGoReport" type="button">Continue to Report →</button>
+          </div>
+        </div>
+
+        <div class="lt-stack lt-stack--sm">
+          <div class="lt-label">Reference (housekeeping) genes</div>
+          <div class="lt-row lt-row--sm" id="ddRefChips"></div>
+          <div class="qp-genorm-bar" id="genormReadout" aria-live="polite"></div>
+        </div>
+
+        <div class="qp-dd-selects">
+          <div class="lt-field">
+            <label class="lt-label" for="ddControl">Control group (baseline)</label>
+            <select class="lt-select" id="ddControl"></select>
+          </div>
+          <div class="lt-field" id="ddCalWrap" hidden>
+            <label class="lt-label" for="ddCal">Inter-plate calibrator</label>
+            <select class="lt-select" id="ddCal"></select>
+          </div>
+        </div>
+
+        <div class="lt-row">
+          <label class="lt-checkbox-row">
+            <input type="checkbox" id="ddEffCorr" />
+            <span>Efficiency-corrected fold (Pfaffl)</span>
+          </label>
+          <label class="lt-checkbox-row">
+            <input type="checkbox" id="ddPaired" />
+            <span>Pin control group at fold 1 (unpaired ΔCq t-test)</span>
+          </label>
+        </div>
+
+        <div class="lt-alert lt-alert-info" id="ddEffNote" hidden></div>
+        <div class="lt-alert lt-alert-info" id="ddPlateNote" hidden></div>
+        <div class="lt-alert lt-alert-warn" id="ddPseudoWarn" hidden></div>
+        <div class="lt-alert lt-alert-info" id="ddAlert" hidden></div>
+      </div>
+
+      <!-- Fold-change Figure -->
+      <div class="lt-card lt-stack" id="ddChartCard" hidden>
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">Fold-change figure</h2>
+            <p class="lt-card-desc">Group means with 95% CI whiskers and individual biological-replicate dots overlaid; Holm-adjusted significance stars vs control.</p>
+          </div>
+          <div class="lt-card-actions">
+            <div class="lt-segmented" id="foldScale" aria-label="Fold-change Y-axis scale">
+              <button class="lt-segmented-btn active" type="button" data-value="log2">Log₂</button>
+              <button class="lt-segmented-btn" type="button" data-value="linear">Linear</button>
+            </div>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnFoldSvg" type="button">Export SVG</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnFoldPng" type="button">Export PNG</button>
+          </div>
+        </div>
+        <div class="qp-chart-wrap">
+          <svg class="qp-chart-svg" id="foldChart" role="img" aria-label="Fold-change bar chart with 95% confidence intervals"></svg>
+          <div class="lt-empty" id="foldEmpty" hidden>
+            <div class="lt-empty-title">No plottable fold changes</div>
+            <p class="lt-empty-text">Ensure both reference and target genes have valid Cq values for the selected control group.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ΔΔCq Summary Table & Exports -->
+      <div class="lt-card lt-stack" id="ddTableCard" hidden>
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">ΔΔCq summary &amp; exports</h2>
+            <p class="lt-card-desc">Two-tailed t-test on biological-replicate ΔCq values (Yuan 2006) with Holm–Bonferroni multiple-testing adjustment.</p>
+          </div>
+          <div class="lt-card-actions">
+            <select class="lt-select lt-input-sm qp-select-auto" id="prismMetric" aria-label="Metric to copy for Prism">
+              <option value="fold">Fold</option>
+              <option value="ddcq">ΔΔCq</option>
+              <option value="dcq">ΔCq</option>
+            </select>
+            <button class="lt-btn lt-btn-primary lt-btn-sm" id="btnPrismCopy" type="button">Copy for Prism (TSV)</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnDdCsv" type="button">ΔΔCq CSV</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnRepCsv" type="button">Per-replicate CSV</button>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="btnAllWellsCsv" type="button">All-wells CSV</button>
+          </div>
+        </div>
+
+        <div class="lt-table-wrap">
+          <table class="lt-table lt-table--compact" id="ddTable">
+            <thead>
+              <tr>
+                <th>Group</th>
+                <th>Gene</th>
+                <th class="num">n (bio)</th>
+                <th class="num">Mean ΔCq</th>
+                <th class="num">ΔΔCq</th>
+                <th class="num">Mean Fold</th>
+                <th class="num">95% CI</th>
+                <th class="num">p (ΔCq)</th>
+                <th class="num">p adj (Holm)</th>
+                <th>Sig</th>
+              </tr>
+            </thead>
+            <tbody id="ddBody"></tbody>
+          </table>
+        </div>
+
+        <h3 class="lt-section-title">Per-biological-replicate values</h3>
+        <div class="lt-table-wrap lt-table-wrap--scroll">
+          <table class="lt-table lt-table--compact lt-table--sticky" id="repTable">
+            <thead id="repHead"></thead>
+            <tbody id="repBody"></tbody>
+          </table>
+        </div>
+
+        <details class="lt-details">
+          <summary>Statistical methods &amp; calculation notes</summary>
+          <div class="qp-help-body lt-stack lt-stack--sm">
+            <p>Technical replicates sharing a sample name are averaged first into a single biological-replicate Cq. Multiple reference genes are combined via their arithmetic mean Cq (mathematically equivalent to the geometric mean of quantities).</p>
+            <p>Hypothesis testing runs a two-tailed Student's t-test on biological-replicate ΔCq values (control vs treatment), adjusted across all group × target comparisons with Holm–Bonferroni.</p>
+            <p class="lt-muted lt-text-sm"><strong>Pin control group at fold 1:</strong> sets control ΔΔCq = 0 and omits control error bars while retaining the same unpaired two-tailed ΔCq t-test. With efficiency correction enabled, individual replicate dots use the Pfaffl ratio (E<sub>target</sub><sup>ΔCq,target</sup> / E<sub>ref</sub><sup>ΔCq,ref</sup>) and group means use E<sub>target</sub><sup>−ΔΔCq</sup>.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════════════
+         STEP 5: REPORT
+         ═══════════════════════════════════════════════════════════════════ -->
+    <section class="lt-tabpanel lt-stack" role="tabpanel" id="panel-report" aria-labelledby="tab-report" hidden>
+      <!-- Methods Paragraph -->
+      <div class="lt-card lt-stack">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">Methods paragraph</h2>
+            <p class="lt-card-desc">Auto-filled from your run settings and MIQE 2.0 template. Edit if needed, then copy into your manuscript.</p>
+          </div>
+          <div class="lt-card-actions">
+            <button class="lt-btn lt-btn-primary lt-btn-sm" id="btnMethodsCopy" type="button">Copy methods</button>
+          </div>
+        </div>
+
+        <div class="lt-field qp-instrument-field">
+          <label class="lt-label" for="methodInstrument">Instrument model <span class="lt-opt">optional</span></label>
+          <input class="lt-input" id="methodInstrument" type="text" placeholder="e.g. Agilent AriaMx Real-Time PCR System" />
+        </div>
+
+        <div class="lt-field">
+          <label class="lt-label" for="methodsText">Draft methods text</label>
+          <textarea class="lt-textarea qp-methods-text" id="methodsText" rows="6"></textarea>
+        </div>
+      </div>
+
+      <!-- MIQE 2.0 Checklist -->
+      <div class="lt-card lt-stack">
+        <div class="lt-card-header">
+          <div>
+            <h2 class="lt-card-title">MIQE 2.0 essential checklist</h2>
+            <p class="lt-card-desc">The 12 essential reporting items (Bustin et al. 2025), auto-checked where derivable from your run.</p>
+          </div>
+          <div class="lt-row lt-row--sm" id="miqeSummary"></div>
+        </div>
+
+        <div class="qp-qc-list" id="miqePanel"></div>
+
+        <details class="lt-details">
+          <summary>About MIQE 2.0 reporting &amp; raw data archival</summary>
+          <div class="qp-help-body lt-stack lt-stack--sm">
+            <p>MIQE 2.0 (Bustin et al. 2025) emphasizes publishing primer/probe sequences, validated ≥2 reference gene panels (geNorm M &lt; 0.5), efficiency-corrected quantification, LOD/LLOQ per assay, and raw Cq + fluorescence data (RDML/RDES) alongside manuscripts.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lt-footer">LabTools · runs entirely in your browser</footer>
+
+  <script src="./qpcr-core.js"></script>
+  <script src="./tool.js"></script>
 </body>
 </html>

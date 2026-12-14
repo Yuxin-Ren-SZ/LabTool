@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Plate binder fixture · LabTools tests</title>
+<!--
+  e2e fixture for assets/js/labtools-plate.js (binder) and labtools-chart.js
+  (SVG/PNG export). Deliberately does NOT load labtools.css or other shared
+  files: the binder and exporters must work standalone. Uses the recommended
+  plate markup from the labtools-plate.js header. Driven by
+  tests/e2e/plate-binder.test.mjs via window.__pb.
+-->
+<style>
+  :root { --viz-test: #ff0000; --ink-test: #123456; --axis-test: rgb(0, 0, 255); --font-test: Arial, sans-serif; }
+  body { margin: 0; padding: 16px; font: 14px/1.4 system-ui, sans-serif; }
+  h2 { font-size: 14px; margin: 12px 0 6px; }
+  .pb-plate { outline: none; }
+  #dom-plate { display: inline-grid; grid-template-columns: repeat(13, 30px); grid-auto-rows: 30px; gap: 2px; }
+  .pb-row { display: contents; }
+  .pb-hdr { display: flex; }
+  .pb-hdr button { flex: 1; border: 0; background: #eee; font: 11px system-ui; padding: 0; }
+  .pb-well { border-radius: 50%; background: #f2f2f2; border: 1px solid #ccc; font: 9px system-ui; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+  .pb-well.is-sel { background: #4a7bd0; color: #fff; }
+  .pb-plate[data-modality="keyboard"]:focus [data-focus] { outline: 2px solid #e69f00; outline-offset: 1px; }
+  #svg-plate { display: block; }
+  #svg-plate circle { fill: #f2f2f2; stroke: #ccc; }
+  #svg-plate circle.is-sel { fill: #4a7bd0; }
+  #svg-plate[data-modality="keyboard"]:focus circle[data-focus] { stroke: #e69f00; stroke-width: 3; }
+  #svg-plate text { font: 10px system-ui; fill: #555; }
+  #scroll-box { width: 300px; height: 200px; overflow: auto; border: 1px solid #ccc; }
+  #big-plate { display: grid; grid-template-columns: repeat(24, 26px); grid-auto-rows: 26px; gap: 2px; width: max-content; }
+  #big-plate .pb-well { font-size: 7px; }
+  .axis { stroke: var(--axis-test); stroke-width: 2; }
+  .override { fill: rgb(1, 2, 3); }
+  #outside { width: 300px; height: 40px; background: #fafafa; border: 1px dashed #ccc; margin-top: 12px; }
+  #hidden-host { visibility: hidden; position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; }
+  #spacer { height: 2400px; }
+</style>
+</head>
+<body>
+<button id="before-dom" type="button">before</button>
+
+<h2>DOM plate (rect drag, innerHTML re-render on every change)</h2>
+<div id="dom-plate" class="pb-plate" role="grid" aria-multiselectable="true" aria-label="DOM 96-well plate"></div>
+
+<h2>SVG plate (attribute updates in place)</h2>
+<svg id="svg-plate" class="pb-plate" role="grid" aria-multiselectable="true" aria-label="SVG 96-well plate"
+     viewBox="0 0 420 300" width="420" height="300" xmlns="http://www.w3.org/2000/svg"></svg>
+
+<div id="outside">outside the plates</div>
+
+<h2>384-well plate in a scroll box</h2>
+<div id="scroll-box"><div id="big-plate" class="pb-plate" role="grid" aria-multiselectable="true" aria-label="384-well plate"></div></div>
+
+<h2>Chart export</h2>
+<svg id="chart" viewBox="0 0 200 100" width="100%" style="max-width: 400px; font-family: var(--font-test)">
+  <rect id="r1" x="0" y="0" width="100" height="60" fill="var(--viz-test)" />
+  <g style="--viz-test: #00ff00">
+    <rect id="r2" x="100" y="0" width="100" height="60" fill="var(--viz-test)" />
+  </g>
+  <rect id="r3" class="override" x="0" y="60" width="20" height="15" fill="#000000" />
+  <line id="axis" class="axis" x1="0" y1="80" x2="200" y2="80" />
+  <text id="label" x="30" y="95" style="fill: var(--ink-test); font-size: 8px">ticks</text>
+  <circle id="skip" cx="150" cy="90" r="6" fill="#000" data-export="skip" />
+</svg>
+<div id="hidden-host">
+  <svg id="hidden-chart" viewBox="0 0 20 10"><rect width="20" height="10" fill="var(--viz-test)" /></svg>
+</div>
+
+<div id="spacer"></div>
+
+<script src="../../../assets/js/labtools-plate.js"></script>
+<script src="../../../assets/js/labtools-chart.js"></script>
+<script>
+'use strict';
+(function () {
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const fmt = labtoolsPlateFormat('96');
+  const state = {
+    activated: [], focusEvents: [],
+    events: { dom: [], svg: [], big: [] },
+    gestureEnds: { dom: [], svg: [], big: [] },
+  };
+  const record = (plate) => (values, e) => state.events[plate].push({ n: values.length, source: e.source, additive: e.additive, dragging: e.dragging });
+  const gestureEnd = (plate) => (values, info) => state.gestureEnds[plate].push({ n: values.length, source: info.source, additive: info.additive });
+
+  // ── DOM plate: full innerHTML re-render on every selection change ──
+  const domEl = document.getElementById('dom-plate');
+  const domSel = labtoolsWellSelection({ format: '96', onChange: (v, e) => { record('dom')(v, e); renderDom(); } });
+  function renderDom() {
+    let h = '<div role="row" class="pb-row"><span role="presentation"></span>';
+    for (let c = 0; c < fmt.cols; c++) {
+      h += `<div role="columnheader" class="pb-hdr" data-col-header="${c}"><button type="button" tabindex="-1">${c + 1}</button></div>`;
+    }
+    h += '</div>';
+    for (let r = 0; r < fmt.rows; r++) {
+      h += `<div role="row" class="pb-row"><div role="rowheader" class="pb-hdr" data-row-header="${r}"><button type="button" tabindex="-1">${fmt.rowLabels[r]}</button></div>`;
+      for (let c = 0; c < fmt.cols; c++) {
+        const id = labtoolsWellId(r, c);
+        h += `<div role="gridcell" class="pb-well${domSel.has(id) ? ' is-sel' : ''}" data-well="${id}">${id}</div>`;
+      }
+      h += '</div>';
+    }
+    domEl.innerHTML = h;
+  }
+  renderDom();
+  const domOpts = () => ({
+    selection: domSel,
+    onActivate: (id) => state.activated.push(id),
+    onFocus: (id) => state.focusEvents.push(id),
+    onGestureEnd: gestureEnd('dom'),
+  });
+
+  // ── SVG plate: built once, classes updated in place (aria-selected comes from the binder) ──
+  const svgEl = document.getElementById('svg-plate');
+  const P = 32, ML = 30, MT = 24;
+  const svgSel = labtoolsWellSelection({
+    format: '96',
+    onChange: (values, e) => {
+      record('svg')(values, e);
+      const on = new Set(values);
+      svgEl.querySelectorAll('circle[data-well]').forEach((c) => c.classList.toggle('is-sel', on.has(c.getAttribute('data-well'))));
+    },
+  });
+  (function buildSvg() {
+    const el = (tag, attrs, text) => {
+      const n = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      if (text != null) n.textContent = text;
+      return n;
+    };
+    const head = el('g', { role: 'row' });
+    for (let c = 0; c < fmt.cols; c++) {
+      head.appendChild(el('text', { role: 'columnheader', 'data-col-header': c, x: ML + c * P + P / 2, y: MT - 8, 'text-anchor': 'middle' }, c + 1));
+    }
+    svgEl.appendChild(head);
+    for (let r = 0; r < fmt.rows; r++) {
+      const row = el('g', { role: 'row' });
+      row.appendChild(el('text', { role: 'rowheader', 'data-row-header': r, x: ML - 14, y: MT + r * P + P / 2 + 4, 'text-anchor': 'middle' }, fmt.rowLabels[r]));
+      for (let c = 0; c < fmt.cols; c++) {
+        row.appendChild(el('circle', { role: 'gridcell', 'data-well': labtoolsWellId(r, c), cx: ML + c * P + P / 2, cy: MT + r * P + P / 2, r: 13 }));
+      }
+      svgEl.appendChild(row);
+    }
+  })();
+  const svgOpts = () => ({ selection: svgSel, onGestureEnd: gestureEnd('svg') });
+
+  // ── 384 plate inside an overflow:auto box (autoscroll) ──
+  const bigEl = document.getElementById('big-plate');
+  const bigFmt = labtoolsPlateFormat('384');
+  const bigSel = labtoolsWellSelection({
+    format: '384',
+    onChange: (values, e) => {
+      record('big')(values, e);
+      const on = new Set(values);
+      bigEl.querySelectorAll('[data-well]').forEach((w) => w.classList.toggle('is-sel', on.has(w.getAttribute('data-well'))));
+    },
+  });
+  (function buildBig() {
+    let h = '';
+    for (let r = 0; r < bigFmt.rows; r++) {
+      h += '<div role="row" class="pb-row">';
+      for (let c = 0; c < bigFmt.cols; c++) {
+        const id = labtoolsWellId(r, c);
+        h += `<div role="gridcell" class="pb-well" data-well="${id}">${id}</div>`;
+      }
+      h += '</div>';
+    }
+    bigEl.innerHTML = h;
+  })();
+  const bigOpts = () => ({ selection: bigSel, onGestureEnd: gestureEnd('big') });
+
+  const plates = {
+    dom: { el: domEl, sel: domSel, opts: domOpts },
+    svg: { el: svgEl, sel: svgSel, opts: svgOpts },
+    big: { el: bigEl, sel: bigSel, opts: bigOpts },
+  };
+  for (const p of Object.values(plates)) p.binder = labtoolsBindPlateSelection(p.el, p.opts());
+
+  function rectCenter(el) {
+    const b = el.getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2, left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+  }
+
+  // Test surface.
+  window.__pb = {
+    state,
+    plates,
+    values(plate) { return plates[plate].sel.values(); },
+    info(plate) {
+      const { el, sel } = plates[plate];
+      const ad = el.getAttribute('aria-activedescendant');
+      const adEl = ad ? document.getElementById(ad) : null;
+      return {
+        values: sel.values(), anchor: sel.anchor, focus: sel.focus,
+        marked: Array.from(el.querySelectorAll('[data-focus]')).map((m) => m.getAttribute('data-well')),
+        activedescendant: adEl ? adEl.getAttribute('data-well') : null,
+        activeIsContainer: document.activeElement === el,
+        tabindex: el.getAttribute('tabindex'),
+        touchAction: el.style.touchAction,
+        userSelect: el.style.getPropertyValue('user-select'),
+        modality: el.getAttribute('data-modality'),
+        drag: el.getAttribute('data-drag'),
+      };
+    },
+    rect(plate) { return rectCenter(plates[plate].el); },
+    wellCenter(plate, id) { return rectCenter(plates[plate].el.querySelector(`[data-well="${id}"]`)); },
+    headerCenter(plate, kind, index) { return rectCenter(plates[plate].el.querySelector(`[data-${kind}-header="${index}"]`)); },
+    live() {
+      return Array.from(document.querySelectorAll('[data-lt-plate-live]')).map((n) => n.textContent.replace(/ /g, '').trim());
+    },
+    rebind(plate, extra) {
+      const p = plates[plate];
+      p.binder.destroy();
+      p.binder = labtoolsBindPlateSelection(p.el, Object.assign(p.opts(), extra || {}));
+    },
+    setOptions(plate, patch) { plates[plate].binder.setOptions(patch); },
+    destroy(plate) { plates[plate].binder.destroy(); },
+    clearLog() {
+      state.activated.length = 0;
+      state.focusEvents.length = 0;
+      for (const k of Object.keys(state.events)) { state.events[k].length = 0; state.gestureEnds[k].length = 0; }
+    },
+  };
+})();
+</script>
+</body>
+</html>

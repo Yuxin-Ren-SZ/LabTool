@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#37352f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <!-- LabTools tool icon: qPCR Plate Planner (Molecular biology). Small weight; see ../ICON-GUIDE.md -->
+  <path d="M6 8V4.5A1.5 1.5 0 0 1 7.5 3h13A1.5 1.5 0 0 1 22 4.5v9a1.5 1.5 0 0 1-1.5 1.5H18"/>
+  <rect x="2" y="8" width="16" height="12" rx="1.5"/>
+  <circle cx="5" cy="11" r="1.1" fill="#37352f" stroke="none"/>
+  <circle cx="5" cy="14" r="1.1" fill="#37352f" stroke="none"/>
+  <circle cx="5" cy="17" r="1.1" fill="#37352f" stroke="none"/>
+  <circle cx="8.33" cy="11" r="1.1" fill="#0072b2" stroke="none"/>
+  <circle cx="11.67" cy="11" r="1.1" fill="#0072b2" stroke="none"/>
+  <circle cx="15" cy="11" r="1.1" fill="#0072b2" stroke="none"/>
+  <circle cx="8.33" cy="14" r="1.1" fill="#0072b2" stroke="none"/>
+  <circle cx="11.67" cy="14" r="1.1" fill="#0072b2" stroke="none"/>
+  <circle cx="15" cy="14" r="1.1" fill="#0072b2" stroke="none"/>
+  <circle cx="8.33" cy="17" r="1.1" fill="#0072b2" stroke="none"/>
+  <circle cx="11.67" cy="17" r="1.1" fill="#0072b2" stroke="none"/>
+  <circle cx="15" cy="17" r="1" stroke-width="0.67"/>
+</svg>

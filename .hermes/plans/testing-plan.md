@@ -1,6 +1,9 @@
 # LabTools Testing Pipeline — Example Data + Automated Checks + Human Review
 
-Status: plan (not yet implemented)
+Status: historical. Implemented in August 2026 (PR #21) with one change to
+the zero-dependency constraint below: the e2e suite uses `puppeteer` as a
+devDependency. The current pipeline is described in `CONTRIBUTING.md` and
+`AGENTS.md`.
 Scope: workbench cross-tool data flows + shared calc library
 Constraint: **zero-dependency** — no npm packages, no build step. Node ≥ 18
 (`node --test` is built-in) and a browser are the only tools used.

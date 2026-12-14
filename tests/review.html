@@ -50,16 +50,18 @@
 <script>
 'use strict';
 const CHECKLIST = [
-  'Drawer opens from the left tab on the root page; items grouped by type',
-  'Drawer opens on a tool page; item cards show label / tool / time',
-  'Rename (double-click) and delete work from the drawer',
+  'Drawer opens on the right from the app-bar Workbench button on the hub (docks ≥1280px, overlays below); items grouped by type',
+  'Drawer opens on a tool page without overflowing canvases/plates; Escape closes and returns focus; item cards show label / tool / time',
+  'Rename (via card button) and delete (with inline Undo row, toast Undo, and Ctrl/Cmd+Z) work from the drawer',
   'Export JSON downloads; Import JSON re-imports in the same browser',
-  'qpcr: plate heatmap shows groups/genes after plate-layout import',
-  'rt-calc: sample table shows concentrations after conc-data import',
-  'stain-timer: protocol table shows imported steps',
-  'Duplicate-label save prompts "Overwrite?" and replaces the item',
+  'qpcr-plate-planner: factors × genes build a reference-anchored multi-plate layout; skip toggles; Send to qPCR holds the layout until import',
+  'qpcr-analysis: 5-step workflow, plate map resolves plate-layout category names, QC outlier exclusion updates ΔΔCq',
+  'rt-calc: sample table shows concentrations after conc-data import and prints a clean bench sheet',
+  'stain-timer: protocol table shows imported steps and resumes an active run after reload',
+  'label-generator: Workbench load of plate-layout or sample-list populates label rows and previews/generates PDF',
+  'Duplicate name + same type save prompts "Replace existing item?" (Cancel returns to the name prompt)',
   "Two browser tabs: saving in tab A appears in tab B's drawer (BroadcastChannel)",
-  'No console errors on any tool page during these flows',
+  'No console errors or unexpected horizontal scroll on any tool page at 1280px and 390px during these flows',
 ];
 
 const $ = (id) => document.getElementById(id);

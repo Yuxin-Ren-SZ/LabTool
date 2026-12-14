@@ -1,5 +1,9 @@
 # Handoff: Label Generator Redesign
 
+> **Historical design input.** The single-screen workspace described here
+> shipped in v2 (DESIGN-DELIVERY D-12, brief §6.5, review log T3). The current
+> behavior is in `tools/label-generator/README.md`. Kept for reference only.
+
 ## Overview
 
 This is a redesign of the **Label Generator** tool in the LabTools codebase

@@ -1,0 +1,686 @@
+/*
+ * qPCR Analysis — tool-only styles (.qp-*)
+ * Uses only shared tokens from assets/css/labtools.css.
+ */
+
+/* ── Sticky run summary bar ──────────────────────────────────────────────── */
+.qp-run-header {
+  position: sticky;
+  top: var(--appbar-h);
+  z-index: calc(var(--z-appbar) - 2);
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+
+.qp-run-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.qp-run-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-3);
+  min-width: 0;
+}
+
+.qp-run-name {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.qp-run-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.qp-qc-pill {
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: var(--font);
+  transition: filter 0.15s, border-color 0.15s;
+}
+.qp-qc-pill:hover {
+  border-color: currentColor;
+}
+
+@media (max-width: 599.98px) {
+  .qp-run-header {
+    position: static;
+    padding: var(--sp-2) var(--sp-3);
+  }
+}
+
+/* ── Import file list & help text ────────────────────────────────────────── */
+.qp-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.qp-file-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  font-size: var(--fs-sm);
+}
+
+.qp-file-name {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.qp-help-body {
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.qp-help-list {
+  padding-left: var(--sp-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+/* ── Compact inline controls ─────────────────────────────────────────────── */
+.qp-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.qp-select-auto {
+  width: auto;
+  min-width: 96px;
+}
+
+.qp-num-sm {
+  width: 76px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qp-num-md {
+  width: 112px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qp-search-input {
+  width: min(260px, 100%);
+}
+
+/* ── Multi-plate SVG grid ────────────────────────────────────────────────── */
+.qp-plate-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: var(--sp-4);
+}
+
+.qp-plate-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.qp-plate-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.qp-plate-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.qp-plate-svg {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  margin: 0 auto;
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+.qp-plate-svg:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.qp-plate-header {
+  font-size: 10px;
+  font-weight: 600;
+  fill: var(--text-muted);
+  font-family: var(--font);
+  cursor: pointer;
+}
+.qp-plate-header:hover {
+  fill: var(--blue-dark);
+}
+
+.qp-well {
+  cursor: pointer;
+}
+.qp-well.is-empty {
+  cursor: default;
+}
+
+.qp-well-circle {
+  stroke: var(--border-strong);
+  stroke-width: 1.25;
+  transition: stroke 0.1s, stroke-width 0.1s;
+}
+
+.qp-well-halo,
+.qp-well-ring {
+  fill: none;
+  stroke: none;
+  pointer-events: none;
+}
+
+.qp-well[aria-selected="true"] .qp-well-halo {
+  stroke: var(--surface);
+  stroke-width: 4.5;
+}
+
+.qp-well[aria-selected="true"] .qp-well-ring {
+  stroke: var(--text);
+  stroke-width: 2.2;
+}
+
+.qp-plate-svg[data-modality="keyboard"]:focus [data-focus] .qp-well-halo {
+  stroke: var(--surface);
+  stroke-width: 5;
+}
+
+.qp-plate-svg[data-modality="keyboard"]:focus [data-focus] .qp-well-ring {
+  stroke: var(--focus);
+  stroke-width: 2.8;
+}
+
+.qp-well.is-excluded .qp-well-circle {
+  opacity: 0.42;
+  stroke-dasharray: 3 2;
+}
+
+.qp-well-slash {
+  stroke: var(--red-dark);
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+
+.qp-well-txt {
+  font-size: 8px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  pointer-events: none;
+}
+
+.qp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.qp-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qp-legend-gradient {
+  display: inline-block;
+  width: 72px;
+  height: 10px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: linear-gradient(90deg, var(--green-dark), var(--green-bg));
+  vertical-align: middle;
+}
+
+/* ── Bulk assignment bar ─────────────────────────────────────────────────── */
+.qp-assign-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.qp-assign-bar.has-sel {
+  border-color: var(--blue-border);
+  background: var(--blue-bg);
+}
+
+.qp-assign-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.qp-sel-count {
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.qp-sel-count strong {
+  color: var(--text);
+}
+
+.qp-parse-hint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.qp-assign-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.qp-assign-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+@media (max-width: 959.98px) {
+  .qp-assign-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 599.98px) {
+  .qp-assign-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Wells table helpers ─────────────────────────────────────────────────── */
+.qp-chk-col {
+  width: 34px;
+  text-align: center;
+}
+
+.qp-sort-th {
+  user-select: none;
+}
+
+.qp-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.qp-sort-btn:hover {
+  color: var(--text);
+}
+
+.qp-sort-ind {
+  font-size: var(--fs-2xs);
+  color: var(--blue-dark);
+}
+
+.qp-sample-input {
+  min-width: 110px;
+}
+
+.qp-call-pos {
+  font-weight: 700;
+  color: var(--green-dark);
+}
+
+.qp-call-neg {
+  color: var(--text-muted);
+}
+
+.qp-outlier-cell {
+  font-weight: 700;
+  color: var(--yellow-dark);
+}
+
+.qp-parsed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--tag-bg);
+  color: var(--text-secondary);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.qp-parsed-chip--override {
+  background: var(--blue-bg);
+  color: var(--blue-dark);
+}
+
+/* ── QC & MIQE checklist items ───────────────────────────────────────────── */
+.qp-verdict-title {
+  font-size: var(--fs-2xl);
+}
+
+.qp-qc-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: var(--sp-2);
+}
+
+.qp-qc-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+
+.qp-qc-item.is-pass {
+  border-left-color: var(--green);
+  background: var(--green-bg);
+  border-color: var(--green-border);
+  border-left-width: 3px;
+}
+.qp-qc-item.is-warn {
+  border-left-color: var(--yellow);
+  background: var(--yellow-bg);
+  border-color: var(--yellow-border);
+  border-left-width: 3px;
+}
+.qp-qc-item.is-fail {
+  border-left-color: var(--red);
+  background: var(--red-bg);
+  border-color: var(--red-border-input);
+  border-left-width: 3px;
+}
+.qp-qc-item.is-info {
+  border-left-color: var(--blue);
+  background: var(--blue-bg);
+  border-color: var(--blue-border);
+  border-left-width: 3px;
+}
+
+.qp-qc-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+.qp-qc-item.is-pass .qp-qc-ico { color: var(--green-dark); }
+.qp-qc-item.is-warn .qp-qc-ico { color: var(--yellow-dark); }
+.qp-qc-item.is-fail .qp-qc-ico { color: var(--red-dark); }
+.qp-qc-item.is-info .qp-qc-ico { color: var(--blue-dark); }
+
+.qp-qc-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.qp-qc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: 2px;
+}
+
+.qp-qc-name {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.qp-qc-detail {
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* ── Replicate well pills & exclude buttons ──────────────────────────────── */
+.qp-rep-wells {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 280px;
+}
+
+.qp-well-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  color: var(--text);
+}
+
+.qp-well-tag--outlier {
+  border-color: var(--yellow-border);
+  background: var(--yellow-bg);
+  color: var(--yellow-dark);
+  font-weight: 700;
+}
+
+.qp-btn-mini {
+  min-height: 26px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-xs);
+}
+
+@media (max-width: 599.98px) {
+  .qp-btn-mini {
+    min-height: 36px;
+    min-width: 36px;
+    padding: 0 var(--sp-2);
+  }
+}
+
+@media (pointer: coarse) {
+  .qp-btn-mini {
+    min-height: 40px;
+    min-width: 40px;
+    padding: 0 var(--sp-3);
+  }
+}
+
+/* ── SVG charts (amplification, standard curve, fold change) ─────────────── */
+.qp-chart-wrap {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.qp-chart-svg {
+  display: block;
+  width: 100%;
+  min-width: 560px;
+  max-width: 900px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.qp-chart-bg {
+  fill: var(--surface);
+  stroke: var(--border-subtle);
+}
+
+.qp-chart-grid {
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+}
+
+.qp-chart-axis {
+  stroke: var(--border-strong);
+  stroke-width: 1.1;
+}
+
+.qp-chart-tick {
+  font-size: 10px;
+  fill: var(--text-muted);
+  font-family: var(--font);
+}
+
+.qp-chart-label {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--text-secondary);
+  font-family: var(--font);
+}
+
+.qp-chart-title {
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--text);
+  font-family: var(--font);
+}
+
+.qp-chart-thr {
+  stroke: var(--red);
+  stroke-width: 1.3;
+  stroke-dasharray: 5 4;
+  opacity: 0.75;
+}
+
+.qp-chart-thr-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.qp-chart-thr-lbl {
+  font-size: 9px;
+  font-weight: 600;
+  fill: var(--red-dark);
+  font-family: var(--font-mono);
+}
+
+.qp-chart-baseline {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 5 4;
+  opacity: 0.75;
+}
+
+.qp-fold-whisker {
+  stroke: var(--text);
+  stroke-width: 1.1;
+}
+
+.qp-fold-dot {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 1.25;
+}
+
+.qp-fold-star {
+  font-size: 11px;
+  font-weight: 700;
+  fill: var(--text);
+  font-family: var(--font);
+}
+
+/* ── Results & geNorm readout ────────────────────────────────────────────── */
+.qp-dd-selects {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 360px));
+  gap: var(--sp-3);
+}
+
+@media (max-width: 599.98px) {
+  .qp-dd-selects {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.qp-genorm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+}
+
+/* ── Report step ─────────────────────────────────────────────────────────── */
+.qp-instrument-field {
+  max-width: 440px;
+}
+
+.qp-methods-text {
+  font-family: var(--font);
+  line-height: 1.6;
+  resize: vertical;
+}
+
+@media print {
+  .qp-run-header {
+    position: static;
+    box-shadow: none;
+  }
+}

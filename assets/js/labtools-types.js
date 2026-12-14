@@ -118,14 +118,14 @@ function checkType(v, schema, errors, path) {
 
 const DATA_TYPES = {
 
-  // ── Microplate layout (produced by microplate-layout-planner) ─────────────
+  // ── Microplate layout (produced by microplate-layout-planner, qpcr-plate-planner)
   'plate-layout': {
     name: 'Microplate Layout',
     icon: '📋',
     color: '#5c8dff',
     description: 'One or more plates with per-well assignments (group, sample, gene, custom fields).',
     producers: ['microplate-layout-planner', 'qpcr-plate-planner'],
-    consumers: ['qpcr-analysis', 'bca-assay', 'microplate-layout-planner', 'thermal-to-laser'],
+    consumers: ['qpcr-analysis', 'bca-assay', 'microplate-layout-planner', 'label-generator'],
     schema: {
       type: 'object',
       props: {
@@ -159,8 +159,9 @@ const DATA_TYPES = {
     icon: '🧪',
     color: '#57a85a',
     description: 'Named samples with concentration and optional purity ratios.',
-    producers: ['rt-calc', 'cell-count'],
-    consumers: ['qpcr-analysis', 'seeding-calc', 'rt-calc'],
+    producers: ['rt-calc', 'cell-count', 'dilution-planner'],
+    consumers: ['qpcr-analysis', 'seeding-calc', 'rt-calc', 'label-generator', 'qpcr-plate-planner',
+                'dilution-planner'],
     schema: {
       type: 'object',
       props: {
@@ -188,7 +189,7 @@ const DATA_TYPES = {
     color: '#d97706',
     description: 'Calculated sample concentrations (e.g. BCA protein assay).',
     producers: ['bca-assay'],
-    consumers: ['rt-calc', 'seeding-calc'],
+    consumers: ['rt-calc', 'seeding-calc', 'dilution-planner'],
     schema: {
       type: 'object',
       props: {
@@ -278,6 +279,7 @@ const DATA_TYPES = {
               durationMin:  { type: 'number', required: true },
               durationSec:  { type: 'number', required: true },
               slot:         { type: 'string', required: true },
+              note:         { type: 'string' },   // optional, D-23
             },
           },
         },
@@ -285,28 +287,137 @@ const DATA_TYPES = {
     },
   },
 
-  // ── Universal tool artifact (params + declared outputs) ───────────────────
-  // The canonical envelope every migrated tool stores/exports. `params` is the
-  // full control state (recovers the tool); `outputs` carries wireable field
-  // values (see docs/output-fields.md). Wiring/discovery is by output field-id,
-  // not by this type — this type only pins the envelope's storage shape.
-  artifact: {
-    name: 'Artifact',
-    icon: '🧷',
-    color: '#6b7280',
-    description: 'Canonical tool artifact: full params for recovery + declared output fields.',
-    producers: [],
-    consumers: [],
+  // ── Drug dosing protocol (produced/consumed by drug-dosage, D-22) ─────────
+  // Dose values are numbers or '' (left empty), so they are typed 'any'.
+  'dose-protocol': {
+    name: 'Dose protocol',
+    icon: '💊',
+    color: '#c2410c',
+    description: 'Drug dosing protocol: mode, tolerance and per-drug dose rules (basis, tiers, bounds).',
+    producers: ['drug-dosage'],
+    consumers: ['drug-dosage'],
     schema: {
       type: 'object',
       props: {
-        schemaVersion: { type: 'integer', required: true },
-        tool:          { type: 'string', required: true },
-        params:        { type: 'object', required: true },
-        inputs:        { type: 'object' },
-        outputs:       { type: 'object' },
+        id:           { type: 'string', required: true },
+        name:         { type: 'string', required: true },
+        iacucId:      { type: 'string' },
+        notes:        { type: 'string' },
+        mode:         { type: 'string', required: true, enum: ['regular', 'strict'] },
+        tolerancePct: { type: 'number', required: true },
+        drugs: {
+          type: 'array', required: true,
+          items: {
+            type: 'object',
+            props: {
+              id:           { type: 'string', required: true },
+              name:         { type: 'string', required: true },
+              route:        { type: 'string' },
+              controlled:   { type: 'boolean' },
+              notes:        { type: 'string' },
+              basis:        { type: 'string', required: true, enum: ['fixed', 'weight', 'area', 'custom'] },
+              perUnit:      { type: 'string' },
+              quantityName: { type: 'string' },
+              amountUnit:   { type: 'string', required: true },
+              kind:         { type: 'string', required: true, enum: ['range', 'exact'] },
+              measurement:  { type: 'string', required: true, enum: ['precise', 'estimated'] },
+              tierBy:       { type: 'string', enum: ['', 'age', 'weight'] },
+              tierUnit:     { type: 'string' },
+              tiers: {
+                type: 'array', required: true,
+                items: {
+                  type: 'object',
+                  props: {
+                    upTo:   { type: 'any', nullable: true },
+                    min:    { type: 'any', nullable: true },
+                    target: { type: 'any', nullable: true },
+                    max:    { type: 'any', nullable: true },
+                  },
+                },
+              },
+            },
+          },
+        },
       },
     },
+  },
+
+  // ── Dilution plan (produced/consumed by dilution-planner, D-25) ──────────
+  // Inputs are kept as the strings the user typed (so a reload shows exactly
+  // what was entered); `results` holds the computed tubes in full precision.
+  'dilution-plan': {
+    name: 'Dilution plan',
+    icon: '💧',
+    color: '#0e7490',
+    description: 'Single, multi-step, serial or custom dilution: stock, targets and the pipetting steps per tube.',
+    producers: ['dilution-planner'],
+    consumers: ['dilution-planner'],
+    schema: {
+      type: 'object',
+      props: {
+        version:  { type: 'integer', required: true },
+        mode:     { type: 'string', required: true, enum: ['single', 'multistep', 'serial', 'custom'] },
+        stock:    {
+          type: 'object', required: true,
+          props: {
+            value: { type: 'string' }, unit: { type: 'string', required: true },
+            available: { type: 'object', props: { value: { type: 'string' }, unit: { type: 'string' } } },
+          },
+        },
+        mw:       { type: 'object', props: { value: { type: 'string' }, unit: { type: 'string' } } },
+        diluent:  { type: 'string' },
+        names:    { type: 'object', props: { prefix: { type: 'string' }, start: { type: 'string' } } },
+        single:   { type: 'object' },
+        multistep: { type: 'object', props: { best: { type: 'boolean' } } },
+        serial:   { type: 'object' },
+        custom:   {
+          type: 'object',
+          props: {
+            rows: {
+              type: 'array',
+              items: { type: 'object', props: { name: { type: 'string' }, conc: { type: 'string' } } },
+            },
+          },
+        },
+        results:  {
+          type: 'object', nullable: true,
+          props: {
+            unit: { type: 'string' },
+            rows: {
+              type: 'array',
+              items: {
+                type: 'object',
+                props: {
+                  name:       { type: 'string', required: true },
+                  conc:       { type: 'number', required: true },
+                  source:     { type: 'string', nullable: true },
+                  transferUL: { type: 'number', required: true },
+                  diluentUL:  { type: 'number', required: true },
+                  finalUL:    { type: 'number', required: true },
+                },
+              },
+            },
+            stockUL:   { type: 'number', nullable: true },
+            diluentUL: { type: 'number', nullable: true },
+            errorRel:  { type: 'number', nullable: true },   // multi-step: estimated relative error
+          },
+        },
+      },
+    },
+  },
+
+  // ── Whole-tool snapshot saved by the shared-layer v2 site (Aug–Dec 2026) ──
+  // Kept so those saved entries stay visible, renamable, deletable and
+  // exportable in the drawer. No current tool produces or loads them
+  // (DESIGN-DELIVERY D-21); the payload shape is left unvalidated on purpose.
+  artifact: {
+    name: 'Tool snapshot (earlier version)',
+    icon: '🧷',
+    color: '#6b7280',
+    description: 'Whole-tool state saved by an earlier LabTools version. Read-only: export it from the Workbench to keep a copy.',
+    producers: [],
+    consumers: [],
+    schema: { type: 'any' },
   },
 
   // ── Catch-all for ad-hoc data ──────────────────────────────────────────────
@@ -366,4 +477,3 @@ function labtoolsRegisterToolTypes(toolName, produces, consumes) {
 window.DATA_TYPES = DATA_TYPES;
 window.labtoolsRegisterToolTypes = labtoolsRegisterToolTypes;
 window.validateWorkbenchType = validateWorkbenchType;
-(window.__labtoolsLoadOrder = window.__labtoolsLoadOrder || []).push('labtools-types');
