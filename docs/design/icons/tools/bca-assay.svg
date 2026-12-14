@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#37352f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <!-- LabTools tool icon: BCA Assay (Protein). Small weight; see ../ICON-GUIDE.md -->
+  <rect x="2" y="5" width="20" height="8" rx="4"/>
+  <circle cx="6" cy="9" r="2.1" fill="#d6ecc6" stroke="none"/>
+  <circle cx="10" cy="9" r="2.1" fill="#c9b9dc" stroke="none"/>
+  <circle cx="14" cy="9" r="2.1" fill="#9a7cc4" stroke="none"/>
+  <circle cx="18" cy="9" r="2.1" fill="#6b46a8" stroke="none"/>
+  <path d="M3 20.5h18V15z" fill="#f3dbe8"/>
+</svg>

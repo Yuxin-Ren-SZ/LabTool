@@ -124,8 +124,8 @@ test('hub: searching hides recent/workflows/roadmap; Escape clears; empty state 
 test('hub: recent tools from localStorage (unknown ids dropped); Clear hides the row', async () => {
   await withHub(async (page) => {
     const chips = await page.evaluate(() => [...document.querySelectorAll('#hubRecentList .hub-chip')]
-      .map((a) => [a.textContent.trim(), a.getAttribute('href')]));
-    assert.deepEqual(chips, [['📈qPCR Analysis', 'tools/qpcr-analysis/index.html'], ['🧮Cell Count', 'tools/cell-count/index.html']]);
+      .map((a) => [a.textContent.trim(), a.getAttribute('href'), !!a.querySelector('.hub-chip-icon svg.lt-tool-icon')]));
+    assert.deepEqual(chips, [['qPCR Analysis', 'tools/qpcr-analysis/index.html', true], ['Cell Count', 'tools/cell-count/index.html', true]]);
     assert.equal(await page.evaluate(() => document.getElementById('hubRecent').hidden), false);
     await page.click('#hubRecentClear');
     assert.equal(await page.evaluate(() => document.getElementById('hubRecent').hidden), true);

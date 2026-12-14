@@ -381,7 +381,7 @@ code, kbd, samp { font-family: var(--font-mono); }
 }
 .lt-appbar-menu-item:hover { background: var(--surface-hover); }
 .lt-appbar-menu-item[aria-current="page"] { background: var(--blue-bg); color: var(--blue-dark); font-weight: 600; }
-.lt-appbar-menu-icon { width: 22px; text-align: center; flex-shrink: 0; }
+.lt-appbar-menu-icon { display: flex; justify-content: center; width: 22px; text-align: center; flex-shrink: 0; }
 .lt-appbar-menu-name { flex: 1; min-width: 0; }
 
 .lt-appbar-menu-all {
@@ -435,7 +435,10 @@ code, kbd, samp { font-family: var(--font-mono); }
   color: var(--text);
 }
 
-.lt-page-icon { font-size: 0.95em; line-height: 1; }
+.lt-page-icon { display: inline-flex; flex-shrink: 0; font-size: 0.95em; line-height: 1; }
+
+/* Drawn tool icons (labtools-icons.js, docs/design/icons/ICON-GUIDE.md) */
+.lt-tool-icon { display: block; flex-shrink: 0; }
 
 .lt-page-desc {
   margin-top: var(--sp-1);

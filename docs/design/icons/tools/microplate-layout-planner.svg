@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#37352f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <!-- LabTools tool icon: Microplate Layout Planner (Plates & labels). Small weight; see ../ICON-GUIDE.md -->
+  <path d="M5 4h15a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7z"/>
+  <circle cx="5.2" cy="7.5" r="0.95" fill="#e69f00" stroke="none"/>
+  <circle cx="7.92" cy="7.5" r="0.95" fill="#e69f00" stroke="none"/>
+  <circle cx="10.64" cy="7.5" r="0.95" fill="#37352f" stroke="none"/>
+  <circle cx="13.36" cy="7.5" r="0.95" fill="#37352f" stroke="none"/>
+  <circle cx="16.08" cy="7.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+  <circle cx="18.8" cy="7.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+  <circle cx="5.2" cy="10.5" r="0.95" fill="#e69f00" stroke="none"/>
+  <circle cx="7.92" cy="10.5" r="0.95" fill="#e69f00" stroke="none"/>
+  <circle cx="10.64" cy="10.5" r="0.95" fill="#37352f" stroke="none"/>
+  <circle cx="13.36" cy="10.5" r="0.95" fill="#37352f" stroke="none"/>
+  <circle cx="16.08" cy="10.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+  <circle cx="18.8" cy="10.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+  <circle cx="5.2" cy="13.5" r="0.95" fill="#e69f00" stroke="none"/>
+  <circle cx="7.92" cy="13.5" r="0.95" fill="#e69f00" stroke="none"/>
+  <circle cx="10.64" cy="13.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+  <circle cx="13.36" cy="13.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+  <circle cx="16.08" cy="13.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+  <circle cx="18.8" cy="13.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+  <circle cx="5.2" cy="16.5" r="0.95" fill="#e69f00" stroke="none"/>
+  <circle cx="7.92" cy="16.5" r="0.95" fill="#e69f00" stroke="none"/>
+  <circle cx="10.64" cy="16.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+  <circle cx="13.36" cy="16.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+  <circle cx="16.08" cy="16.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+  <circle cx="18.8" cy="16.5" r="0.95" fill="#d6d4cf" stroke="none"/>
+</svg>

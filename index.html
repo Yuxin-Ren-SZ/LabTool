@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="assets/css/labtools.css" />
   <script src="assets/js/labtools-common.js"></script>
   <script src="assets/js/labtools-registry.js"></script>
+  <script src="assets/js/labtools-icons.js"></script>
   <script src="assets/js/labtools-ui.js"></script>
   <script src="assets/js/labtools-types.js"></script>
   <script src="assets/js/labtools-workbench.js"></script>
@@ -101,6 +102,7 @@
       transition: border-color 0.15s, background-color 0.15s;
     }
     .hub-chip:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+    .hub-chip-icon { display: inline-flex; flex-shrink: 0; }
 
     /* ≥ 600px: a grid of workflow cards above All tools (summary hidden). */
     .hub-flows-summary { display: none; }
@@ -315,9 +317,15 @@
         });
       }
 
+      // Drawn SVG icon (labtools-icons.js); the registry emoji is the fallback.
+      function iconHtml(tool, size) {
+        var svg = typeof window.labtoolsToolIconSvg === 'function' ? window.labtoolsToolIconSvg(tool.id, { size: size }) : '';
+        return svg || esc(tool.icon);
+      }
+
       function chip(tool) {
         return '<a class="hub-chip" href="' + esc(href(tool.id)) + '">' +
-          '<span aria-hidden="true">' + esc(tool.icon) + '</span>' + esc(tool.shortName || tool.name) + '</a>';
+          '<span class="hub-chip-icon" aria-hidden="true">' + iconHtml(tool, 16) + '</span>' + esc(tool.shortName || tool.name) + '</a>';
       }
 
       // ── Recent ───────────────────────────────────────────────────────────
@@ -381,7 +389,7 @@
               (t.status === 'paused' ? 'lt-badge-yellow">Paused' : 'lt-badge-blue">Beta') + '</span>';
             return '<a class="hub-card' + (t.status === 'paused' ? ' is-paused' : '') + '" href="' + esc(href(t.id)) +
               '" data-id="' + esc(t.id) + '">' +
-              '<span class="hub-card-icon" aria-hidden="true">' + esc(t.icon) + '</span>' +
+              '<span class="hub-card-icon" aria-hidden="true">' + iconHtml(t, 24) + '</span>' +
               '<span class="hub-card-body">' +
               '<span class="hub-card-name">' + esc(t.name) + badge + '</span>' +
               '<span class="hub-card-summary">' + esc(t.summary) + '</span>' +

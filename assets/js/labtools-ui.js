@@ -1325,7 +1325,9 @@
         var ic = document.createElement('span');
         ic.className = 'lt-appbar-menu-icon';
         ic.setAttribute('aria-hidden', 'true');
-        ic.textContent = t.icon || '';
+        var svg = toolIconSvg(t.id, 20);
+        if (svg) ic.innerHTML = svg;
+        else ic.textContent = t.icon || '';
         var nm = document.createElement('span');
         nm.className = 'lt-appbar-menu-name';
         nm.textContent = t.name;
@@ -1408,7 +1410,9 @@
    * records body[data-tool] as a recent tool (never 'hub'), pre-creates the
    * toast live region, wires/creates the skip link for `#main`, and builds
    * the app-bar "Tools" menu from LABTOOLS_REGISTRY with the current tool
-   * marked aria-current. No-ops gracefully without a registry or app bar.
+   * marked aria-current, and fills empty `[data-tool-icon]` spans with the
+   * drawn tool icon (labtools-icons.js; registry emoji as fallback). No-ops
+   * gracefully without a registry or app bar.
    */
   function labtoolsInitPage() {
     if (initDone || !document.body) return;
@@ -1417,7 +1421,33 @@
     try { recordRecent(toolId); } catch (err) { console.error('labtools recent-tools failed:', err); }
     try { ensureToastRegion(); } catch (_) { /* ignore */ }
     try { wireSkipLink(); } catch (err) { console.error('labtools skip link failed:', err); }
+    try { fillToolIcons(); } catch (err) { console.error('labtools tool icons failed:', err); }
     try { buildToolMenu(toolId); } catch (err) { console.error('labtools tools menu failed:', err); }
+  }
+
+  /**
+   * Drawn SVG for a tool (labtools-icons.js), or '' when that module or the
+   * icon is missing — callers then fall back to the registry emoji.
+   */
+  function toolIconSvg(id, size) {
+    return typeof window.labtoolsToolIconSvg === 'function' ? window.labtoolsToolIconSvg(id, { size: size }) : '';
+  }
+
+  /**
+   * Fills every empty `[data-tool-icon="<id>"]` (the page-title icon) with the
+   * tool's drawn icon, falling back to the registry emoji.
+   */
+  function fillToolIcons() {
+    var els = document.querySelectorAll('[data-tool-icon]');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.firstChild) continue;
+      var id = el.getAttribute('data-tool-icon');
+      var svg = toolIconSvg(id, 24);
+      if (svg) { el.innerHTML = svg; continue; }
+      var t = typeof window.labtoolsGetTool === 'function' ? window.labtoolsGetTool(id) : null;
+      if (t && t.icon) el.textContent = t.icon;
+    }
   }
 
   // ─── Exports ──────────────────────────────────────────────────────────────

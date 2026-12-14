@@ -68,7 +68,8 @@ var LABTOOLS_CATEGORIES = [
  * @property {string} id         folder name under tools/
  * @property {string} name
  * @property {string} [shortName] optional compact name for chips (defaults to name)
- * @property {string} icon       emoji, unique across the registry
+ * @property {string} icon       emoji, unique across the registry; text fallback for the drawn
+ *                               SVG in labtools-icons.js (roadmap items only have the emoji)
  * @property {string} category   LABTOOLS_CATEGORIES id
  * @property {string} path       relative to the repo root, e.g. 'tools/cell-count/'
  * @property {string} summary    one sentence, ≤ 110 characters
