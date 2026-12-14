@@ -28,7 +28,7 @@
   <header class="lt-page-header">
     <div class="lt-page-heading">
       <h1 class="lt-page-title"><span class="lt-page-icon" aria-hidden="true">💧</span>Dilution &amp; Serial Dilution Planner</h1>
-      <p class="lt-page-desc">Solve C₁V₁ = C₂V₂, or plan a serial or custom dilution series tube by tube.</p>
+      <p class="lt-page-desc">Solve C₁V₁ = C₂V₂, dilute in several steps, or plan a serial or custom series tube by tube.</p>
     </div>
     <div class="lt-page-actions">
       <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-load-btn" type="button">Load from Workbench</button>
@@ -76,6 +76,20 @@
             <p class="lt-field-msg" id="dp-mw-msg" aria-live="polite"></p>
           </div>
 
+          <div class="lt-field dp-short-field" data-dp-field="avail">
+            <label class="lt-label" for="dp-avail">Available stock <span class="lt-opt">optional</span></label>
+            <div class="dp-conc-row">
+              <input class="lt-input lt-input-float dp-conc-input" id="dp-avail" type="text" inputmode="decimal" autocomplete="off"
+                     placeholder="e.g. 50" aria-describedby="dp-avail-help dp-avail-msg" />
+              <div class="lt-pill-group dp-pills" id="dp-avail-pills" aria-label="Available stock unit">
+                <button class="lt-pill" type="button" data-value="uL">µL</button>
+                <button class="lt-pill" type="button" data-value="mL">mL</button>
+              </div>
+            </div>
+            <p class="lt-help" id="dp-avail-help">Every plan is checked against it.</p>
+            <p class="lt-field-msg" id="dp-avail-msg" aria-live="polite"></p>
+          </div>
+
           <div class="lt-field dp-short-field">
             <label class="lt-label" for="dp-diluent">Diluent <span class="lt-opt">optional</span></label>
             <input class="lt-input" id="dp-diluent" type="text" autocomplete="off" maxlength="60" placeholder="e.g. PBS" />
@@ -91,6 +105,7 @@
         <div class="lt-stack lt-stack--lg">
           <nav class="lt-tabs" role="tablist" aria-label="Dilution type" id="dp-mode-tabs">
             <button class="lt-tab" role="tab" type="button" id="tab-single" aria-controls="panel-single" aria-selected="true">Single</button>
+            <button class="lt-tab" role="tab" type="button" id="tab-multistep" aria-controls="panel-multistep" aria-selected="false">Multi-step</button>
             <button class="lt-tab" role="tab" type="button" id="tab-serial" aria-controls="panel-serial" aria-selected="false">Serial</button>
             <button class="lt-tab" role="tab" type="button" id="tab-custom" aria-controls="panel-custom" aria-selected="false">Custom series</button>
           </nav>
@@ -141,6 +156,67 @@
                 <p class="lt-field-msg" id="dp-v2-msg" aria-live="polite"></p>
               </div>
             </div>
+          </div>
+
+          <!-- Multi-step -->
+          <div class="lt-tabpanel lt-stack lt-stack--lg" role="tabpanel" id="panel-multistep" aria-labelledby="tab-multistep" hidden>
+            <p class="lt-help dp-panel-intro">Reach a very dilute target through intermediate dilutions when one step would need too little stock to pipette.</p>
+            <div class="lt-field" data-dp-field="mt">
+              <label class="lt-label" for="dp-mt">Target concentration</label>
+              <div class="dp-conc-row">
+                <input class="lt-input lt-input-float dp-conc-input" id="dp-mt" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dp-mt-msg" />
+                <select class="lt-select dp-unit-select" id="dp-mt-unit" aria-label="Target concentration unit"></select>
+              </div>
+              <p class="lt-field-msg" id="dp-mt-msg" aria-live="polite"></p>
+            </div>
+            <div class="lt-grid-2">
+              <div class="lt-field" data-dp-field="mvol">
+                <label class="lt-label" for="dp-mvol">Final volume needed</label>
+                <div class="dp-conc-row">
+                  <input class="lt-input lt-input-float dp-conc-input" id="dp-mvol" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dp-mvol-msg" />
+                  <div class="lt-pill-group dp-pills" id="dp-mvol-pills" aria-label="Final volume unit">
+                    <button class="lt-pill" type="button" data-value="uL">µL</button>
+                    <button class="lt-pill" type="button" data-value="mL">mL</button>
+                  </div>
+                </div>
+                <p class="lt-field-msg" id="dp-mvol-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field" data-dp-field="mover">
+                <label class="lt-label" for="dp-mover">Overage</label>
+                <div class="lt-input-group">
+                  <input class="lt-input lt-input-float" id="dp-mover" type="text" inputmode="decimal" autocomplete="off" value="10" aria-describedby="dp-mover-msg" />
+                  <span class="lt-input-addon" aria-hidden="true">%</span>
+                </div>
+                <p class="lt-field-msg" id="dp-mover-msg" aria-live="polite"></p>
+              </div>
+            </div>
+            <div class="lt-grid-3">
+              <div class="lt-field" data-dp-field="mfold">
+                <label class="lt-label" for="dp-mfold">Intermediate dilution</label>
+                <div class="lt-input-group">
+                  <span class="lt-input-addon" aria-hidden="true">1 :</span>
+                  <input class="lt-input lt-input-float" id="dp-mfold" type="text" inputmode="decimal" autocomplete="off" value="10" aria-describedby="dp-mfold-msg" />
+                </div>
+                <p class="lt-field-msg" id="dp-mfold-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field" data-dp-field="floor">
+                <label class="lt-label" for="dp-floor">Aim for at least</label>
+                <div class="lt-input-group">
+                  <input class="lt-input lt-input-float" id="dp-floor" type="text" inputmode="decimal" autocomplete="off" value="1" aria-describedby="dp-floor-msg" />
+                  <span class="lt-input-addon" aria-hidden="true">µL</span>
+                </div>
+                <p class="lt-field-msg" id="dp-floor-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field" data-dp-field="mininter">
+                <label class="lt-label" for="dp-mininter">Smallest intermediate</label>
+                <div class="lt-input-group">
+                  <input class="lt-input lt-input-float" id="dp-mininter" type="text" inputmode="decimal" autocomplete="off" value="20" aria-describedby="dp-mininter-msg" />
+                  <span class="lt-input-addon" aria-hidden="true">µL</span>
+                </div>
+                <p class="lt-field-msg" id="dp-mininter-msg" aria-live="polite"></p>
+              </div>
+            </div>
+            <p class="lt-help">“Aim for at least” and “Smallest intermediate” are remembered in this browser.</p>
           </div>
 
           <!-- Serial -->
@@ -278,6 +354,7 @@
             <div class="lt-result-value dp-hero-value" id="dp-hero-value">—</div>
             <div class="lt-result-sub" id="dp-hero-sub">Enter the stock concentration.</div>
           </div>
+          <div class="dp-choice" id="dp-choice" hidden></div>
           <div class="lt-callout" id="dp-callout" hidden></div>
           <div class="dp-alerts" id="dp-alerts" aria-live="polite"></div>
 
@@ -301,6 +378,7 @@
               <div class="dp-formula">C₁ × V₁ = C₂ × V₂ · diluent = V₂ − V₁</div>
               <div class="dp-formula">V = volume needed × (1 + overage %)</div>
               <div><strong>Serial (1:F):</strong> tubes 2…N hold <span class="dp-formula">T × (F − 1)</span> diluent and receive <span class="dp-formula">T = V ÷ (F − 1)</span> from the tube before, so each keeps V after passing T on. Tube 1 makes V + T from stock.</div>
+              <div><strong>Multi-step:</strong> the regular plan uses the fewest steps so that no draw is below “Aim for at least”; intermediates are 1:10 (editable), the last step takes the remainder, and each intermediate is made as small as allowed to save stock. <strong>Best accuracy</strong> searches up to 6 steps (intermediates 1:2–1:100) for the lowest estimated error, using ISO 8655-2:2002 Table 1 limits for P2.5, P10, P20, P100, P200 and P1000, each applied across 10–100 % of its range. Errors of the draw and diluent combine per step, and steps combine in quadrature; plans within 25 % of the best estimate count as equal and the fewest steps win.</div>
               <div><strong>Custom, serial:</strong> volumes are worked out from the last tube up; each tube makes V plus what the next tube takes. <strong>Parallel:</strong> each tube makes V straight from stock.</div>
               <div>Molar ↔ mass: g/L = mol/L × molecular weight (g/mol). 1 % w/v = 10 mg/mL. Nothing is rounded to pipette increments.</div>
             </div>

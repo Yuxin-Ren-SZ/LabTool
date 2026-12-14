@@ -9,8 +9,12 @@
  *     dpUnit(id), dpParseUnit(text), dpConvertible(from, to),
  *     dpConvert(value, from, to, { mw }), dpConvertFactor(from, to, { mw }),
  *     dpMwToGPerMol(value, unit), dpNeedsMw(from, to), dpBestUnit(value, unit)
+ *   Pipette accuracy (shared candidate, second REUSE NOTICE block):
+ *     DP_PIPETTES, dpPipetteFor(uL), dpStepError(transferUL, diluentUL),
+ *     dpPlanError(rows)
  *   Solvers:
- *     dpSolveSingle(input), dpSerialPlan(input), dpCustomPlan(input)
+ *     dpSolveSingle(input), dpSerialPlan(input), dpCustomPlan(input),
+ *     dpMultiStepPlan(input)
  *   Formatting + names:
  *     dpFormatSig(n, sig), dpFormatSci(n, sig), dpFormatConc(value, unit),
  *     dpFormatVolume(uL, sig), dpTubeName(prefix, start, index),
@@ -231,6 +235,100 @@ function dpBestUnit(value, unit) {
 
 // ═════════════════════════════════════════════════════════════════════════════
 // End of the shared-candidate block.
+// ═════════════════════════════════════════════════════════════════════════════
+
+// ═════════════════════════════════════════════════════════════════════════════
+// REUSE NOTICE — shared-candidate block: pipette accuracy model.
+//
+// Same rule as the block above (issue #29): promote it to labtools-calc.js
+// before any other tool uses it; never copy it.
+//
+// Source: ISO 8655-2:2002, Table 1 (air-displacement piston pipettes, type A):
+// maximum permissible systematic and random errors, in µL. §7.4: for a
+// variable-volume pipette the limits of its nominal (largest) volume apply to
+// every selectable volume, so the relative error grows as the volume shrinks.
+// §7.2: a nominal volume between table rows uses the next greater row, so a
+// 2.5 µL pipette uses the 5 µL row. Brand, model and calibration are not
+// considered (owner decision, D-25).
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** The lab's standard pipette set (largest volume, ISO 8655-2 limits in µL). */
+var DP_PIPETTES = [
+  { name: 'P2.5',  maxUL: 2.5,  sysUL: 0.125, randUL: 0.075 },
+  { name: 'P10',   maxUL: 10,   sysUL: 0.12,  randUL: 0.08 },
+  { name: 'P20',   maxUL: 20,   sysUL: 0.2,   randUL: 0.1 },
+  { name: 'P100',  maxUL: 100,  sysUL: 0.8,   randUL: 0.3 },
+  { name: 'P200',  maxUL: 200,  sysUL: 1.6,   randUL: 0.6 },
+  { name: 'P1000', maxUL: 1000, sysUL: 8.0,   randUL: 3.0 },
+];
+
+/** A pipette's useful range starts at 10 % of its largest volume. */
+var DP_PIPETTE_MIN_FRACTION = 0.1;
+
+/**
+ * The most accurate way to measure `uL` with DP_PIPETTES: the pipette whose
+ * useful range holds it with the lowest relative error. Volumes above the
+ * largest pipette are split into equal draws (systematic errors add,
+ * random errors add in quadrature); volumes below every range use the
+ * smallest pipette and are marked `inRange: false`.
+ * @param {number} uL
+ * @returns {{pipette: object, draws: number, errUL: number, rel: number, fill: number, inRange: boolean}|null}
+ */
+function dpPipetteFor(uL) {
+  if (!(typeof uL === 'number' && Number.isFinite(uL) && uL > 0)) return null;
+  var best = null;
+  for (var i = 0; i < DP_PIPETTES.length; i++) {
+    var p = DP_PIPETTES[i];
+    if (uL > p.maxUL * (1 + 1e-9) || uL < p.maxUL * DP_PIPETTE_MIN_FRACTION * (1 - 1e-9)) continue;
+    var e = Math.sqrt(p.sysUL * p.sysUL + p.randUL * p.randUL);
+    if (!best || e / uL < best.rel) best = { pipette: p, draws: 1, errUL: e, rel: e / uL, fill: uL / p.maxUL, inRange: true };
+  }
+  if (best) return best;
+  var big = DP_PIPETTES[DP_PIPETTES.length - 1];
+  if (uL > big.maxUL) {
+    var k = Math.ceil(uL / big.maxUL - 1e-9);
+    var sys = k * big.sysUL, rand = Math.sqrt(k) * big.randUL;
+    var ek = Math.sqrt(sys * sys + rand * rand);
+    return { pipette: big, draws: k, errUL: ek, rel: ek / uL, fill: uL / k / big.maxUL, inRange: true };
+  }
+  var small = DP_PIPETTES[0];
+  var es = Math.sqrt(small.sysUL * small.sysUL + small.randUL * small.randUL);
+  return { pipette: small, draws: 1, errUL: es, rel: es / uL, fill: uL / small.maxUL, inRange: false };
+}
+
+/**
+ * Relative error of the concentration made by one step: `transferUL` of the
+ * source plus `diluentUL` of diluent. C = C₀·t/(t+d), so
+ * (δC/C)² = (d/(t+d) · δt/t)² + (δd/(t+d))². No diluent → no change → 0.
+ * @returns {number} fraction (0.012 = 1.2 %), NaN for a missing transfer
+ */
+function dpStepError(transferUL, diluentUL) {
+  var t = transferUL, d = diluentUL;
+  if (!(t > 0)) return NaN;
+  if (!(d > 0)) return 0;
+  var et = dpPipetteFor(t).errUL, ed = dpPipetteFor(d).errUL, tot = t + d;
+  var a = d / tot * et / t, b = ed / tot;
+  return Math.sqrt(a * a + b * b);
+}
+
+/**
+ * Estimated relative error of the last tube of a chain of steps (each row:
+ * transferUL, diluentUL): step errors combine in quadrature.
+ * @param {Array<{transferUL: number, diluentUL: number}>} rows
+ * @returns {number} fraction
+ */
+function dpPlanError(rows) {
+  var sum = 0;
+  for (var i = 0; i < rows.length; i++) {
+    var e = dpStepError(rows[i].transferUL, rows[i].diluentUL);
+    if (!Number.isFinite(e)) return NaN;
+    sum += e * e;
+  }
+  return Math.sqrt(sum);
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// End of the pipette-accuracy block.
 // ═════════════════════════════════════════════════════════════════════════════
 
 var DP_EPS = 1e-9;
@@ -585,6 +683,270 @@ function dpCustomPlan(input) {
   }
   out.ok = true;
   return out;
+}
+
+// ── Multi-step dilution ─────────────────────────────────────────────────────
+
+/** Folds the best-accuracy search may use for intermediates (1:10 preferred). */
+var DP_BEST_FOLDS = [100, 50, 20, 10, 5, 2];
+var DP_BEST_MAX_STEPS = 6;
+/** Largest intermediate the best-accuracy search makes (a 1.5 mL tube). */
+var DP_MAX_INTERMEDIATE_UL = 1500;
+
+/**
+ * Regular plan folds: the fewest steps such that the last draw is ≥ floor;
+ * intermediates use `fold`, the last step takes the remainder. When a tiny
+ * final volume would push the last fold below 1, the last intermediate takes
+ * the remainder instead (1 < remainder ≤ fold).
+ * @private
+ */
+function _dpRegularFolds(D, V, floorUL, F) {
+  var fMax = floorUL > 0 ? V / floorUL : Infinity;      // largest last fold with draw ≥ floor
+  if (D <= fMax * (1 + DP_EPS)) return { inter: [], last: D };
+  var k = Math.ceil(Math.log(D / fMax) / Math.log(F) - 1e-9);
+  var inter = [];
+  for (var j = 0; j < k; j++) inter.push(F);
+  var last = D / Math.pow(F, k);
+  if (last < 2 * (1 - DP_EPS)) {
+    // Too small a final volume for a real last step at this fold: the last
+    // step takes the largest fold the floor allows (≤ 2 when the volume is
+    // tiny) and the last intermediate takes the remainder.
+    last = Math.min(fMax, 2);
+    if (fMax >= 2) last = Math.max(2, Math.min(fMax, D / Math.pow(F, k - 1) / 1.000001));
+    var rem = D / last / Math.pow(F, k - 1);
+    if (rem < 1 + DP_EPS) { inter.pop(); last = D / Math.pow(F, k - 1); }
+    else inter[k - 1] = rem;
+  }
+  return { inter: inter, last: last };
+}
+
+/**
+ * Intermediate volumes, worked out from the last step up.
+ * `pick(F, lower)` returns the total volume to make for an intermediate with
+ * fold F that must hold at least `lower` µL.
+ * @private
+ */
+function _dpChainVolumes(inter, last, V, ovFactor, pick) {
+  var totals = new Array(inter.length);
+  var nextDraw = V / last;
+  for (var j = inter.length - 1; j >= 0; j--) {
+    totals[j] = pick(inter[j], nextDraw * ovFactor, j);
+    nextDraw = totals[j] / inter[j];
+  }
+  return totals;
+}
+
+/** @private rows for a chain of intermediates (+ final tube). */
+function _dpChainRows(inter, last, totals, V, stockWork, i) {
+  var rows = [];
+  var conc = stockWork;
+  var nInter = inter.length;
+  for (var j = 0; j <= nInter; j++) {
+    var isLast = j === nInter;
+    var F = isLast ? last : inter[j];
+    var total = isLast ? V : totals[j];
+    var t = total / F;
+    conc = conc / F;
+    var next = isLast ? 0 : (j + 1 < nInter ? totals[j + 1] / inter[j + 1] : V / last);
+    rows.push({
+      name: isLast ? dpTubeName(i.prefix, i.start, 0) : 'I' + (j + 1),
+      conc: isLast ? i.target : conc,
+      source: j === 0 ? null : rows[j - 1].name,
+      transferUL: t,
+      diluentUL: total - t,
+      finalUL: isLast ? V : total - next,
+      discardUL: 0,
+      fold: F,
+      intermediate: !isLast,
+    });
+  }
+  rows.forEach(function (r) { if (Math.abs(r.diluentUL) <= r.transferUL * DP_EPS) r.diluentUL = 0; });
+  return rows;
+}
+
+/** @private Best-accuracy candidate volumes for an intermediate. */
+function _dpBestPick(F, lower, stockCap) {
+  var cap = Math.max(DP_MAX_INTERMEDIATE_UL, lower);
+  if (stockCap < cap) cap = Math.max(stockCap, lower);
+  var cands = [lower, cap];
+  DP_PIPETTES.forEach(function (p) {
+    cands.push(p.maxUL * F);                     // the draw fills a pipette
+    if (F > 1) cands.push(p.maxUL * F / (F - 1)); // the diluent fills a pipette
+  });
+  var best = lower, bestErr = Infinity;
+  cands.forEach(function (T) {
+    if (!(T >= lower * (1 - DP_EPS)) || T > cap * (1 + DP_EPS)) return;
+    var e = dpStepError(T / F, T - T / F);
+    if (e < bestErr * (1 - 1e-9) || (Math.abs(e - bestErr) <= bestErr * 1e-9 && T < best)) { bestErr = e; best = T; }
+  });
+  return best;
+}
+
+/** @private All non-increasing fold sequences (DP_BEST_FOLDS) of length ≤ maxLen. */
+function _dpFoldSequences(maxLen, maxProd) {
+  var out = [[]];
+  function rec(seq, prod, from) {
+    if (seq.length >= maxLen) return;
+    for (var k = from; k < DP_BEST_FOLDS.length; k++) {
+      var p = prod * DP_BEST_FOLDS[k];
+      if (p > maxProd * (1 + DP_EPS)) continue;
+      var next = seq.concat([DP_BEST_FOLDS[k]]);
+      out.push(next);
+      rec(next, p, k);
+    }
+  }
+  rec([], 1, 0);
+  return out;
+}
+
+/**
+ * Multi-step dilution of a stock to one target concentration.
+ *
+ * strategy 'regular' (default): the fewest steps so that no draw is below
+ * `floorUL`; intermediates 1:`fold`, the last step takes the remainder; each
+ * intermediate is made at the largest of (next draw × overage, fold × floor,
+ * `minInterUL`), so as little stock as possible is used.
+ *
+ * strategy 'best': searches 1–6 steps with intermediate folds 1:2…1:100 and
+ * picks the plan with the lowest estimated error (ISO 8655-2 model,
+ * dpPlanError), ignoring the floor. The last step dilutes at least 1:2.
+ * Plans that need more than `availableUL` of stock are skipped when another
+ * plan fits; plans within 25 % of the lowest estimate count as equal and
+ * the fewest steps, then the least stock, then more 1:10 steps win.
+ *
+ * @param {object} input
+ * @param {number} input.stock
+ * @param {string} input.stockUnit
+ * @param {number} input.target      in input.unit
+ * @param {string} input.unit
+ * @param {number} input.volumeUL    final volume needed
+ * @param {number} [input.overagePct=0]
+ * @param {number} [input.fold=10]
+ * @param {number} [input.floorUL=1]
+ * @param {number} [input.minInterUL=20]
+ * @param {number} [input.availableUL]
+ * @param {'regular'|'best'} [input.strategy='regular']
+ * @param {number} [input.mw]
+ * @param {number} [input.minUL]
+ * @param {string} [input.prefix]
+ * @param {number} [input.start]
+ * @returns {{ok, strategy, errors, unitError, unitCode, problem, rows, stockUL, diluentUL,
+ *            wasteUL, errorRel, lowVolumes, preDilution}}
+ */
+function dpMultiStepPlan(input) {
+  var i = input || {};
+  var strategy = i.strategy === 'best' ? 'best' : 'regular';
+  var errors = {};
+  var out = {
+    ok: false, strategy: strategy, errors: errors, unitError: null, unitCode: null, problem: null,
+    rows: [], stockUL: NaN, diluentUL: NaN, wasteUL: NaN, errorRel: NaN, lowVolumes: [], preDilution: null,
+  };
+  var st = _dpStockInWork(i, errors);
+  if (!st.conv.ok) { out.unitError = st.conv.error; out.unitCode = st.conv.code; }
+  var te = _dpPositive(_dpNum(i.target), 'Enter the target concentration.');
+  if (te) errors.target = te;
+  var need = _dpNeed(i, errors);
+  var F = i.fold === undefined ? 10 : _dpNum(i.fold);
+  if (Number.isNaN(F)) errors.fold = 'Enter the dilution factor for intermediates.';
+  else if (!(F > 1)) errors.fold = 'The dilution factor must be greater than 1.';
+  var floorUL = i.floorUL === undefined ? 1 : _dpNum(i.floorUL);
+  if (!(floorUL > 0)) errors.floor = 'Enter a volume greater than 0.';
+  var minInter = i.minInterUL === undefined ? 20 : _dpNum(i.minInterUL);
+  if (!(minInter >= 0)) errors.minInter = 'Enter 0 or a positive volume.';
+  if (Object.keys(errors).length || !st.conv.ok) return out;
+
+  var target = i.target;
+  if (target > st.stockWork * (1 + DP_EPS)) {
+    out.problem = 'The target is more concentrated than the stock — a dilution can’t concentrate.';
+    return out;
+  }
+  var V = need.need;
+  var ovFactor = 1 + (Number.isFinite(need.overagePct) ? need.overagePct : 0) / 100;
+  var D = st.stockWork / target;
+  var ctx = { prefix: i.prefix, start: i.start, target: target };
+  var plan;
+
+  if (strategy === 'regular') {
+    if (floorUL > 0 && V < floorUL * (1 - DP_EPS)) {
+      out.problem = 'The final volume is smaller than your minimum pipetting volume.';
+      return out;
+    }
+    var rf = _dpRegularFolds(D, V, floorUL, F);
+    var totals = _dpChainVolumes(rf.inter, rf.last, V, ovFactor, function (f, lower) {
+      return Math.max(lower, f * floorUL, minInter);
+    });
+    plan = _dpChainRows(rf.inter, rf.last, totals, V, st.stockWork, ctx);
+  } else {
+    var minPip = DP_PIPETTES[0].maxUL * DP_PIPETTE_MIN_FRACTION;
+    var search = function (avail) {
+    var cands = [];
+    _dpFoldSequences(DP_BEST_MAX_STEPS - 1, D / 2).forEach(function (seq) {
+      var prod = seq.reduce(function (a, b) { return a * b; }, 1);
+      var last = D / prod;
+      // The last step must really dilute (≥ 1:2); a lone step may be anything ≥ 1.
+      if (seq.length ? last < 2 * (1 - DP_EPS) : last < 1 - DP_EPS) return;
+      var tot = _dpChainVolumes(seq, last, V, ovFactor, function (f, lower, j) {
+        // Keep the first draw within the available stock when one is given.
+        var cap = j === 0 && avail > 0 ? avail * f : Infinity;
+        return _dpBestPick(f, Math.max(lower, minInter), cap);
+      });
+      var rows = _dpChainRows(seq, last, tot, V, st.stockWork, ctx);
+      var err = dpPlanError(rows);
+      if (!Number.isFinite(err)) return;
+      var pipettable = rows.every(function (r) {
+        return (!(r.transferUL > 0) || r.transferUL >= minPip * (1 - DP_EPS)) &&
+          (!(r.diluentUL > 0) || r.diluentUL >= minPip * (1 - DP_EPS));
+      });
+      cands.push({
+        pipettable: pipettable,
+        rows: rows, err: err, stock: rows[0].transferUL, steps: rows.length,
+        tens: seq.filter(function (f) { return f === 10; }).length,
+        fits: !(avail > 0) || rows[0].transferUL <= avail * (1 + DP_EPS),
+      });
+    });
+    return cands;
+    };
+    // Plans within the available stock; when none fits, the most accurate plan
+    // regardless (the stock check then reports the shortfall).
+    var avail = _dpNum(i.availableUL);
+    var cands = search(avail);
+    if (avail > 0 && !cands.some(function (c) { return c.fits && c.pipettable; })) cands = search(NaN);
+    var chosen = _dpPickBest(cands);
+    plan = chosen ? chosen.rows : [];
+  }
+  if (!plan.length) { out.problem = 'No plan found for this dilution.'; return out; }
+  _dpFinish(out, plan, i.minUL);
+  out.wasteUL = plan.filter(function (r) { return r.intermediate; }).reduce(function (a, r) { return a + r.finalUL; }, 0);
+  out.errorRel = dpPlanError(plan);
+  out.ok = true;
+  return out;
+}
+
+/**
+ * Best-accuracy choice. Plans whose volumes are all within a pipette's range
+ * come first, then plans that fit the available stock (each filter is
+ * dropped when nothing passes it). The error model is an estimate, so plans within
+ * DP_BEST_TOLERANCE of the lowest error count as equally accurate; among
+ * them the fewest steps win, then the least stock, then more 1:10 steps,
+ * then the lower error.
+ * @private
+ */
+var DP_BEST_TOLERANCE = 0.25;
+function _dpPickBest(cands) {
+  if (!cands.length) return null;
+  var pool = cands.filter(function (c) { return c.pipettable; });
+  if (!pool.length) pool = cands;
+  var fitting = pool.filter(function (c) { return c.fits; });
+  if (fitting.length) pool = fitting;
+  var minErr = Math.min.apply(null, pool.map(function (c) { return c.err; }));
+  pool = pool.filter(function (c) { return c.err <= minErr * (1 + DP_BEST_TOLERANCE) + 1e-12; });
+  pool.sort(function (a, b) {
+    if (a.steps !== b.steps) return a.steps - b.steps;
+    if (Math.abs(a.stock - b.stock) > Math.max(a.stock, b.stock) * 1e-9) return a.stock - b.stock;
+    if (a.tens !== b.tens) return b.tens - a.tens;
+    return a.err - b.err;
+  });
+  return pool[0];
 }
 
 // ── Formatting ──────────────────────────────────────────────────────────────

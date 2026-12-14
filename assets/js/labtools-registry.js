@@ -234,7 +234,7 @@ var LABTOOLS_REGISTRY = [
     icon: '💧',
     category: 'solutions',
     path: 'tools/dilution-planner/',
-    summary: 'C₁V₁ = C₂V₂ solver, serial and custom dilution series, with unit and molar ↔ mass conversion.',
+    summary: 'C₁V₁ = C₂V₂ solver, multi-step, serial and custom dilutions, with unit and molar ↔ mass conversion.',
     keywords: ['dilution', 'serial dilution', 'c1v1', 'c1v1=c2v2', 'stock', 'working solution', 'molarity',
                'molecular weight', 'standard curve', 'fold', 'titration', 'diluent', 'mg/ml', 'µm'],
     status: 'live',

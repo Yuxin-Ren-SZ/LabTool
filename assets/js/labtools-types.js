@@ -349,22 +349,26 @@ const DATA_TYPES = {
     name: 'Dilution plan',
     icon: '💧',
     color: '#0e7490',
-    description: 'Single, serial or custom dilution: stock, targets and the pipetting steps per tube.',
+    description: 'Single, multi-step, serial or custom dilution: stock, targets and the pipetting steps per tube.',
     producers: ['dilution-planner'],
     consumers: ['dilution-planner'],
     schema: {
       type: 'object',
       props: {
         version:  { type: 'integer', required: true },
-        mode:     { type: 'string', required: true, enum: ['single', 'serial', 'custom'] },
+        mode:     { type: 'string', required: true, enum: ['single', 'multistep', 'serial', 'custom'] },
         stock:    {
           type: 'object', required: true,
-          props: { value: { type: 'string' }, unit: { type: 'string', required: true } },
+          props: {
+            value: { type: 'string' }, unit: { type: 'string', required: true },
+            available: { type: 'object', props: { value: { type: 'string' }, unit: { type: 'string' } } },
+          },
         },
         mw:       { type: 'object', props: { value: { type: 'string' }, unit: { type: 'string' } } },
         diluent:  { type: 'string' },
         names:    { type: 'object', props: { prefix: { type: 'string' }, start: { type: 'string' } } },
         single:   { type: 'object' },
+        multistep: { type: 'object', props: { best: { type: 'boolean' } } },
         serial:   { type: 'object' },
         custom:   {
           type: 'object',
@@ -395,6 +399,7 @@ const DATA_TYPES = {
             },
             stockUL:   { type: 'number', nullable: true },
             diluentUL: { type: 'number', nullable: true },
+            errorRel:  { type: 'number', nullable: true },   // multi-step: estimated relative error
           },
         },
       },

@@ -160,7 +160,7 @@ test('custom: serial back-calculation, row errors and parallel switch', async ()
   });
 });
 
-test('low-volume threshold: warning, pre-dilution hint, remembered across reloads', async () => {
+test('low-volume threshold: warning, multi-step prompt, remembered across reloads', async () => {
   await withTool(TOOL, async (page, errors) => {
     await fresh(page);
     assert.equal(await page.evaluate(() => document.getElementById('dp-min').value), '0.1');
@@ -168,10 +168,11 @@ test('low-volume threshold: warning, pre-dilution hint, remembered across reload
     await typeInto(page, { 'dp-stock': '10', 'dp-c2': '1', 'dp-v2': '100' });   // 0.01 µL of 10 mM
     let alert = await page.evaluate(() => document.getElementById('dp-alerts').textContent);
     assert.match(alert, /One volume is below 0\.100 µL/);
-    assert.match(alert, /Pre-dilute the stock 1:10/);
+    assert.match(alert, /Plan in multiple steps/);          // replaces the single-step pre-dilution hint
+    assert.doesNotMatch(alert, /Pre-dilute/);
     await typeInto(page, { 'dp-min': '0' });
     alert = await page.evaluate(() => document.getElementById('dp-alerts').textContent);
-    assert.equal(alert, '');
+    assert.doesNotMatch(alert, /below/);                   // the 1 µL multi-step prompt is a separate setting
     await typeInto(page, { 'dp-min': '0.5' });
     await page.reload({ waitUntil: 'load' });
     await waitFor(page, (t) => !!(window.__labtoolsTestHooks && window.__labtoolsTestHooks[t]), TOOL);
@@ -261,6 +262,89 @@ test('hand-off: the tube list loads into Label Generator as a sample-list', asyn
     const st = await callHook(page, 'label-generator', 'state');
     assert.equal(st.rowCount, 3);
     assert.deepEqual(st.headers.slice(0, 3), ['Name', 'Concentration', 'Unit']);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('multi-step: Single prompts when the stock volume is too small, and carries C₂ and V₂ over', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await fresh(page);
+    await selectUnit(page, 'dp-c2-unit', 'nM');
+    await typeInto(page, { 'dp-stock': '10', 'dp-c2': '5', 'dp-v2': '200' });   // 0.0001 µL of 10 mM
+    assert.ok(await page.evaluate(() => !!document.querySelector('#dp-alerts [data-action="to-multistep"]')));
+    await click(page, '#dp-alerts [data-action="to-multistep"]');
+    const ui = await page.evaluate(() => ({
+      tab: document.getElementById('tab-multistep').getAttribute('aria-selected'),
+      mt: document.getElementById('dp-mt').value,
+      unit: document.getElementById('dp-mt-unit').value,
+      vol: document.getElementById('dp-mvol').value,
+      callout: document.getElementById('dp-callout').textContent,
+      choice: document.getElementById('dp-choice').textContent,
+    }));
+    assert.equal(ui.tab, 'true');
+    assert.deepEqual([ui.mt, ui.unit, ui.vol], ['5', 'nM', '200']);
+    assert.match(ui.callout, /Make I1: 2\.00 µL stock \+ 18\.0 µL diluent, mix\./);
+    assert.match(ui.choice, /instead of ±19 %/);
+    let st = await callHook(page, TOOL, 'state');
+    assert.equal(st.mode, 'multistep');
+    assert.equal(st.best, false);
+    assert.deepEqual(st.rows.map((r) => r.name), ['I1', 'I2', 'I3', 'I4', 'S1']);
+    assert.equal(st.stockUL, 2);
+
+    // Best accuracy plan, and back
+    await click(page, '#dp-choice [data-action="best-plan"]');
+    st = await callHook(page, TOOL, 'state');
+    assert.equal(st.best, true);
+    assert.deepEqual(st.rows.map((r) => r.fold), [100, 100, 50, 4]);
+    assert.equal(st.stockUL, 10);
+    assert.ok(st.errorRel < 0.04);
+    assert.match(await page.evaluate(() => document.getElementById('dp-choice').textContent), /Back to regular plan/);
+    await click(page, '#dp-choice [data-action="regular-plan"]');
+    assert.equal((await callHook(page, TOOL, 'state')).best, false);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('available stock: shortfall is an error in every mode; multi-step best plan stays within it', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await fresh(page);
+    await typeInto(page, { 'dp-stock': '10', 'dp-c2': '1000', 'dp-v2': '1000', 'dp-avail': '50' });   // 1 mM from 10 mM: 100 µL
+    assert.match(await page.evaluate(() => document.querySelector('#dp-alerts .lt-alert-danger')?.textContent || ''),
+      /Not enough stock.*needs 100 µL of stock; you have 50\.0 µL/);
+    await typeInto(page, { 'dp-avail': '105' });
+    assert.match(await page.evaluate(() => document.getElementById('dp-alerts').textContent), /uses 95 % of your 105 µL stock/);
+
+    await click(page, '#tab-multistep');
+    await selectUnit(page, 'dp-mt-unit', 'nM');
+    await typeInto(page, { 'dp-mt': '1', 'dp-mvol': '200', 'dp-mover': '0', 'dp-avail': '3' });
+    await click(page, '#dp-choice [data-action="best-plan"]');
+    const st = await callHook(page, TOOL, 'state');
+    assert.equal(st.best, true);
+    assert.ok(st.stockUL <= 3, String(st.stockUL));
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('multi-step: preferences persist, payload round-trips with the best plan', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await fresh(page);
+    await click(page, '#tab-multistep');
+    await typeInto(page, { 'dp-stock': '10', 'dp-mt': '5', 'dp-mvol': '200', 'dp-floor': '2', 'dp-mininter': '50' });
+    await click(page, '#dp-choice [data-action="best-plan"]');
+    const p1 = await callHook(page, TOOL, 'serialize');
+    const check = await page.evaluate((p) => window.validateWorkbenchType('dilution-plan', p), p1);
+    assert.ok(check.valid, check.errors.join('; '));
+    assert.equal(p1.mode, 'multistep');
+    assert.equal(p1.multistep.best, true);
+    assert.ok(p1.results.errorRel > 0);
+
+    await page.reload({ waitUntil: 'load' });
+    await waitFor(page, (t) => !!(window.__labtoolsTestHooks && window.__labtoolsTestHooks[t]), TOOL);
+    const prefs = await page.evaluate(() => [document.getElementById('dp-floor').value, document.getElementById('dp-mininter').value]);
+    assert.deepEqual(prefs, ['2', '50']);
+    await callHook(page, TOOL, 'reset');
+    await callHook(page, TOOL, 'apply', p1, 'dilution-plan');
+    assert.deepEqual(await callHook(page, TOOL, 'serialize'), p1);
     assert.deepEqual(errors, []);
   });
 });

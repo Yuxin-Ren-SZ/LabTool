@@ -72,3 +72,13 @@
 .dp-rows-head { align-items: center; }
 .dp-rows-head .lt-label { margin: 0; }
 .dp-rows-head .dp-unit-select { width: auto; }
+
+/* Multi-step */
+.dp-panel-intro { margin-top: calc(-1 * var(--sp-2)); }
+.dp-choice { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-subtle); }
+.dp-choice-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.dp-choice-text { font-size: var(--fs-sm); color: var(--text-secondary); }
+.dp-choice-text strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.dp-choice-note { font-size: var(--fs-xs); color: var(--text-muted); }
+.dp-table tr.dp-inter th, .dp-table tr.dp-inter td { color: var(--text-secondary); }

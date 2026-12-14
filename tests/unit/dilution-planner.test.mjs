@@ -17,6 +17,7 @@ vm.runInContext(readFileSync(join(ROOT, 'tools/dilution-planner/dilution-core.js
 const {
   dpUnit, dpParseUnit, dpConvert, dpConvertFactor, dpConvertible, dpNeedsMw, dpMwToGPerMol, dpBestUnit,
   dpSolveSingle, dpSerialPlan, dpCustomPlan, dpPreDilution, dpTubeName,
+  dpPipetteFor, dpStepError, dpPlanError, dpMultiStepPlan,
   dpFormatSig, dpFormatSci, dpFormatConc, dpFormatVolume,
 } = ctx;
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -314,4 +315,102 @@ test('formatting: sig figs, scientific, volumes and two-line concentrations', ()
   assert.equal(dpTubeName('S', 1, 0), 'S1');
   assert.equal(dpTubeName('Std-', 0, 3), 'Std-3');
   assert.equal(dpUnit('Mcells/mL').label, 'M cells/mL');
+});
+
+// ── Pipette accuracy model (ISO 8655-2:2002 Table 1) ────────────────────────
+
+test('dpPipetteFor: best pipette, ISO limits, split and out-of-range volumes', () => {
+  const p10 = dpPipetteFor(10);
+  assert.equal(p10.pipette.name, 'P10');
+  close(p10.errUL, Math.hypot(0.12, 0.08));
+  close(p10.rel, Math.hypot(0.12, 0.08) / 10);
+  assert.equal(p10.fill, 1);
+  // A 2.5 µL nominal volume uses the 5 µL row (§7.2): its limit (0.146 µL) is no
+  // tighter than a P10's (0.144 µL), so the P2.5 only wins below 1 µL (10 % of P10).
+  assert.equal(dpPipetteFor(2.5).pipette.name, 'P10');
+  assert.equal(dpPipetteFor(0.5).pipette.name, 'P2.5');
+  close(dpPipetteFor(0.5).errUL, Math.hypot(0.125, 0.075));
+  assert.equal(dpPipetteFor(15).pipette.name, 'P20');          // P20 at 75 % beats P100 at 15 %
+  assert.equal(dpPipetteFor(150).pipette.name, 'P200');
+  const big = dpPipetteFor(1500);                               // 2 × 750 µL with P1000
+  assert.equal(big.pipette.name, 'P1000');
+  assert.equal(big.draws, 2);
+  close(big.errUL, Math.hypot(16, 3 * Math.SQRT2));
+  const tiny = dpPipetteFor(0.1);                               // below 10 % of P2.5
+  assert.equal(tiny.inRange, false);
+  assert.equal(dpPipetteFor(0), null);
+});
+
+test('dpStepError / dpPlanError combine draw and diluent errors', () => {
+  // 10 µL (P10) + 90 µL (P100): (0.9 × 1.442 %)² + (0.854/100)²
+  const e = dpStepError(10, 90);
+  const expect = Math.hypot(0.9 * Math.hypot(0.12, 0.08) / 10, Math.hypot(0.8, 0.3) / 100);
+  close(e, expect);
+  assert.equal(dpStepError(50, 0), 0);                          // no diluent: concentration unchanged
+  assert.ok(Number.isNaN(dpStepError(0, 10)));
+  close(dpPlanError([{ transferUL: 10, diluentUL: 90 }, { transferUL: 10, diluentUL: 90 }]), expect * Math.SQRT2);
+});
+
+// ── Multi-step dilution ─────────────────────────────────────────────────────
+
+const MS = { stock: 10, stockUnit: 'mM', target: 5, unit: 'nM', volumeUL: 200, overagePct: 10, fold: 10,
+  floorUL: 1, minInterUL: 20, prefix: 'S', start: 1 };
+const shape = (r) => plain(r.rows.map((x) => [x.name, +x.fold.toPrecision(6), +x.transferUL.toPrecision(6), +x.diluentUL.toPrecision(6)]));
+
+test('multi-step regular: fewest 1:10 steps above the floor, smallest intermediates', () => {
+  // D = 2×10⁶, V = 220 µL. One step needs 0.00011 µL; four 1:10 intermediates
+  // leave 1:200 for the last step → 1.1 µL ≥ 1 µL. Intermediates: max(1.1 × 1.1, 10 × 1, 20) = 20 µL.
+  const r = dpMultiStepPlan({ ...MS, strategy: 'regular' });
+  assert.ok(r.ok, JSON.stringify(r.errors));
+  assert.deepEqual(shape(r), [
+    ['I1', 10, 2, 18], ['I2', 10, 2, 18], ['I3', 10, 2, 18], ['I4', 10, 2, 18], ['S1', 200, 1.1, 218.9],
+  ]);
+  assert.deepEqual(plain(r.rows.map((x) => x.source)), [null, 'I1', 'I2', 'I3', 'I4']);
+  close(r.rows[1].conc, 100000);                                // 100 µM in nM
+  assert.equal(r.rows[4].conc, 5);
+  close(r.stockUL, 2);
+  close(r.rows[3].finalUL, 20 - 1.1);                           // left over in I4
+  close(r.wasteUL, 18 * 3 + 18.9);
+  assert.ok(r.errorRel > 0.15 && r.errorRel < 0.25);            // 2 µL draws, 20 % of a P10
+});
+
+test('multi-step best accuracy: fewer, larger, full-pipette draws', () => {
+  const reg = dpMultiStepPlan({ ...MS, strategy: 'regular' });
+  const r = dpMultiStepPlan({ ...MS, strategy: 'best' });
+  assert.ok(r.ok);
+  assert.deepEqual(shape(r), [['I1', 100, 10, 990], ['I2', 100, 10, 990], ['I3', 50, 20, 980], ['S1', 4, 55, 165]]);
+  assert.ok(r.errorRel < reg.errorRel / 4);
+  assert.ok(Math.abs(r.errorRel - 0.0307) < 0.001, String(r.errorRel));
+  close(r.stockUL, 10);
+  // The final tube is exactly V × (1 + overage)
+  close(r.rows.at(-1).transferUL + r.rows.at(-1).diluentUL, 220);
+});
+
+test('multi-step best accuracy respects the available stock, else picks the best anyway', () => {
+  const D7 = { ...MS, target: 1, overagePct: 0, strategy: 'best' };   // 10 mM → 1 nM, D = 10⁷
+  const free = dpMultiStepPlan(D7);
+  assert.deepEqual(shape(free).map((x) => x[1]), [100, 100, 100, 10]);
+  close(free.stockUL, 10);
+  const capped = dpMultiStepPlan({ ...D7, availableUL: 3 });
+  assert.ok(capped.stockUL <= 3 + 1e-9, String(capped.stockUL));
+  assert.ok(capped.errorRel > free.errorRel);
+  const none = dpMultiStepPlan({ ...D7, availableUL: 0.001 });
+  assert.deepEqual(shape(none), shape(free));
+});
+
+test('multi-step: one step when enough, tiny final volumes, errors', () => {
+  const one = dpMultiStepPlan({ ...MS, target: 2, unit: 'mM', strategy: 'regular' });   // 1:5
+  assert.deepEqual(shape(one), [['S1', 5, 44, 176]]);
+  const same = dpMultiStepPlan({ ...MS, target: 10, unit: 'mM' });
+  assert.equal(same.rows.length, 1);
+  assert.equal(same.rows[0].diluentUL, 0);
+  // 5 µL final at 1:1000: the last step still dilutes (1:5, 1 µL), the last intermediate takes the remainder.
+  const tiny = dpMultiStepPlan({ ...MS, target: 10, unit: 'uM', volumeUL: 5, overagePct: 0 });
+  assert.deepEqual(shape(tiny), [['I1', 10, 2, 18], ['I2', 10, 2, 18], ['I3', 2, 10, 10], ['S1', 5, 1, 4]]);
+  assert.match(dpMultiStepPlan({ ...MS, volumeUL: 0.5, overagePct: 0 }).problem, /smaller than your minimum/);
+  assert.match(dpMultiStepPlan({ ...MS, target: 20, unit: 'mM' }).problem, /can’t concentrate/);
+  const bad = dpMultiStepPlan({ ...MS, fold: 1, floorUL: 0, minInterUL: -1, target: NaN });
+  assert.deepEqual(plain(Object.keys(bad.errors).sort()), ['floor', 'fold', 'minInter', 'target']);
+  const mw = dpMultiStepPlan({ ...MS, unit: 'ng/mL' });
+  assert.equal(mw.unitCode, 'needs-mw');
 });

@@ -1,18 +1,20 @@
 /**
  * Dilution & Serial Dilution Planner — tool wiring (tools/dilution-planner/tool.js)
  *
- * A shared stock card (C₁ + unit, molecular weight when molar meets
- * mass/volume, diluent name) and three modes: Single (solve C₁V₁ = C₂V₂ for
- * any one variable), Serial (constant fold) and Custom series (serial or
+ * A shared stock card (C₁ + unit, available volume, molecular weight when
+ * molar meets mass/volume, diluent name) and four modes: Single (solve
+ * C₁V₁ = C₂V₂ for any one variable), Multi-step (intermediates, regular or
+ * best-accuracy plan), Serial (constant fold) and Custom series (serial or
  * parallel). Pure maths lives in ./dilution-core.js (D-25).
  *
  * Storage: session autosave `labtools:dilution-planner:session:v1`; the
- * low-volume threshold is a separate browser preference
- * `labtools:dilution-planner:prefs:v1` that Workbench loads never change.
+ * low-volume threshold, planning floor and smallest intermediate are a
+ * separate browser preference `labtools:dilution-planner:prefs:v1`
+ * ({ minUL, floorUL, minInterUL }) that Workbench loads never change.
  *
  * Test contract: hooks serialize() → dilution-plan payload,
  * apply(data, 'dilution-plan'|'sample-list'|'conc-data'), state() →
- * { mode, ok, unit, rows, stockUL, diluentUL, minUL }, sampleList() →
+ * { mode, ok, unit, rows, stockUL, diluentUL, minUL, best, errorRel }, sampleList() →
  * sample-list payload | null, reset() → defaults with the session cleared;
  * #wb-save-btn / #wb-load-btn.
  */
@@ -30,21 +32,24 @@
   var num = function (v) { return labtoolsParseNumber(v); };
   var esc = labtoolsEscapeHtml;
 
-  var MODE_LABELS = { single: 'Single dilution', serial: 'Serial dilution', custom: 'Custom series' };
+  var MODE_LABELS = { single: 'Single dilution', multistep: 'Multi-step dilution', serial: 'Serial dilution', custom: 'Custom series' };
   var SOLVE_LABELS = {
     v1: 'V₁ · volume of stock', v2: 'V₂ · final volume', c2: 'C₂ · final concentration', c1: 'C₁ · stock concentration',
   };
-  var UNIT_SELECTS = ['dp-stock-unit', 'dp-c2-unit', 'dp-top-unit', 'dp-cunit'];
-  var DEFAULT_UNITS = { 'dp-stock-unit': 'mM', 'dp-c2-unit': 'uM', 'dp-top-unit': 'uM', 'dp-cunit': 'uM' };
+  var UNIT_SELECTS = ['dp-stock-unit', 'dp-c2-unit', 'dp-mt-unit', 'dp-top-unit', 'dp-cunit'];
+  var DEFAULT_UNITS = { 'dp-stock-unit': 'mM', 'dp-c2-unit': 'uM', 'dp-mt-unit': 'nM', 'dp-top-unit': 'uM', 'dp-cunit': 'uM' };
+  var PREF_DEFAULTS = { minUL: 0.1, floorUL: 1, minInterUL: 20 };
 
   // ── State not held in form fields ─────────────────────────────────────────
   var solve = 'v1';
-  var volUnits = { v1: 'uL', v2: 'uL', svol: 'uL', cvol: 'uL' };
+  var volUnits = { v1: 'uL', v2: 'uL', mvol: 'uL', svol: 'uL', cvol: 'uL', avail: 'uL' };
+  var msBest = false;           // Multi-step: best-accuracy plan chosen
   var method = 'serial';
   var customRows = blankRows(3);
   var touched = {};
   var unitTouched = {};
-  var minUL = readMinPref();
+  var prefs = readPrefs();
+  var minUL = prefs.minUL;
   var saver = null;
   var restoring = false;
   var last = null;              // { mode, unit, res, rows, ok }
@@ -95,7 +100,7 @@
     var su = unitOf('dp-stock-unit');
     var s = dpUnit(su);
     if (!s) return;
-    ['dp-c2-unit', 'dp-top-unit', 'dp-cunit'].forEach(function (id) {
+    ['dp-c2-unit', 'dp-mt-unit', 'dp-top-unit', 'dp-cunit'].forEach(function (id) {
       if (unitTouched[id]) return;
       var t = dpUnit(unitOf(id));
       if (!t || t.family !== s.family) setUnit(id, su);
@@ -158,24 +163,36 @@
     refresh();
   }
 
-  // ── Low-volume threshold (browser preference) ─────────────────────────────
-  function readMinPref() {
-    var p = labtoolsStore.get(PREFS_KEY, null);
-    var v = p && typeof p.minUL === 'number' && Number.isFinite(p.minUL) && p.minUL >= 0 ? p.minUL : DEFAULT_MIN_UL;
-    return v;
+  // ── Browser preferences: low-volume threshold, planning floor, smallest intermediate ──
+  function readPrefs() {
+    var p = labtoolsStore.get(PREFS_KEY, null) || {};
+    var ok = function (v, positive) { return typeof v === 'number' && Number.isFinite(v) && (positive ? v > 0 : v >= 0); };
+    return {
+      minUL: ok(p.minUL) ? p.minUL : PREF_DEFAULTS.minUL,
+      floorUL: ok(p.floorUL, true) ? p.floorUL : PREF_DEFAULTS.floorUL,
+      minInterUL: ok(p.minInterUL) ? p.minInterUL : PREF_DEFAULTS.minInterUL,
+    };
   }
-  $('dp-min').value = String(minUL);
-  $('dp-min').addEventListener('input', function () {
-    var t = $('dp-min').value.trim();
-    var n = t === '' ? NaN : num(t);
-    var bad = !Number.isFinite(n) || n < 0;
-    setFieldMsg($('dp-min-field'), $('dp-min-msg'), bad ? 'Enter 0 or a positive volume.' : '', 'invalid');
-    if (!bad) {
-      minUL = n;
-      labtoolsStore.set(PREFS_KEY, { minUL: n });
-      renderResult();
-    }
-  });
+  function writePrefs() { labtoolsStore.set(PREFS_KEY, prefs); }
+
+  /** Bind a preference field: valid input is stored at once; invalid input shows a message. */
+  function bindPref(id, key, positive, onValid) {
+    var el = $(id);
+    el.value = String(prefs[key]);
+    el.addEventListener('input', function () {
+      var t = el.value.trim();
+      var n = t === '' ? NaN : num(t);
+      var bad = !Number.isFinite(n) || (positive ? n <= 0 : n < 0);
+      setFieldMsg(el.closest('.lt-field'), $(id + '-msg'), bad ? (positive ? 'Enter a volume greater than 0.' : 'Enter 0 or a positive volume.') : '', 'invalid');
+      if (bad) return;
+      prefs[key] = n;
+      writePrefs();
+      onValid();
+    });
+  }
+  bindPref('dp-min', 'minUL', false, function () { minUL = prefs.minUL; renderResult(); });
+  bindPref('dp-floor', 'floorUL', true, function () { refresh(); });
+  bindPref('dp-mininter', 'minInterUL', false, function () { refresh(); });
 
   // ── Custom rows editor ────────────────────────────────────────────────────
   function renderRows() {
@@ -242,8 +259,8 @@
   $('dp-add-row').addEventListener('click', addRow);
 
   // ── Inputs ────────────────────────────────────────────────────────────────
-  var FIELD_IDS = ['dp-stock', 'dp-mw', 'dp-diluent', 'dp-c2', 'dp-v1', 'dp-v2', 'dp-top', 'dp-fold', 'dp-count',
-    'dp-svol', 'dp-sover', 'dp-cvol', 'dp-cover', 'dp-prefix', 'dp-start'];
+  var FIELD_IDS = ['dp-stock', 'dp-avail', 'dp-mw', 'dp-diluent', 'dp-c2', 'dp-v1', 'dp-v2', 'dp-mt', 'dp-mvol', 'dp-mover',
+    'dp-mfold', 'dp-top', 'dp-fold', 'dp-count', 'dp-svol', 'dp-sover', 'dp-cvol', 'dp-cover', 'dp-prefix', 'dp-start'];
   FIELD_IDS.forEach(function (id) {
     $(id).addEventListener('input', function () { touched[id.slice(3)] = true; refresh(); });
   });
@@ -269,9 +286,17 @@
     return Number.isFinite(n) ? n : 1;
   }
   function workUnit(m) {
-    return m === 'serial' ? unitOf('dp-top-unit') : m === 'custom' ? unitOf('dp-cunit') : unitOf('dp-c2-unit');
+    return m === 'serial' ? unitOf('dp-top-unit') : m === 'custom' ? unitOf('dp-cunit')
+      : m === 'multistep' ? unitOf('dp-mt-unit') : unitOf('dp-c2-unit');
   }
   function mwGPerMol() { return dpMwToGPerMol(num($('dp-mw').value), $('dp-mw-unit').value); }
+  /** Available stock (µL), NaN when blank or invalid. */
+  function availUL() {
+    var t = $('dp-avail').value.trim();
+    if (!t) return NaN;
+    var n = num(t);
+    return n > 0 ? n * DP_VOL_UNITS[volUnits.avail].factor : NaN;
+  }
   function overage(id) {
     var t = $(id).value.trim();
     return t === '' ? 0 : num(t);
@@ -298,6 +323,18 @@
           transferUL: res.values.v1UL, diluentUL: res.diluentUL, finalUL: res.values.v2UL, discardUL: 0,
         }];
       }
+    } else if (m === 'multistep') {
+      var msIn = Object.assign({
+        stock: stock, stockUnit: stockUnit, unit: unit, target: num($('dp-mt').value), volumeUL: volUL('mvol'),
+        overagePct: overage('dp-mover'), fold: num($('dp-mfold').value), floorUL: prefs.floorUL,
+        minInterUL: prefs.minInterUL, availableUL: availUL(),
+      }, common);
+      var reg = dpMultiStepPlan(Object.assign({ strategy: 'regular' }, msIn));
+      var bst = dpMultiStepPlan(Object.assign({ strategy: 'best' }, msIn));
+      res = msBest && bst.ok ? bst : reg;
+      res.regular = reg;
+      res.best = bst;
+      rows = res.ok ? res.rows : [];
     } else if (m === 'serial') {
       var topRaw = $('dp-top').value.trim();
       res = dpSerialPlan(Object.assign({
@@ -366,6 +403,7 @@
     var map;
     if (m === 'single') map = { c2: 'c2', v1: 'v1', v2: 'v2' };
     else if (m === 'serial') map = { top: 'top', fold: 'fold', count: 'count', volume: 'svol', overage: 'sover' };
+    else if (m === 'multistep') map = { target: 'mt', volume: 'mvol', overage: 'mover', fold: 'mfold' };
     else map = { volume: 'cvol', overage: 'cover' };
     Object.keys(map).forEach(function (k) {
       var f = map[k];
@@ -373,6 +411,10 @@
       var show = touched[f] ? (e[k] || '') : '';
       setFieldMsg(document.querySelector('[data-dp-field="' + f + '"]'), $('dp-' + f + '-msg'), show, 'invalid');
     });
+
+    var at = $('dp-avail').value.trim();
+    setFieldMsg(document.querySelector('[data-dp-field="avail"]'), $('dp-avail-msg'),
+      at && !(num(at) > 0) ? 'Enter a volume greater than 0, or leave blank.' : '', 'invalid');
 
     if (m === 'serial') {
       var help = 'Leave blank to start at stock ÷ dilution factor.';
@@ -402,6 +444,7 @@
   }
 
   function fmtVol(uL) { return dpFormatVolume(uL); }
+  function fmtPct(rel) { return Number.isFinite(rel) ? dpFormatSig(rel * 100, 2) + ' %' : '—'; }
   function concMain(v, unit) { return dpFormatConc(v, unit).main; }
   function diluentName() { return $('dp-diluent').value.trim() || 'diluent'; }
   function isLow(uL) { return minUL > 0 && uL > 0 && uL < minUL * (1 - 1e-9); }
@@ -412,7 +455,8 @@
     if (!unitOf('dp-stock-unit')) return 'Choose the stock unit.';
     if (c.stockErr) return c.stockErr;
     var order = c.mode === 'single' ? ['c2', 'v1', 'v2'] : c.mode === 'serial'
-      ? ['top', 'fold', 'count', 'volume', 'overage'] : ['volume', 'overage', 'rows'];
+      ? ['top', 'fold', 'count', 'volume', 'overage']
+      : c.mode === 'multistep' ? ['target', 'volume', 'overage', 'fold', 'floor', 'minInter'] : ['volume', 'overage', 'rows'];
     for (var i = 0; i < order.length; i++) {
       if (!e[order[i]]) continue;
       if (c.mode === 'single') return 'Enter ' + SOLVE_LABELS[order[i]].split(' · ')[0] + ' (' + SOLVE_LABELS[order[i]].split(' · ')[1] + ').';
@@ -451,7 +495,12 @@
       }
     } else {
       label = 'Stock needed';
-      if (c.ok) {
+      if (c.ok && c.mode === 'multistep') {
+        value = fmtVol(res.stockUL);
+        var ns = res.rows.length;
+        sub = ns + ' step' + (ns === 1 ? '' : 's') + ' · ≈ ±' + fmtPct(res.errorRel) + ' · + ' + fmtVol(res.diluentUL) + ' ' +
+          diluentName() + ' in total' + (res.wasteUL > 0 ? ' · ' + fmtVol(res.wasteUL) + ' left in intermediates' : '');
+      } else if (c.ok) {
         value = fmtVol(res.stockUL);
         var n = res.rows.length;
         sub = '+ ' + fmtVol(res.diluentUL) + ' ' + diluentName() + ' in total · ' + n + ' tube' + (n === 1 ? '' : 's') +
@@ -478,6 +527,14 @@
       if (r.diluentUL <= 0) return ['Use the stock as is: ' + b(fmtVol(r.finalUL)) + ' at ' + b(concMain(r.conc, c.unit)) + '.'];
       return ['Add ' + b(fmtVol(r.diluentUL)) + ' ' + dil + ' to ' + b(fmtVol(r.transferUL)) + ' stock → ' +
         b(fmtVol(r.finalUL)) + ' at ' + b(concMain(r.conc, c.unit)) + '.'];
+    }
+    if (c.mode === 'multistep') {
+      return rows.map(function (r) {
+        var src = r.source === null ? 'stock' : 'of ' + b(r.source);
+        return r.diluentUL > 0
+          ? 'Make ' + b(r.name) + ': ' + b(fmtVol(r.transferUL)) + ' ' + src + ' + ' + b(fmtVol(r.diluentUL)) + ' ' + dil + ', mix.'
+          : 'Put ' + b(fmtVol(r.transferUL)) + ' ' + src + ' in ' + b(r.name) + '.';
+      });
     }
     var lines = [];
     var parallel = c.mode === 'custom' && method === 'parallel';
@@ -522,7 +579,32 @@
     if (res.unitError && res.unitCode === 'incompatible') box.appendChild(alertEl('danger', esc(res.unitError)));
     else if (res.unitError && res.unitCode === 'needs-mw' && !c.stockErr) box.appendChild(alertEl('warn', esc(res.unitError)));
     if (res.problem && (c.mode !== 'single' || (Number.isFinite(res.value) && res.value > 0))) box.appendChild(alertEl('danger', esc(res.problem)));
+    // Regular multi-step plan impossible but the best-accuracy one exists: the
+    // choice box offers it, so the problem stays as stated above.
     if (!c.ok || !c.rows.length) return;
+
+    // Available stock (all modes)
+    var avail = availUL();
+    var needed = c.mode === 'single' ? c.rows[0].transferUL : res.stockUL;
+    if (avail > 0 && needed > 0) {
+      if (needed > avail * (1 + 1e-9)) {
+        box.appendChild(alertEl('danger', '<div class="lt-alert-title">Not enough stock</div><div>This needs ' +
+          esc(fmtVol(needed)) + ' of stock; you have ' + esc(fmtVol(avail)) + '.</div>'));
+      } else if (needed >= avail * 0.9) {
+        box.appendChild(alertEl('warn', 'This uses ' + esc(String(Math.round(needed / avail * 100))) + ' % of your ' +
+          esc(fmtVol(avail)) + ' stock.'));
+      }
+    }
+
+    // Single: too little stock to pipette accurately → offer Multi-step
+    var prompt = c.mode === 'single' && c.rows[0].transferUL < prefs.floorUL * (1 - 1e-9);
+    if (prompt) {
+      box.appendChild(alertEl('warn', '<div class="lt-alert-title">Too little stock to pipette accurately</div>' +
+        '<div>This needs ' + esc(fmtVol(c.rows[0].transferUL)) + ' of stock.</div>' +
+        '<div class="lt-alert-actions"><button class="lt-btn lt-btn-secondary lt-btn-sm" type="button" data-action="to-multistep">' +
+        'Plan in multiple steps →</button></div>'));
+    }
+
     var low = [];
     c.rows.forEach(function (r) {
       if (isLow(r.transferUL)) low.push(r.name + ' · ' + (r.source === null ? 'stock' : 'transfer') + ' ' + fmtVol(r.transferUL));
@@ -532,7 +614,9 @@
       var html = '<div class="lt-alert-title">' + esc(low.length === 1 ? 'One volume is below ' : low.length + ' volumes are below ') +
         esc(fmtVol(minUL)) + '</div><div>' + esc(low.join('; ')) + '.</div>';
       var pd = res.preDilution;
-      if (pd) {
+      if (prompt || c.mode === 'multistep') {
+        // The multi-step prompt (or plan) already deals with it.
+      } else if (pd) {
         html += '<div>Pre-dilute the stock <strong>1:' + esc(String(pd.fold)) + '</strong> (to ' + esc(concMain(pd.conc, c.unit)) +
           ') first, then take ' + esc(fmtVol(pd.volUL)) + ' of it instead.</div>';
       } else {
@@ -562,13 +646,15 @@
     if (!show) { tb.innerHTML = ''; return; }
     tb.innerHTML = c.rows.map(function (r) {
       var anyLow = isLow(r.transferUL) || isLow(r.diluentUL);
-      return '<tr' + (anyLow ? ' class="is-warn"' : '') + '>' +
+      var cls = [anyLow ? 'is-warn' : '', r.intermediate ? 'dp-inter' : ''].filter(Boolean).join(' ');
+      return '<tr' + (cls ? ' class="' + cls + '"' : '') + '>' +
         '<th scope="row">' + esc(r.name) + '</th>' +
         '<td>' + concCell(r.conc, c.unit) + '</td>' +
         '<td>' + esc(r.source === null ? 'Stock' : r.source) + '</td>' +
         volCell(r.transferUL) + volCell(r.diluentUL) +
         '<td class="num">' + esc(fmtVol(r.finalUL)) +
-          (r.discardUL > 0 ? '<span class="dp-note">after discarding ' + esc(fmtVol(r.discardUL)) + '</span>' : '') + '</td>' +
+          (r.discardUL > 0 ? '<span class="dp-note">after discarding ' + esc(fmtVol(r.discardUL)) + '</span>' : '') +
+          (r.intermediate ? '<span class="dp-note">left over</span>' : '') + '</td>' +
         '</tr>';
     }).join('');
   }
@@ -622,9 +708,68 @@
       parts.join('') + '</svg>' + (caption ? '<p class="lt-help">' + esc(caption) + '</p>' : '');
   }
 
+  function planKey(rows) {
+    return rows.map(function (r) { return r.transferUL.toPrecision(6) + '/' + r.diluentUL.toPrecision(6); }).join('|');
+  }
+
+  /** Multi-step: offer the best-accuracy plan, or a way back to the regular one. */
+  function renderChoice(c) {
+    var box = $('dp-choice');
+    var res = c.res;
+    var reg = res.regular, bst = res.best;
+    var show = c.mode === 'multistep' && bst && bst.ok && (msBest || !reg.ok || planKey(reg.rows) !== planKey(bst.rows));
+    box.hidden = !show;
+    if (!show) { box.innerHTML = ''; return; }
+    var note = '<p class="dp-choice-note">Picks volumes near the top of P2.5, P10, P20, P100, P200 and P1000, where pipettes ' +
+      'are most accurate (ISO 8655-2 limits). Brand and calibration are not considered.</p>';
+    var html;
+    if (msBest) {
+      html = '<div class="dp-choice-row"><span class="dp-choice-text">Showing the <strong>best accuracy plan</strong> · ≈ ±' +
+        esc(fmtPct(bst.errorRel)) + ' · ' + esc(fmtVol(bst.stockUL)) + ' stock</span>' +
+        '<button class="lt-btn lt-btn-ghost lt-btn-sm" type="button" data-action="regular-plan">Back to regular plan</button></div>';
+    } else {
+      var gain = reg.ok
+        ? '≈ ±<strong>' + esc(fmtPct(bst.errorRel)) + '</strong> instead of ±' + esc(fmtPct(reg.errorRel)) + ' · uses <strong>' +
+          esc(fmtVol(bst.stockUL)) + '</strong> stock instead of ' + esc(fmtVol(reg.stockUL))
+        : '≈ ±<strong>' + esc(fmtPct(bst.errorRel)) + '</strong> · uses <strong>' + esc(fmtVol(bst.stockUL)) + '</strong> stock';
+      html = '<div class="dp-choice-row"><span class="dp-choice-text">' + gain + '</span>' +
+        '<button class="lt-btn lt-btn-secondary lt-btn-sm" type="button" data-action="best-plan">Best accuracy plan</button></div>';
+    }
+    box.innerHTML = html + note;
+  }
+
+  $('dp-choice').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-action]');
+    if (!b) return;
+    msBest = b.dataset.action === 'best-plan';
+    refresh();
+    var next = $('dp-choice').querySelector('[data-action]');
+    if (next) next.focus();
+  });
+
+  /** Single → Multi-step, carrying C₂ (with its unit) and V₂. */
+  function toMultistep() {
+    var v = last && last.res && last.res.values;
+    if (!v) return;
+    $('dp-mt').value = trimNum(v.c2);
+    setUnit('dp-mt-unit', unitOf('dp-c2-unit'));
+    unitTouched['dp-mt-unit'] = true;
+    volUnits.mvol = volUnits.v2;
+    volSegs.mvol.set(volUnits.mvol, { silent: true });
+    $('dp-mvol').value = trimNum(v.v2UL / DP_VOL_UNITS[volUnits.mvol].factor);
+    touched.mt = touched.mvol = true;
+    msBest = false;
+    tabs.select('multistep', { focus: true });
+    refresh();
+  }
+  $('dp-alerts').addEventListener('click', function (e) {
+    if (e.target.closest('[data-action="to-multistep"]')) toMultistep();
+  });
+
   function renderResult() {
     if (!last) return;
     renderHero(last);
+    renderChoice(last);
     renderCallout(last);
     renderAlerts(last);
     renderTable(last);
@@ -677,6 +822,7 @@
     if (!$('dp-mw-field').hidden && $('dp-mw').value.trim()) meta.push('MW: ' + $('dp-mw').value.trim() + ' ' + $('dp-mw-unit').value);
     meta.push('Diluent: ' + diluentName());
     if (c.mode === 'serial') meta.push('1:' + $('dp-fold').value.trim() + ' × ' + c.rows.length + ' tubes');
+    if (c.mode === 'multistep') meta.push((msBest ? 'Best accuracy plan' : 'Regular plan') + ', ' + c.rows.length + ' steps, ≈ ±' + fmtPct(c.res.errorRel));
     if (c.mode === 'custom') meta.push(method === 'parallel' ? 'Each tube from stock' : 'Serial, each from the tube before');
     var steps = benchSteps(c);
     var html = '<h2>' + esc(MODE_LABELS[c.mode]) + '</h2>' +
@@ -709,7 +855,7 @@
     return {
       version: 1,
       mode: c.mode,
-      stock: { value: $('dp-stock').value, unit: unitOf('dp-stock-unit') },
+      stock: { value: $('dp-stock').value, unit: unitOf('dp-stock-unit'), available: vol('avail') },
       mw: { value: $('dp-mw').value, unit: $('dp-mw-unit').value },
       diluent: $('dp-diluent').value,
       names: { prefix: $('dp-prefix').value, start: $('dp-start').value },
@@ -717,6 +863,10 @@
         solve: solve,
         c2: { value: $('dp-c2').value, unit: unitOf('dp-c2-unit') },
         v1: vol('v1'), v2: vol('v2'),
+      },
+      multistep: {
+        target: { value: $('dp-mt').value, unit: unitOf('dp-mt-unit') },
+        volume: vol('mvol'), overage: $('dp-mover').value, fold: $('dp-mfold').value, best: msBest,
       },
       serial: {
         top: { value: $('dp-top').value, unit: unitOf('dp-top-unit') },
@@ -737,6 +887,7 @@
         }),
         stockUL: c.mode === 'single' ? c.rows[0].transferUL : c.res.stockUL,
         diluentUL: c.mode === 'single' ? c.rows[0].diluentUL : c.res.diluentUL,
+        errorRel: c.mode === 'multistep' && Number.isFinite(c.res.errorRel) ? c.res.errorRel : null,
       } : null,
     };
   }
@@ -757,6 +908,7 @@
       var s = p.stock || {};
       $('dp-stock').value = typeof s.value === 'string' ? s.value : '';
       setUnit('dp-stock-unit', s.unit);
+      applyVol('avail', s.available);
       var mw = p.mw || {};
       $('dp-mw').value = typeof mw.value === 'string' ? mw.value : '';
       $('dp-mw-unit').value = DP_MW_UNITS[mw.unit] ? mw.unit : 'g/mol';
@@ -772,6 +924,15 @@
       $('dp-c2').value = typeof c2.value === 'string' ? c2.value : '';
       setUnit('dp-c2-unit', c2.unit);
       ['v1', 'v2'].forEach(function (f) { applyVol(f, si[f]); });
+
+      var ms = p.multistep || {};
+      var mt = ms.target || {};
+      $('dp-mt').value = typeof mt.value === 'string' ? mt.value : '';
+      setUnit('dp-mt-unit', mt.unit);
+      applyVol('mvol', ms.volume);
+      $('dp-mover').value = typeof ms.overage === 'string' ? ms.overage : '10';
+      $('dp-mfold').value = typeof ms.fold === 'string' ? ms.fold : '10';
+      msBest = ms.best === true;
 
       var se = p.serial || {};
       var top = se.top || {};
@@ -797,7 +958,8 @@
       renderRows();
 
       touched = {};
-      ['stock', 'mw', 'c2', 'v1', 'v2', 'top', 'fold', 'count', 'svol', 'sover', 'cvol', 'cover'].forEach(function (f) {
+      ['stock', 'avail', 'mw', 'c2', 'v1', 'v2', 'mt', 'mvol', 'mover', 'mfold', 'top', 'fold', 'count', 'svol', 'sover',
+        'cvol', 'cover'].forEach(function (f) {
         var el = $('dp-' + f);
         touched[f] = !!(el && el.value.trim());
       });
@@ -805,7 +967,7 @@
       unitTouched = {};
       UNIT_SELECTS.forEach(function (id) { unitTouched[id] = true; });
 
-      var m = ['single', 'serial', 'custom'].indexOf(p.mode) !== -1 ? p.mode : 'single';
+      var m = ['single', 'multistep', 'serial', 'custom'].indexOf(p.mode) !== -1 ? p.mode : 'single';
       var done = tabs.select(m);
       refresh();
       return Promise.resolve(done).then(function () { restoring = false; refresh(); }, function () { restoring = false; });
@@ -935,6 +1097,8 @@
         stockUL: c.mode === 'single' ? (c.rows[0] ? c.rows[0].transferUL : null) : (c.ok ? c.res.stockUL : null),
         diluentUL: c.mode === 'single' ? (c.rows[0] ? c.rows[0].diluentUL : null) : (c.ok ? c.res.diluentUL : null),
         minUL: minUL,
+        best: msBest,
+        errorRel: c.mode === 'multistep' && c.ok ? c.res.errorRel : null,
       };
     },
   });
@@ -943,7 +1107,8 @@
   function getState() {
     var p = serializePlan();
     delete p.results;
-    var empty = !p.stock.value.trim() && !p.mw.value.trim() && !p.diluent.trim() &&
+    var empty = !p.stock.value.trim() && !p.stock.available.value.trim() && !p.mw.value.trim() && !p.diluent.trim() &&
+      !p.multistep.target.value.trim() && !p.multistep.volume.value.trim() &&
       !p.single.c2.value.trim() && !p.single.v1.value.trim() && !p.single.v2.value.trim() &&
       !p.serial.top.value.trim() && !p.serial.volume.value.trim() && !p.custom.volume.value.trim() &&
       p.custom.rows.every(function (r) { return !r.name.trim() && !r.conc.trim(); });
@@ -952,9 +1117,10 @@
 
   var DEFAULT_STATE = {
     version: 1, mode: 'single',
-    stock: { value: '', unit: 'mM' }, mw: { value: '', unit: 'g/mol' }, diluent: '',
+    stock: { value: '', unit: 'mM', available: { value: '', unit: 'uL' } }, mw: { value: '', unit: 'g/mol' }, diluent: '',
     names: { prefix: 'S', start: '1' },
     single: { solve: 'v1', c2: { value: '', unit: 'uM' }, v1: { value: '', unit: 'uL' }, v2: { value: '', unit: 'uL' } },
+    multistep: { target: { value: '', unit: 'nM' }, volume: { value: '', unit: 'uL' }, overage: '10', fold: '10', best: false },
     serial: { top: { value: '', unit: 'uM' }, fold: '2', count: '6', volume: { value: '', unit: 'uL' }, overage: '10', discardLast: true },
     custom: { unit: 'uM', method: 'serial', volume: { value: '', unit: 'uL' }, overage: '10', rows: [] },
   };
@@ -970,7 +1136,7 @@
     if (!getState()) { resetAll(); return; }
     labtoolsConfirmDialog({
       title: 'Reset the Dilution Planner?',
-      message: 'Clears the stock and all three dilution modes. Your low-volume threshold is kept.',
+      message: 'Clears the stock and every dilution mode. Your pipetting preferences are kept.',
       confirmText: 'Reset',
       danger: true,
     }).then(function (ok) {
