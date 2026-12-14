@@ -1,0 +1,74 @@
+/* Dilution Planner only (prefix: dp-) */
+
+.dp-conc-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.dp-conc-row > .dp-conc-input { flex: 1 1 140px; width: auto; min-width: 0; }
+.dp-conc-row > .dp-unit-select { flex: 0 1 150px; width: auto; }
+.dp-conc-row > .lt-pill-group { margin-top: 0; }
+.dp-pills .lt-pill { min-height: 28px; padding: 2px 10px; font-size: var(--fs-xs); }
+.dp-short-field { max-width: 320px; }
+.dp-span-2 { grid-column: 1 / -1; margin-top: calc(-1 * var(--sp-2)); }
+.dp-equation { font-family: var(--font-mono); font-size: var(--fs-md); font-weight: 700; color: var(--blue-dark); }
+
+.dp-conc-input.dp-solved {
+  background: var(--green-bg); border-color: var(--green-border); color: var(--green-dark); font-weight: 700;
+}
+
+/* Custom-series rows editor */
+.dp-rows-table td { vertical-align: middle; }
+.dp-rows-table .dp-row-num { width: 2.5em; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.dp-rows-table .lt-table-input { min-width: 80px; }
+.dp-rows-table .dp-row-remove { width: 1%; }
+.dp-rows-table tr.is-bad input[data-field="conc"] { border-color: var(--red-dark); }
+.dp-row-err { display: block; margin-top: 2px; font-size: var(--fs-xs); color: var(--red-dark); }
+
+/* Result */
+.dp-hero-value { font-size: clamp(1.75rem, 1.1rem + 2.2vw, 2.5rem); overflow-wrap: anywhere; }
+.dp-alerts { display: flex; flex-direction: column; gap: var(--sp-2); }
+.dp-alerts:empty { display: none; }
+.dp-callout-line + .dp-callout-line { margin-top: var(--sp-1); }
+.dp-steps { margin: 0; padding-left: var(--sp-5); }
+.dp-tubes-card { margin-top: var(--sp-6); }
+.dp-table td, .dp-table th { vertical-align: top; }
+.dp-table .dp-conc-main { display: block; font-weight: 600; white-space: nowrap; }
+.dp-table .dp-conc-sub { display: block; font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; }
+.dp-table .dp-note { display: block; font-size: var(--fs-xs); color: var(--text-muted); }
+.dp-table td.dp-low { color: var(--yellow-dark); font-weight: 700; }
+.dp-low-mark { margin-left: 2px; }
+.dp-min-field { max-width: 360px; }
+.dp-min-group { max-width: 180px; }
+.dp-formula-list { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); }
+.dp-formula { font-family: var(--font-mono); color: var(--text); }
+
+/* Tube strip (SVG) */
+.dp-strip-wrap { overflow-x: auto; padding-bottom: var(--sp-1); }
+.dp-strip { display: block; height: auto; }
+.dp-strip .dp-tube-body { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.5; }
+.dp-strip .dp-tube-fill { fill: var(--blue-dark); }
+.dp-strip .dp-stock-fill { fill: var(--text-secondary); }
+.dp-strip .dp-tube-name { font-size: 11px; font-weight: 700; fill: var(--text); }
+.dp-strip .dp-tube-conc { font-size: 10px; fill: var(--text-secondary); }
+.dp-strip .dp-arrow { stroke: var(--text-muted); stroke-width: 1.5; fill: none; }
+.dp-strip .dp-arrow-head { fill: var(--text-muted); }
+.dp-strip .dp-arrow-label { font-size: 9.5px; fill: var(--text-secondary); }
+
+/* Workbench sample picker dialog */
+.dp-pick-list { display: flex; flex-direction: column; gap: var(--sp-2); max-height: 50vh; overflow: auto; }
+.dp-pick-list .lt-btn { justify-content: space-between; text-align: left; }
+.dp-pick-conc { font-variant-numeric: tabular-nums; color: var(--text-secondary); font-weight: 400; }
+
+/* Bench sheet (print only) */
+.dp-sheet { font-size: 11pt; color: var(--text); }
+.dp-sheet h2 { font-size: 16pt; margin-bottom: 4pt; }
+.dp-sheet h3 { font-size: 12pt; margin: 14pt 0 6pt; }
+.dp-sheet-meta { color: var(--text-secondary); margin-bottom: 8pt; }
+.dp-sheet table { width: 100%; border-collapse: collapse; }
+.dp-sheet th, .dp-sheet td { border: 1px solid var(--border-strong); padding: 4pt 6pt; text-align: left; vertical-align: top; }
+.dp-sheet .num { text-align: right; font-variant-numeric: tabular-nums; }
+.dp-sheet .dp-box { width: 18pt; text-align: center; }
+.dp-sheet ol { margin: 0; padding-left: 16pt; }
+.dp-sheet li + li { margin-top: 3pt; }
+.dp-sheet-notes { margin-top: 14pt; min-height: 60pt; border: 1px solid var(--border-strong); padding: 6pt; color: var(--text-muted); }
+
+.dp-rows-head { align-items: center; }
+.dp-rows-head .lt-label { margin: 0; }
+.dp-rows-head .dp-unit-select { width: auto; }

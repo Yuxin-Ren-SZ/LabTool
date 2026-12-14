@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "mode": "serial",
+  "stock": { "value": "1", "unit": "mg/mL" },
+  "mw": { "value": "", "unit": "g/mol" },
+  "diluent": "PBS",
+  "names": { "prefix": "S", "start": "1" },
+  "single": {
+    "solve": "v1",
+    "c2": { "value": "", "unit": "ug/mL" },
+    "v1": { "value": "", "unit": "uL" },
+    "v2": { "value": "", "unit": "uL" }
+  },
+  "serial": {
+    "top": { "value": "500", "unit": "ug/mL" },
+    "fold": "2", "count": "3",
+    "volume": { "value": "100", "unit": "uL" },
+    "overage": "0", "discardLast": true
+  },
+  "custom": {
+    "unit": "ug/mL", "method": "serial",
+    "volume": { "value": "", "unit": "uL" }, "overage": "10",
+    "rows": [{ "name": "", "conc": "" }]
+  },
+  "results": {
+    "unit": "ug/mL",
+    "rows": [
+      { "name": "S1", "conc": 500, "source": null, "transferUL": 100, "diluentUL": 100, "finalUL": 100, "discardUL": 0 },
+      { "name": "S2", "conc": 250, "source": "S1", "transferUL": 100, "diluentUL": 100, "finalUL": 100, "discardUL": 0 },
+      { "name": "S3", "conc": 125, "source": "S2", "transferUL": 100, "diluentUL": 100, "finalUL": 100, "discardUL": 100 }
+    ],
+    "stockUL": 100,
+    "diluentUL": 300
+  }
+}

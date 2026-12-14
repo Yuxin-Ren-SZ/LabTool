@@ -159,8 +159,9 @@ const DATA_TYPES = {
     icon: '🧪',
     color: '#57a85a',
     description: 'Named samples with concentration and optional purity ratios.',
-    producers: ['rt-calc', 'cell-count'],
-    consumers: ['qpcr-analysis', 'seeding-calc', 'rt-calc', 'label-generator', 'qpcr-plate-planner'],
+    producers: ['rt-calc', 'cell-count', 'dilution-planner'],
+    consumers: ['qpcr-analysis', 'seeding-calc', 'rt-calc', 'label-generator', 'qpcr-plate-planner',
+                'dilution-planner'],
     schema: {
       type: 'object',
       props: {
@@ -188,7 +189,7 @@ const DATA_TYPES = {
     color: '#d97706',
     description: 'Calculated sample concentrations (e.g. BCA protein assay).',
     producers: ['bca-assay'],
-    consumers: ['rt-calc', 'seeding-calc'],
+    consumers: ['rt-calc', 'seeding-calc', 'dilution-planner'],
     schema: {
       type: 'object',
       props: {
@@ -335,6 +336,65 @@ const DATA_TYPES = {
                 },
               },
             },
+          },
+        },
+      },
+    },
+  },
+
+  // ── Dilution plan (produced/consumed by dilution-planner, D-25) ──────────
+  // Inputs are kept as the strings the user typed (so a reload shows exactly
+  // what was entered); `results` holds the computed tubes in full precision.
+  'dilution-plan': {
+    name: 'Dilution plan',
+    icon: '💧',
+    color: '#0e7490',
+    description: 'Single, serial or custom dilution: stock, targets and the pipetting steps per tube.',
+    producers: ['dilution-planner'],
+    consumers: ['dilution-planner'],
+    schema: {
+      type: 'object',
+      props: {
+        version:  { type: 'integer', required: true },
+        mode:     { type: 'string', required: true, enum: ['single', 'serial', 'custom'] },
+        stock:    {
+          type: 'object', required: true,
+          props: { value: { type: 'string' }, unit: { type: 'string', required: true } },
+        },
+        mw:       { type: 'object', props: { value: { type: 'string' }, unit: { type: 'string' } } },
+        diluent:  { type: 'string' },
+        names:    { type: 'object', props: { prefix: { type: 'string' }, start: { type: 'string' } } },
+        single:   { type: 'object' },
+        serial:   { type: 'object' },
+        custom:   {
+          type: 'object',
+          props: {
+            rows: {
+              type: 'array',
+              items: { type: 'object', props: { name: { type: 'string' }, conc: { type: 'string' } } },
+            },
+          },
+        },
+        results:  {
+          type: 'object', nullable: true,
+          props: {
+            unit: { type: 'string' },
+            rows: {
+              type: 'array',
+              items: {
+                type: 'object',
+                props: {
+                  name:       { type: 'string', required: true },
+                  conc:       { type: 'number', required: true },
+                  source:     { type: 'string', nullable: true },
+                  transferUL: { type: 'number', required: true },
+                  diluentUL:  { type: 'number', required: true },
+                  finalUL:    { type: 'number', required: true },
+                },
+              },
+            },
+            stockUL:   { type: 'number', nullable: true },
+            diluentUL: { type: 'number', nullable: true },
           },
         },
       },

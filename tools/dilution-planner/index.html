@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dilution &amp; Serial Dilution Planner · LabTools</title>
+  <link rel="stylesheet" href="../../assets/css/labtools.css" />
+  <link rel="stylesheet" href="./tool.css" />
+  <script src="../../assets/js/labtools-common.js"></script>
+  <script src="../../assets/js/labtools-registry.js"></script>
+  <script src="../../assets/js/labtools-ui.js"></script>
+  <script src="../../assets/js/labtools-types.js"></script>
+  <script src="../../assets/js/labtools-workbench.js"></script>
+  <!-- Only for labtoolsFormatSci (same scientific form as Cell Count); see issue #29. -->
+  <script src="../../assets/js/labtools-hemocytometer.js"></script>
+  <script src="./dilution-core.js"></script>
+</head>
+<body data-tool="dilution-planner">
+
+<header class="lt-appbar">
+  <a class="lt-appbar-brand" href="../../index.html">🔬 LabTools</a>
+  <span class="lt-appbar-sep" aria-hidden="true">/</span>
+  <span class="lt-appbar-title">Dilution Planner</span>
+  <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+</header>
+
+<main class="lt-main lt-main--split" id="main">
+  <header class="lt-page-header">
+    <div class="lt-page-heading">
+      <h1 class="lt-page-title"><span class="lt-page-icon" aria-hidden="true">💧</span>Dilution &amp; Serial Dilution Planner</h1>
+      <p class="lt-page-desc">Solve C₁V₁ = C₂V₂, or plan a serial or custom dilution series tube by tube.</p>
+    </div>
+    <div class="lt-page-actions">
+      <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-load-btn" type="button">Load from Workbench</button>
+      <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-save-btn" type="button">Save to Workbench</button>
+      <span class="lt-page-actions-sep" aria-hidden="true"></span>
+      <button class="lt-btn lt-btn-secondary lt-btn-sm" id="dp-csv-btn" type="button">Export CSV</button>
+      <button class="lt-btn lt-btn-secondary lt-btn-sm" id="dp-copy-btn" type="button">Copy table</button>
+      <button class="lt-btn lt-btn-secondary lt-btn-sm" id="dp-print-btn" type="button">Print bench sheet</button>
+      <span class="lt-page-actions-sep" aria-hidden="true"></span>
+      <button class="lt-btn lt-btn-ghost lt-btn-sm" id="dp-reset-btn" type="button">Reset</button>
+    </div>
+  </header>
+
+  <div id="dp-notices" class="lt-stack lt-stack--sm lt-no-print"></div>
+
+  <div class="lt-split lt-no-print">
+    <div class="lt-split-main">
+      <!-- ═══ Stock ═══ -->
+      <section class="lt-card" aria-labelledby="dp-stock-title">
+        <div class="lt-card-header">
+          <h2 class="lt-card-title" id="dp-stock-title">Stock</h2>
+        </div>
+        <div class="lt-stack">
+          <div class="lt-field" id="dp-stock-field">
+            <label class="lt-label" for="dp-stock" id="dp-stock-label">C₁ · stock concentration</label>
+            <div class="dp-conc-row">
+              <input class="lt-input lt-input-float dp-conc-input" id="dp-stock" type="text" inputmode="decimal" autocomplete="off"
+                     placeholder="e.g. 10" aria-describedby="dp-stock-msg" />
+              <select class="lt-select dp-unit-select" id="dp-stock-unit" aria-label="Stock concentration unit"></select>
+            </div>
+            <p class="lt-field-msg" id="dp-stock-msg" aria-live="polite"></p>
+          </div>
+
+          <div class="lt-field" id="dp-mw-field" hidden>
+            <label class="lt-label" for="dp-mw">Molecular weight</label>
+            <div class="dp-conc-row">
+              <input class="lt-input lt-input-float dp-conc-input" id="dp-mw" type="text" inputmode="decimal" autocomplete="off"
+                     placeholder="e.g. 58.44" aria-describedby="dp-mw-help dp-mw-msg" />
+              <select class="lt-select dp-unit-select" id="dp-mw-unit" aria-label="Molecular weight unit">
+                <option value="g/mol">g/mol (Da)</option>
+                <option value="kDa">kDa</option>
+              </select>
+            </div>
+            <p class="lt-help" id="dp-mw-help">Needed to convert between molar and mass units.</p>
+            <p class="lt-field-msg" id="dp-mw-msg" aria-live="polite"></p>
+          </div>
+
+          <div class="lt-field dp-short-field">
+            <label class="lt-label" for="dp-diluent">Diluent <span class="lt-opt">optional</span></label>
+            <input class="lt-input" id="dp-diluent" type="text" autocomplete="off" maxlength="60" placeholder="e.g. PBS" />
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ Plan ═══ -->
+      <section class="lt-card" aria-labelledby="dp-plan-title">
+        <div class="lt-card-header">
+          <h2 class="lt-card-title" id="dp-plan-title">Dilution</h2>
+        </div>
+        <div class="lt-stack lt-stack--lg">
+          <nav class="lt-tabs" role="tablist" aria-label="Dilution type" id="dp-mode-tabs">
+            <button class="lt-tab" role="tab" type="button" id="tab-single" aria-controls="panel-single" aria-selected="true">Single</button>
+            <button class="lt-tab" role="tab" type="button" id="tab-serial" aria-controls="panel-serial" aria-selected="false">Serial</button>
+            <button class="lt-tab" role="tab" type="button" id="tab-custom" aria-controls="panel-custom" aria-selected="false">Custom series</button>
+          </nav>
+
+          <!-- Single -->
+          <div class="lt-tabpanel lt-stack lt-stack--lg" role="tabpanel" id="panel-single" aria-labelledby="tab-single">
+            <div class="lt-row lt-row--between">
+              <span class="dp-equation">C₁V₁ = C₂V₂</span>
+              <div class="lt-row lt-row--sm">
+                <span class="lt-label" id="dp-solve-label">Solve for</span>
+                <div class="lt-segmented" id="dp-solve" aria-labelledby="dp-solve-label">
+                  <button class="lt-segmented-btn" type="button" data-value="v1">V₁</button>
+                  <button class="lt-segmented-btn" type="button" data-value="v2">V₂</button>
+                  <button class="lt-segmented-btn" type="button" data-value="c2">C₂</button>
+                  <button class="lt-segmented-btn" type="button" data-value="c1">C₁</button>
+                </div>
+              </div>
+            </div>
+            <div class="lt-field" data-dp-field="c2">
+              <label class="lt-label" for="dp-c2">C₂ · final concentration</label>
+              <div class="dp-conc-row">
+                <input class="lt-input lt-input-float dp-conc-input" id="dp-c2" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dp-c2-msg" />
+                <select class="lt-select dp-unit-select" id="dp-c2-unit" aria-label="Final concentration unit"></select>
+              </div>
+              <p class="lt-field-msg" id="dp-c2-msg" aria-live="polite"></p>
+            </div>
+            <div class="lt-grid-2">
+              <div class="lt-field" data-dp-field="v1">
+                <label class="lt-label" for="dp-v1">V₁ · volume of stock</label>
+                <div class="dp-conc-row">
+                  <input class="lt-input lt-input-float dp-conc-input" id="dp-v1" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dp-v1-msg" />
+                  <div class="lt-pill-group dp-pills" id="dp-v1-pills" aria-label="V₁ unit">
+                    <button class="lt-pill" type="button" data-value="uL">µL</button>
+                    <button class="lt-pill" type="button" data-value="mL">mL</button>
+                  </div>
+                </div>
+                <p class="lt-field-msg" id="dp-v1-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field" data-dp-field="v2">
+                <label class="lt-label" for="dp-v2">V₂ · final volume</label>
+                <div class="dp-conc-row">
+                  <input class="lt-input lt-input-float dp-conc-input" id="dp-v2" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dp-v2-msg" />
+                  <div class="lt-pill-group dp-pills" id="dp-v2-pills" aria-label="V₂ unit">
+                    <button class="lt-pill" type="button" data-value="uL">µL</button>
+                    <button class="lt-pill" type="button" data-value="mL">mL</button>
+                  </div>
+                </div>
+                <p class="lt-field-msg" id="dp-v2-msg" aria-live="polite"></p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Serial -->
+          <div class="lt-tabpanel lt-stack lt-stack--lg" role="tabpanel" id="panel-serial" aria-labelledby="tab-serial" hidden>
+            <div class="lt-field" data-dp-field="top">
+              <label class="lt-label" for="dp-top">Top concentration <span class="lt-opt">first tube</span></label>
+              <div class="dp-conc-row">
+                <input class="lt-input lt-input-float dp-conc-input" id="dp-top" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dp-top-help dp-top-msg" />
+                <select class="lt-select dp-unit-select" id="dp-top-unit" aria-label="Top concentration unit"></select>
+              </div>
+              <p class="lt-help" id="dp-top-help">Leave blank to start at stock ÷ dilution factor.</p>
+              <p class="lt-field-msg" id="dp-top-msg" aria-live="polite"></p>
+            </div>
+            <div class="lt-grid-2">
+              <div class="lt-field" data-dp-field="fold">
+                <label class="lt-label" for="dp-fold">Dilution factor</label>
+                <div class="lt-input-group">
+                  <span class="lt-input-addon" aria-hidden="true">1 :</span>
+                  <input class="lt-input lt-input-float" id="dp-fold" type="text" inputmode="decimal" autocomplete="off" value="2" aria-describedby="dp-fold-msg" />
+                </div>
+                <p class="lt-field-msg" id="dp-fold-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field" data-dp-field="count">
+                <label class="lt-label" for="dp-count">Number of tubes</label>
+                <div class="lt-number">
+                  <button type="button" data-step="-1" tabindex="-1" aria-label="Fewer tubes">−</button>
+                  <input class="lt-input lt-input-int" id="dp-count" type="text" inputmode="numeric" autocomplete="off" min="1" max="96" step="1" value="6" aria-describedby="dp-count-msg" />
+                  <button type="button" data-step="1" tabindex="-1" aria-label="More tubes">+</button>
+                </div>
+                <p class="lt-field-msg" id="dp-count-msg" aria-live="polite"></p>
+              </div>
+            </div>
+            <div class="lt-grid-2">
+              <div class="lt-field" data-dp-field="svol">
+                <label class="lt-label" for="dp-svol">Volume needed per tube</label>
+                <div class="dp-conc-row">
+                  <input class="lt-input lt-input-float dp-conc-input" id="dp-svol" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dp-svol-msg" />
+                  <div class="lt-pill-group dp-pills" id="dp-svol-pills" aria-label="Volume unit">
+                    <button class="lt-pill" type="button" data-value="uL">µL</button>
+                    <button class="lt-pill" type="button" data-value="mL">mL</button>
+                  </div>
+                </div>
+                <p class="lt-field-msg" id="dp-svol-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field" data-dp-field="sover">
+                <label class="lt-label" for="dp-sover">Overage</label>
+                <div class="lt-input-group">
+                  <input class="lt-input lt-input-float" id="dp-sover" type="text" inputmode="decimal" autocomplete="off" value="10" aria-describedby="dp-sover-msg" />
+                  <span class="lt-input-addon" aria-hidden="true">%</span>
+                </div>
+                <p class="lt-field-msg" id="dp-sover-msg" aria-live="polite"></p>
+              </div>
+            </div>
+            <label class="lt-checkbox-row">
+              <input type="checkbox" id="dp-discard" checked />
+              <span>Discard the extra from the last tube so every tube ends with the same volume</span>
+            </label>
+          </div>
+
+          <!-- Custom series -->
+          <div class="lt-tabpanel lt-stack lt-stack--lg" role="tabpanel" id="panel-custom" aria-labelledby="tab-custom" hidden>
+            <div class="lt-field">
+              <span class="lt-label" id="dp-method-label">How each tube is made</span>
+              <div class="lt-segmented lt-segmented--block" id="dp-method" aria-labelledby="dp-method-label">
+                <button class="lt-segmented-btn" type="button" data-value="serial">Serial · from the tube before</button>
+                <button class="lt-segmented-btn" type="button" data-value="parallel">Parallel · each from stock</button>
+              </div>
+            </div>
+            <div class="lt-grid-2">
+              <div class="lt-field" data-dp-field="cvol">
+                <label class="lt-label" for="dp-cvol">Volume needed per tube</label>
+                <div class="dp-conc-row">
+                  <input class="lt-input lt-input-float dp-conc-input" id="dp-cvol" type="text" inputmode="decimal" autocomplete="off" aria-describedby="dp-cvol-msg" />
+                  <div class="lt-pill-group dp-pills" id="dp-cvol-pills" aria-label="Volume unit">
+                    <button class="lt-pill" type="button" data-value="uL">µL</button>
+                    <button class="lt-pill" type="button" data-value="mL">mL</button>
+                  </div>
+                </div>
+                <p class="lt-field-msg" id="dp-cvol-msg" aria-live="polite"></p>
+              </div>
+              <div class="lt-field" data-dp-field="cover">
+                <label class="lt-label" for="dp-cover">Overage</label>
+                <div class="lt-input-group">
+                  <input class="lt-input lt-input-float" id="dp-cover" type="text" inputmode="decimal" autocomplete="off" value="10" aria-describedby="dp-cover-msg" />
+                  <span class="lt-input-addon" aria-hidden="true">%</span>
+                </div>
+                <p class="lt-field-msg" id="dp-cover-msg" aria-live="polite"></p>
+              </div>
+            </div>
+            <div class="lt-field">
+              <div class="lt-row lt-row--between dp-rows-head">
+                <span class="lt-label" id="dp-rows-label">Tubes</span>
+                <div class="lt-row lt-row--sm">
+                  <label class="lt-label" for="dp-cunit">Target unit</label>
+                  <select class="lt-select lt-input-sm dp-unit-select" id="dp-cunit"></select>
+                </div>
+              </div>
+              <div class="lt-table-wrap">
+                <table class="lt-table lt-table--compact dp-rows-table" aria-labelledby="dp-rows-label">
+                  <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Target</th><th scope="col"><span class="lt-sr-only">Remove</span></th></tr></thead>
+                  <tbody id="dp-rows"></tbody>
+                </table>
+              </div>
+              <div class="lt-row lt-row--sm">
+                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="dp-add-row" type="button">+ Add tube</button>
+              </div>
+              <p class="lt-field-msg" id="dp-rows-msg" aria-live="polite"></p>
+            </div>
+          </div>
+
+          <div class="lt-grid-2" id="dp-names">
+            <div class="lt-field">
+              <label class="lt-label" for="dp-prefix">Tube name prefix</label>
+              <input class="lt-input" id="dp-prefix" type="text" autocomplete="off" maxlength="20" value="S" aria-describedby="dp-names-help" />
+            </div>
+            <div class="lt-field">
+              <label class="lt-label" for="dp-start">Start numbering at</label>
+              <input class="lt-input lt-input-int" id="dp-start" type="text" inputmode="numeric" autocomplete="off" value="1" aria-describedby="dp-names-help" />
+            </div>
+            <p class="lt-help dp-span-2" id="dp-names-help">Tubes are named prefix + number (S1, S2, …) in the table, CSV and sample list.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ═══ Result ═══ -->
+    <aside class="lt-split-aside" aria-label="Dilution result">
+      <section class="lt-card" aria-labelledby="dp-res-title">
+        <div class="lt-card-header">
+          <h2 class="lt-card-title" id="dp-res-title">Pipette this</h2>
+        </div>
+        <div class="lt-stack">
+          <div class="lt-result-hero is-muted" id="dp-hero" aria-live="polite" aria-atomic="true">
+            <div class="lt-result-label" id="dp-hero-label">Result</div>
+            <div class="lt-result-value dp-hero-value" id="dp-hero-value">—</div>
+            <div class="lt-result-sub" id="dp-hero-sub">Enter the stock concentration.</div>
+          </div>
+          <div class="lt-callout" id="dp-callout" hidden></div>
+          <div class="dp-alerts" id="dp-alerts" aria-live="polite"></div>
+
+          <div class="lt-field dp-min-field" id="dp-min-field">
+            <label class="lt-label" for="dp-min">Flag volumes below</label>
+            <div class="lt-input-group dp-min-group">
+              <input class="lt-input lt-input-float lt-input-sm" id="dp-min" type="text" inputmode="decimal" autocomplete="off" value="0.1" aria-describedby="dp-min-help dp-min-msg" />
+              <span class="lt-input-addon" aria-hidden="true">µL</span>
+            </div>
+            <p class="lt-help" id="dp-min-help">Your smallest accurate pipetting volume. Remembered in this browser; 0 turns the warning off.</p>
+            <p class="lt-field-msg" id="dp-min-msg" aria-live="polite"></p>
+          </div>
+
+          <div class="lt-actions">
+            <button class="lt-btn lt-btn-secondary" id="dp-save-samples-btn" type="button">Save tubes as Sample List</button>
+          </div>
+
+          <details class="lt-details">
+            <summary>How this is calculated</summary>
+            <div class="dp-formula-list">
+              <div class="dp-formula">C₁ × V₁ = C₂ × V₂ · diluent = V₂ − V₁</div>
+              <div class="dp-formula">V = volume needed × (1 + overage %)</div>
+              <div><strong>Serial (1:F):</strong> tubes 2…N hold <span class="dp-formula">T × (F − 1)</span> diluent and receive <span class="dp-formula">T = V ÷ (F − 1)</span> from the tube before, so each keeps V after passing T on. Tube 1 makes V + T from stock.</div>
+              <div><strong>Custom, serial:</strong> volumes are worked out from the last tube up; each tube makes V plus what the next tube takes. <strong>Parallel:</strong> each tube makes V straight from stock.</div>
+              <div>Molar ↔ mass: g/L = mol/L × molecular weight (g/mol). 1 % w/v = 10 mg/mL. Nothing is rounded to pipette increments.</div>
+            </div>
+          </details>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <section class="lt-card lt-no-print dp-tubes-card" id="dp-tubes-card" aria-labelledby="dp-tubes-title" hidden>
+    <div class="lt-card-header">
+      <h2 class="lt-card-title" id="dp-tubes-title">Tubes</h2>
+    </div>
+    <div class="lt-stack">
+      <div class="dp-strip-wrap" id="dp-strip" hidden></div>
+      <div class="lt-table-wrap" id="dp-table-wrap" hidden>
+        <table class="lt-table lt-table--compact dp-table" id="dp-table">
+          <thead>
+            <tr>
+              <th scope="col">Tube</th>
+              <th scope="col">Concentration</th>
+              <th scope="col">Source</th>
+              <th scope="col" class="num">Transfer</th>
+              <th scope="col" class="num">Diluent</th>
+              <th scope="col" class="num">Final</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="lt-print-only dp-sheet" id="dp-print-sheet" aria-label="Bench sheet"></section>
+</main>
+
+<footer class="lt-footer">LabTools · runs entirely in your browser</footer>
+
+<script src="./tool.js"></script>
+</body>
+</html>

@@ -36,6 +36,7 @@ test('every JSON fixture validates against its data-type schema', () => {
     ['sample-list-cell.json', 'sample-list'],
     ['seeding-plan.json', 'seeding-plan'],
     ['protocol.json', 'protocol'],
+    ['dilution-plan.json', 'dilution-plan'],
     ['bca-manual.json', 'generic'],        // raw tool state, not a workbench payload
     ['workbench-bundle.json', 'generic'],  // envelope, not a payload
   ];
