@@ -27,6 +27,7 @@ body:
         - label-generator
         - thermal-to-laser
         - drug-dosage
+        - dilution-planner
         - other
     validations:
       required: true

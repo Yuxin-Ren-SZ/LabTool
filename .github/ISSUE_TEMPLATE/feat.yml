@@ -73,6 +73,7 @@ body:
         - label-generator
         - thermal-to-laser
         - drug-dosage
+        - dilution-planner
     validations:
       required: false
 

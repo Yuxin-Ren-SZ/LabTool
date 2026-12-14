@@ -18,6 +18,7 @@ Open any tool directly in a browser or use the GitHub Pages site; there is no in
 | [Label Generator](tools/label-generator/) | Design printable cryo/tube labels from CSV or Workbench items with optional DataMatrix, QR, or Code 128 barcodes for laser sheets or thermal rolls. |
 | [Thermal → Laser Labels](tools/thermal-to-laser/) | Re-flow one-label-per-page thermal-printer PDFs onto laser label sheets on one page: an ordered file list, auto-matched shared presets, clickable placement with remembered used cells, and alignment test pages. |
 | [Drug Dosage](tools/drug-dosage/) | Per-animal dose hints from your own protocols (weight, age, area or fixed; strict/regular modes) with locked protocols, overrides with reasons, and an audited dosing log. LabTools ships no protocols. |
+| [Dilution Planner](tools/dilution-planner/) | `C₁V₁ = C₂V₂` solver plus serial (1:F) and custom dilution series: unit families incl. k/M/B cells/mL, molar ↔ mass conversion by molecular weight, low-volume warnings with pre-dilution hints, CSV, bench sheet, and tube lists for the Workbench. |
 
 ## Structure
 
@@ -65,7 +66,8 @@ LabTools/
 │   ├── microplate-layout-planner/       # index.html, tool.css, planner-core.js, tool.js, README.md
 │   ├── label-generator/                 # index.html, tool.css, label-generator-core.js, tool.js, README.md
 │   ├── thermal-to-laser/                # index.html, tool.js, README.md
-│   └── drug-dosage/                     # index.html, tool.css, drug-core.js, tool.js, README.md
+│   ├── drug-dosage/                     # index.html, tool.css, drug-core.js, tool.js, README.md
+│   └── dilution-planner/                # index.html, tool.css, dilution-core.js, tool.js, README.md
 └── docs/
     ├── counting-modes.html              # Hemocytometer mode reference diagrams
     ├── plate-dimensions.template.json   # Plate geometry reference template
