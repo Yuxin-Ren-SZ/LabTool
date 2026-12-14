@@ -294,7 +294,8 @@ test('drawer: delete → inline Undo row (focused) → Undo restores; Ctrl/Cmd+Z
     await until(page, () => document.activeElement.classList.contains('wb-undo-btn'));
     await page.keyboard.down(MOD); await page.keyboard.press('z'); await page.keyboard.up(MOD);
     await until(page, async () => (await window.workbench.getAll()).length === 2);
-    assert.equal(await page.evaluate(() => document.querySelectorAll('.wb-card--deleted').length), 0);
+    // The drawer re-renders after its own getAll(), so poll for the row to go.
+    await until(page, () => document.querySelectorAll('.wb-card--deleted').length === 0);
   });
 });
 
