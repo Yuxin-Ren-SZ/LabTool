@@ -278,6 +278,7 @@ const DATA_TYPES = {
               durationMin:  { type: 'number', required: true },
               durationSec:  { type: 'number', required: true },
               slot:         { type: 'string', required: true },
+              note:         { type: 'string' },   // optional, D-23
             },
           },
         },

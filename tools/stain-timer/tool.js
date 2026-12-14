@@ -10,6 +10,7 @@
   var TOOL = 'stain-timer';
   var SESSION_KEY = 'labtools:stain-timer:session:v1';
   var LIBRARY_KEY = 'labtools:stain-timer:protocols:v1';
+  var BUILTINS_KEY = 'labtools:stain-timer:builtins:v1'; // ids of built-in protocols already offered (D-23)
   var DEMO_NAME = 'Test run';
   var DEMO_VALUE = '__demo__';
   var SAVED_PREFIX = 'saved:';
@@ -34,7 +35,7 @@
 
   // ── Rows ──────────────────────────────────────────────────────────────────
 
-  function blankStep() { return { solution: '', durationMin: '', durationSec: '', slot: '' }; }
+  function blankStep() { return { solution: '', durationMin: '', durationSec: '', slot: '', note: '' }; }
   function demoSteps() { return STAIN_DEMO_PROTOCOL.map(function (s) { return Object.assign({}, s); }); }
   function steps() { return rows ? rows.getRows() : []; }
 
@@ -44,6 +45,7 @@
     { key: 'durationSec', label: 'Sec', type: 'stepper', step: 5, min: 0, max: 59, width: '9rem' },
     { key: 'slot', label: 'Slot', type: 'text', inputmode: 'numeric', placeholder: '—', width: '5.5rem',
       parse: function (raw) { return String(raw).trim(); } },
+    { key: 'note', label: 'Note', type: 'text', placeholder: 'Optional note', span: 'full', maxlength: 300 },
   ];
 
   function onRowsChange(list, change) {
@@ -126,6 +128,29 @@
     return Array.isArray(list) ? list.filter(function (p) { return p && p.name && Array.isArray(p.steps); }) : [];
   }
 
+  function builtins() { return typeof STAIN_BUILTIN_PROTOCOLS !== 'undefined' ? STAIN_BUILTIN_PROTOCOLS : []; }
+
+  /** Add built-in protocols not offered before to the library (once each, D-23). */
+  function seedBuiltins() {
+    var seen = labtoolsStore.get(BUILTINS_KEY, []);
+    var r = stainSeedBuiltins(library(), Array.isArray(seen) ? seen : [], builtins(), Date.now());
+    if (r.seededIds.length === (Array.isArray(seen) ? seen.length : 0)) return;
+    if (r.added.length && !labtoolsStore.set(LIBRARY_KEY, r.library)) return; // storage full: try again next load
+    labtoolsStore.set(BUILTINS_KEY, r.seededIds);
+  }
+
+  function onLibraryRestore() {
+    var missing = stainMissingBuiltins(library(), builtins());
+    if (!missing.length) return;
+    var lib = library().concat(missing.map(function (b) {
+      return { name: b.name, steps: b.steps.map(stainNormalizeStep), savedAt: Date.now(), builtin: b.id };
+    }));
+    lib.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    if (!labtoolsStore.set(LIBRARY_KEY, lib)) { labtoolsToast('Couldn’t restore — browser storage is full or blocked', { tone: 'danger' }); return; }
+    renderLibrary();
+    labtoolsToast('Restored ' + missing.length + ' built-in protocol' + (missing.length === 1 ? '' : 's'), { tone: 'success' });
+  }
+
   function renderLibrary() {
     var sel = $('st-library-select');
     var lib = library();
@@ -146,8 +171,12 @@
     sel.value = current;
     $('st-library-delete').disabled = !current || current === DEMO_VALUE;
     $('st-library-note').textContent = lib.length
-      ? lib.length + ' saved protocol' + (lib.length === 1 ? '' : 's') + ' in this browser.'
+      ? lib.length + ' saved protocol' + (lib.length === 1 ? '' : 's') + ' in this browser. Built-in protocols use typical published times — check them against your lab’s SOP.'
       : 'Saved protocols stay in this browser.';
+    var missing = stainMissingBuiltins(lib, builtins()).length;
+    var restore = $('st-library-restore');
+    restore.hidden = !missing;
+    restore.textContent = 'Restore built-ins (' + missing + ')';
   }
 
   function replaceSteps(list, label, name) {
@@ -618,6 +647,9 @@
     var slot = stainParseSlot(step.slot);
     $('step-slot-label').textContent = slot !== null ? 'Slot ' + slot : 'No slot';
     $('step-solution').textContent = done ? 'Protocol complete' : step.solution;
+    var note = done ? '' : String(step.note || '').trim();
+    $('step-note').textContent = note;
+    $('step-note').hidden = !note;
 
     var next = !done && run.index < n - 1 ? run.steps[run.index + 1] : null;
     var strip = $('next-strip');
@@ -702,9 +734,11 @@
       var icon = isCur ? '→' : (isDone ? (r.skipped ? '⏭' : '✓') : '');
       var meta = isDone ? (r.skipped ? 'skipped' : stainFormatElapsed(r.actualMs)) : stainFormatStepDuration(s);
       var slot = stainParseSlot(s.slot);
+      var note = String(s.note || '').trim();
       html += '<li class="' + cls + '"' + (isCur ? ' aria-current="step"' : '') + '><span class="st-steps-icon" aria-hidden="true">' + icon +
         '</span><span class="st-steps-num">' + (i + 1) + '</span><span class="st-steps-sol">' + labtoolsEscapeHtml(s.solution) +
         (slot !== null ? ' <span class="lt-muted">· slot ' + slot + '</span>' : '') +
+        (note ? '<span class="st-steps-note">' + labtoolsEscapeHtml(note) + '</span>' : '') +
         '</span><span class="st-steps-meta">' + labtoolsEscapeHtml(meta) + '</span></li>';
     });
     $('steps-list').innerHTML = html;
@@ -742,7 +776,7 @@
   // ── Workbench + hooks ─────────────────────────────────────────────────────
 
   function serializeForWorkbench() {
-    return { steps: steps().map(stainNormalizeStep) };
+    return { steps: steps().map(stainPayloadStep) };
   }
 
   function applyFromWorkbench(data, type) {
@@ -755,6 +789,7 @@
         durationMin: s.durationMin === null || s.durationMin === undefined ? 0 : s.durationMin,
         durationSec: s.durationSec === null || s.durationSec === undefined ? 0 : s.durationSec,
         slot: s.slot === null || s.slot === undefined ? '' : String(s.slot),
+        note: s.note === null || s.note === undefined ? '' : String(s.note),
       };
     }), null, '');
     if (tabs && tabs.current() !== 'protocol') tabs.select('protocol', { force: true });
@@ -770,7 +805,7 @@
   function getSession() {
     return {
       steps: steps().map(function (s) {
-        return { solution: s.solution, durationMin: s.durationMin, durationSec: s.durationSec, slot: s.slot };
+        return { solution: s.solution, durationMin: s.durationMin, durationSec: s.durationSec, slot: s.slot, note: s.note || '' };
       }),
       settings: state.settings,
       run: state.run,
@@ -865,6 +900,7 @@
       },
     });
 
+    seedBuiltins();
     saver = labtoolsAutosave({ key: SESSION_KEY, getState: getSession, applyState: applySession });
     restoring = true;
     var restored = saver.restore();
@@ -897,6 +933,7 @@
     $('st-library-select').addEventListener('change', onLibrarySelect);
     $('st-library-save').addEventListener('click', onLibrarySave);
     $('st-library-delete').addEventListener('click', onLibraryDelete);
+    $('st-library-restore').addEventListener('click', onLibraryRestore);
     $('st-export-protocol').addEventListener('click', exportProtocol);
     dropzone = labtoolsDropzone('#st-import-zone', { input: '#import-input', accept: '.csv,.tsv,.txt,text/csv',
       onFiles: function (files) { importFile(files[0]); } });

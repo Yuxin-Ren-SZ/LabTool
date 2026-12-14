@@ -12,11 +12,9 @@ import { loadBrowserJs } from './helpers.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ctx = loadBrowserJs('assets/js/labtools-common.js');
-vm.runInContext(
-  readFileSync(join(ROOT, 'tools/stain-timer/stain-core.js'), 'utf8'),
-  ctx,
-  { filename: 'tools/stain-timer/stain-core.js' },
-);
+for (const file of ['tools/stain-timer/stain-core.js', 'tools/stain-timer/stain-protocols.js']) {
+  vm.runInContext(readFileSync(join(ROOT, file), 'utf8'), ctx, { filename: file });
+}
 
 const {
   STAIN_DEMO_PROTOCOL,
@@ -30,7 +28,11 @@ const {
   stainParseSlot,
   stainMaxSlot,
   stainNormalizeStep,
+  stainPayloadStep,
   stainProtocolKey,
+  stainSeedBuiltins,
+  stainMissingBuiltins,
+  STAIN_BUILTIN_PROTOCOLS,
   stainValidateProtocol,
   stainParseProtocolCsv,
   stainProtocolCsvRows,
@@ -78,6 +80,12 @@ test('duration parsing, formatting, slots and normalization', () => {
   assert.equal(stainFormatStepDuration({ durationMin: 5, durationSec: 0 }), '5 min');
   assert.equal(stainFormatStepDuration({ durationMin: 1, durationSec: 30 }), '1 min 30 sec');
   assert.equal(stainFormatStepDuration({ durationMin: 'bad', durationSec: 0 }), '—');
+  assert.equal(stainFormatStepDuration({ durationMin: 60, durationSec: 0 }), '1 h');
+  assert.equal(stainFormatStepDuration({ durationMin: 90, durationSec: 30 }), '1 h 30 min');
+  assert.equal(stainFormatStepDuration({ durationMin: 960, durationSec: 0 }), '16 h');
+  assert.equal(stainFormatStepDuration({ durationMin: 1440, durationSec: 0 }), '24 h');
+  assert.equal(stainFormatStepDuration({ durationMin: 13 * 1440, durationSec: 0 }), '13 d');
+  assert.equal(stainFormatStepDuration({ durationMin: 2 * 1440 + 240, durationSec: 0 }), '2 d 4 h');
 
   assert.equal(stainParseSlot(' 3 '), 3);
   assert.equal(stainParseSlot('0'), null);
@@ -89,7 +97,16 @@ test('duration parsing, formatting, slots and normalization', () => {
 
   assert.deepEqual(
     clone(stainNormalizeStep({ solution: 'PBS', durationMin: '', durationSec: '30', slot: 2, rowId: 'x' })),
-    { solution: 'PBS', durationMin: 0, durationSec: 30, slot: '2' },
+    { solution: 'PBS', durationMin: 0, durationSec: 30, slot: '2', note: '' },
+  );
+  // Workbench payload steps drop an empty note (older payloads round-trip unchanged)
+  assert.deepEqual(clone(stainPayloadStep({ solution: 'PBS', durationMin: 1, durationSec: 0, slot: '', note: '  ' })),
+    { solution: 'PBS', durationMin: 1, durationSec: 0, slot: '' });
+  assert.equal(stainPayloadStep({ solution: 'PBS', durationMin: 1, durationSec: 0, slot: '', note: 'Dark' }).note, 'Dark');
+  // A note change is a protocol change
+  assert.notEqual(
+    stainProtocolKey([{ solution: 'PBS', durationMin: 1, durationSec: 0, slot: '' }]),
+    stainProtocolKey([{ solution: 'PBS', durationMin: 1, durationSec: 0, slot: '', note: 'Dark' }]),
   );
   assert.equal(
     stainProtocolKey([{ solution: ' PBS ', durationMin: 1, durationSec: 0, slot: '1' }]),
@@ -143,8 +160,8 @@ test('stainParseProtocolCsv: imports by header name, tolerates BOM, reordered co
   const parsed = stainParseProtocolCsv(bomCsv);
   assert.ok(parsed.steps, parsed.error);
   assert.deepEqual(clone(parsed.steps), [
-    { solution: 'Wash, PBS', durationMin: 1, durationSec: 30, slot: '2' },
-    { solution: 'Fixative', durationMin: 10, durationSec: 0, slot: '1' },
+    { solution: 'Wash, PBS', durationMin: 1, durationSec: 30, slot: '2', note: '' },
+    { solution: 'Fixative', durationMin: 10, durationSec: 0, slot: '1', note: '' },
   ]);
 
   // Round-trip through stainProtocolCsvRows + labtoolsToCsv
@@ -152,6 +169,14 @@ test('stainParseProtocolCsv: imports by header name, tolerates BOM, reordered co
   assert.equal(exported.split('\n')[0], STAIN_PROTOCOL_HEADER.join(','));
   const reimported = stainParseProtocolCsv(exported);
   assert.deepEqual(clone(reimported.steps), clone(parsed.steps));
+
+  // Note column (any alias) round-trips, including commas and quotes
+  const withNote = stainParseProtocolCsv('Solution,Min,Sec,Notes\nLFB,960,0,"Overnight, 56 °C ""sealed"""\n');
+  assert.ok(withNote.steps, withNote.error);
+  assert.equal(withNote.steps[0].note, 'Overnight, 56 °C "sealed"');
+  const noteCsv = labtoolsToCsv(stainProtocolCsvRows(withNote.steps), { eol: '\n' });
+  assert.equal(noteCsv.split('\n')[0], 'Step,Solution,Duration Min,Duration Sec,Slot,Note');
+  assert.deepEqual(clone(stainParseProtocolCsv(noteCsv).steps), clone(withNote.steps));
 
   // Error cases
   assert.match(stainParseProtocolCsv('').error, /empty/i);
@@ -248,4 +273,67 @@ test('run state machine: skip while paused closes pause and records 0 actualMs',
   assert.equal(run.results[0].skipped, true);
   assert.equal(run.results[0].actualMs, 0);
   assert.equal(run.results[0].pausedMs, 10000);
+});
+
+// ── Built-in protocols (D-23) ────────────────────────────────────────────────
+
+test('built-in protocols: unique ids and names, sources, and every one validates', () => {
+  assert.ok(Array.isArray(STAIN_BUILTIN_PROTOCOLS) && STAIN_BUILTIN_PROTOCOLS.length >= 17);
+  const ids = STAIN_BUILTIN_PROTOCOLS.map((p) => p.id);
+  const names = STAIN_BUILTIN_PROTOCOLS.map((p) => p.name);
+  assert.equal(new Set(ids).size, ids.length, 'ids are unique');
+  assert.equal(new Set(names).size, names.length, 'names are unique');
+  for (const p of STAIN_BUILTIN_PROTOCOLS) {
+    assert.match(p.id, /^[a-z0-9-]+$/, p.id);
+    assert.ok(p.source && p.source.length > 10, `${p.name} names its source`);
+    const v = stainValidateProtocol(p.steps);
+    assert.equal(v.ok, true, `${p.name}: ${v.first}`);
+    assert.equal(v.warnings.length, 0, `${p.name} has no warnings`);
+    for (const step of p.steps) {
+      assert.deepEqual(clone(stainNormalizeStep(step)), clone(step), `${p.name}: ${step.solution} is already normalized`);
+      assert.ok(step.note.length <= 300, `${p.name}: ${step.solution} note fits the 300-char field`);
+    }
+  }
+  // Spot-check sourced values
+  const byId = Object.fromEntries(STAIN_BUILTIN_PROTOCOLS.map((p) => [p.id, p]));
+  const find = (id, re) => byId[id].steps.find((s) => re.test(s.solution));
+  assert.equal(find('fluoro-jade-c', /permanganate/).durationMin, 10);
+  assert.equal(find('fluoro-jade-c', /Fluoro-Jade C/).durationMin, 10);
+  assert.equal(find('myelin-black-gold-ii', /Black-Gold II/).durationMin, 12);
+  assert.equal(find('myelin-lfb-cv', /Luxol/).durationMin, 960);
+  assert.equal(find('golgi-cox-development', /Solution D/).durationMin, 10);
+  assert.equal(find('silver-bielschowsky', /silver nitrate/).durationMin, 15);
+});
+
+test('stainSeedBuiltins: offers each built-in once and never overwrites the user', () => {
+  const builtins = [
+    { id: 'a', name: 'Alpha', steps: [{ solution: 'X', durationMin: 1, durationSec: 0, slot: '' }] },
+    { id: 'b', name: 'Beta', steps: [{ solution: 'Y', durationMin: 2, durationSec: 0, slot: '', note: 'n' }] },
+  ];
+  const mine = { name: 'Beta', steps: [{ solution: 'Mine', durationMin: 5, durationSec: 0, slot: '' }], savedAt: 1 };
+
+  // First load: Alpha is added; Beta is skipped because the user already has one with that name
+  const first = stainSeedBuiltins([mine], [], builtins, 42);
+  assert.deepEqual(clone(first.added), ['Alpha']);
+  assert.deepEqual(clone(first.seededIds), ['a', 'b']);
+  assert.deepEqual(clone(first.library.map((p) => p.name)), ['Alpha', 'Beta']);
+  assert.equal(first.library[1].steps[0].solution, 'Mine');
+  assert.deepEqual(clone(first.library[0].steps[0]), { solution: 'X', durationMin: 1, durationSec: 0, slot: '', note: '' });
+  assert.equal(first.library[0].builtin, 'a');
+
+  // The user deletes Alpha: it is not added again
+  const afterDelete = first.library.filter((p) => p.name !== 'Alpha');
+  const second = stainSeedBuiltins(afterDelete, first.seededIds, builtins, 43);
+  assert.deepEqual(clone(second.added), []);
+  assert.deepEqual(clone(second.library.map((p) => p.name)), ['Beta']);
+
+  // A built-in added in a later version is offered once
+  const third = stainSeedBuiltins(afterDelete, first.seededIds,
+    builtins.concat([{ id: 'c', name: 'Gamma', steps: builtins[0].steps }]), 44);
+  assert.deepEqual(clone(third.added), ['Gamma']);
+  assert.deepEqual(clone(third.seededIds), ['a', 'b', 'c']);
+
+  // Missing built-ins (for "Restore built-ins") are those whose name is gone
+  assert.deepEqual(clone(stainMissingBuiltins(afterDelete, builtins).map((b) => b.id)), ['a']);
+  assert.deepEqual(clone(stainMissingBuiltins(first.library, builtins)), []);
 });

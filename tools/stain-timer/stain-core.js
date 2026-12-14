@@ -16,7 +16,7 @@
  *     v: 1,
  *     status: 'idle' | 'running' | 'paused' | 'done',
  *     index,                 current step (0-based)
- *     steps: [{ solution, durationMin, durationSec, slot }],   snapshot at run start
+ *     steps: [{ solution, durationMin, durationSec, slot, note }],   snapshot at run start
  *     endsAt,                wall-clock ms when the running step ends
  *     remainingMs,           ms left while paused
  *     pauseStartedAt,        wall-clock ms when the current pause began
@@ -31,15 +31,18 @@
  * not count as step time.
  */
 
-/** Short demo protocol kept as "Test run" (3 × 5 s). No staining templates ship (A-05). */
+/**
+ * Short demo protocol kept as "Test run" (3 × 5 s). Built-in staining
+ * protocols live in stain-protocols.js and are seeded into the library (D-23).
+ */
 var STAIN_DEMO_PROTOCOL = [
   { solution: 'Step A', durationMin: 0, durationSec: 5, slot: '1' },
   { solution: 'Step B', durationMin: 0, durationSec: 5, slot: '2' },
   { solution: 'Step C', durationMin: 0, durationSec: 5, slot: '3' },
 ];
 
-/** Column order of stain-protocol.csv. */
-var STAIN_PROTOCOL_HEADER = ['Step', 'Solution', 'Duration Min', 'Duration Sec', 'Slot'];
+/** Column order of stain-protocol.csv (`Note` appended in D-23). */
+var STAIN_PROTOCOL_HEADER = ['Step', 'Solution', 'Duration Min', 'Duration Sec', 'Slot', 'Note'];
 
 /** Column order of stain-results.csv (`Paused (min)` appended in v2). */
 var STAIN_RESULTS_HEADER = ['Step', 'Solution', 'Duration Min', 'Duration Sec', 'Slot',
@@ -103,7 +106,9 @@ function stainFormatElapsed(ms) {
 }
 
 /**
- * Human duration of a step: "1 min 30 sec", "45 sec", "10 min"; '—' when invalid.
+ * Human duration of a step: "1 min 30 sec", "45 sec", "10 min"; from one hour
+ * "1 h 30 min" / "16 h" (seconds dropped), from two days "13 d" / "2 d 4 h";
+ * '—' when invalid.
  * @param {{durationMin: *, durationSec: *}} step
  * @returns {string}
  */
@@ -111,6 +116,16 @@ function stainFormatStepDuration(step) {
   const min = stainDurationPart(step && step.durationMin);
   const sec = stainDurationPart(step && step.durationSec);
   if (!Number.isFinite(min) || !Number.isFinite(sec)) return '—';
+  if (min >= 2 * 24 * 60) {
+    const d = Math.floor(min / 1440);
+    const h = Math.floor((min % 1440) / 60);
+    return d + ' d' + (h ? ' ' + h + ' h' : '');
+  }
+  if (min >= 60) {
+    const h = Math.floor(min / 60);
+    const m = min % 60;
+    return h + ' h' + (m ? ' ' + m + ' min' : '');
+  }
   const secText = Number.isInteger(sec) ? String(sec) : sec.toFixed(1).replace(/\.0$/, '');
   if (min === 0) return secText + ' sec';
   if (sec === 0) return min + ' min';
@@ -156,9 +171,9 @@ function stainMaxSlot(steps) {
 
 /**
  * Normalize a step to the Workbench `protocol` shape: numbers for durations
- * ('' / invalid → 0) and a string slot.
+ * ('' / invalid → 0), a string slot and a string note ('' when none).
  * @param {Object} s
- * @returns {{solution: string, durationMin: number, durationSec: number, slot: string}}
+ * @returns {{solution: string, durationMin: number, durationSec: number, slot: string, note: string}}
  */
 function stainNormalizeStep(s) {
   const st = s || {};
@@ -169,7 +184,21 @@ function stainNormalizeStep(s) {
     durationMin: Number.isFinite(min) ? min : 0,
     durationSec: Number.isFinite(sec) ? sec : 0,
     slot: st.slot === null || st.slot === undefined ? '' : String(st.slot),
+    note: st.note === null || st.note === undefined ? '' : String(st.note),
   };
+}
+
+/**
+ * A step for the Workbench `protocol` payload: normalized, with `note` left
+ * out when it is empty so payloads written before notes existed round-trip
+ * unchanged (D-17: the schema is only extended additively).
+ * @param {Object} s
+ * @returns {Object}
+ */
+function stainPayloadStep(s) {
+  const n = stainNormalizeStep(s);
+  if (!n.note.trim()) delete n.note;
+  return n;
 }
 
 /**
@@ -180,7 +209,7 @@ function stainNormalizeStep(s) {
 function stainProtocolKey(steps) {
   return JSON.stringify((steps || []).map(function (s) {
     const n = stainNormalizeStep(s);
-    return [n.solution.trim(), n.durationMin, n.durationSec, n.slot.trim()];
+    return [n.solution.trim(), n.durationMin, n.durationSec, n.slot.trim(), n.note.trim()];
   }));
 }
 
@@ -276,13 +305,14 @@ var _STAIN_HEADER_ALIASES = {
   durationMin: ['durationmin', 'durationmins', 'durationminutes', 'min', 'mins', 'minutes'],
   durationSec: ['durationsec', 'durationsecs', 'durationseconds', 'sec', 'secs', 'seconds'],
   slot: ['slot', 'position', 'jar', 'station'],
+  note: ['note', 'notes', 'comment', 'comments', 'instruction', 'instructions'],
 };
 
 /**
  * Parse protocol CSV by header NAME (column order does not matter; a UTF-8
  * BOM, semicolon or tab delimiters and quoted fields are fine). Required
- * columns: Solution plus at least one of Duration Min / Duration Sec. Slot is
- * optional. Blank lines are skipped. Empty minutes/seconds count as 0.
+ * columns: Solution plus at least one of Duration Min / Duration Sec. Slot and
+ * Note are optional. Blank lines are skipped. Empty minutes/seconds count as 0.
  *
  * @param {string} text
  * @returns {{steps: Array<Object>} | {error: string}}
@@ -320,10 +350,11 @@ function stainParseProtocolCsv(text) {
     const min = stainDurationPart(cell(rows[r], 'durationMin'));
     const sec = stainDurationPart(cell(rows[r], 'durationSec'));
     const slot = cell(rows[r], 'slot');
+    const note = cell(rows[r], 'note');
     if (!solution) return { error: 'Row ' + line + ': solution name is empty.' };
     if (!Number.isFinite(min) || min < 0 || !Number.isInteger(min)) return { error: 'Row ' + line + ': invalid duration minutes.' };
     if (!Number.isFinite(sec) || sec < 0 || sec >= 60) return { error: 'Row ' + line + ': invalid duration seconds.' };
-    const step = { solution: solution, durationMin: min, durationSec: sec, slot: slot };
+    const step = { solution: solution, durationMin: min, durationSec: sec, slot: slot, note: note };
     if (!(stainStepDurationMs(step) > 0)) return { error: 'Row ' + line + ': duration must be more than 0 seconds.' };
     steps.push(step);
   }
@@ -339,7 +370,8 @@ function stainProtocolCsvRows(steps) {
   const out = [STAIN_PROTOCOL_HEADER.slice()];
   (steps || []).forEach(function (s, i) {
     out.push([i + 1, s.solution === undefined ? '' : s.solution, s.durationMin, s.durationSec,
-      s.slot === undefined || s.slot === null ? '' : String(s.slot)]);
+      s.slot === undefined || s.slot === null ? '' : String(s.slot),
+      s.note === undefined || s.note === null ? '' : String(s.note)]);
   });
   return out;
 }
@@ -397,6 +429,47 @@ function stainResultsTable(run) {
     ]);
   });
   return out;
+}
+
+// ─── Built-in protocols (D-23) ───────────────────────────────────────────────
+
+/**
+ * Add built-in protocols to a saved-protocol library. Each built-in is offered
+ * ONCE: its id is recorded in `seededIds` whether or not it was added, so a
+ * built-in the user deleted is not added again. A built-in is not added when a
+ * saved protocol already has its name (the user's own protocol wins).
+ *
+ * @param {Array<{name: string, steps: Array}>} library  saved protocols
+ * @param {Array<string>} seededIds  built-in ids offered before
+ * @param {Array<{id: string, name: string, steps: Array}>} builtins
+ * @param {number} now  timestamp for savedAt
+ * @returns {{library: Array, seededIds: Array<string>, added: Array<string>}} new arrays; `added` lists names
+ */
+function stainSeedBuiltins(library, seededIds, builtins, now) {
+  const lib = (library || []).slice();
+  const seen = (seededIds || []).slice();
+  const added = [];
+  (builtins || []).forEach(function (b) {
+    if (!b || !b.id || seen.indexOf(b.id) !== -1) return;
+    seen.push(b.id);
+    if (lib.some(function (p) { return p && p.name === b.name; })) return;
+    lib.push({ name: b.name, steps: b.steps.map(stainNormalizeStep), savedAt: now, builtin: b.id });
+    added.push(b.name);
+  });
+  lib.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  return { library: lib, seededIds: seen, added: added };
+}
+
+/**
+ * Built-ins whose name is not in the library (deleted or renamed by the user).
+ * @param {Array<{name: string}>} library
+ * @param {Array<{id: string, name: string}>} builtins
+ * @returns {Array<Object>}
+ */
+function stainMissingBuiltins(library, builtins) {
+  const names = {};
+  (library || []).forEach(function (p) { if (p && p.name) names[p.name] = true; });
+  return (builtins || []).filter(function (b) { return b && !names[b.name]; });
 }
 
 // ─── Run state machine ───────────────────────────────────────────────────────

@@ -323,3 +323,74 @@ test('stain-timer: BOM-tolerant header-based CSV protocol import', async () => {
     assert.deepEqual(errors, []);
   });
 });
+
+test('stain-timer: built-in protocols are seeded once, deletable, restorable, and show step notes', async () => {
+  await withTool('stain-timer', async (page, errors) => {
+    await resetClean(page);
+    const HE = 'H&E — paraffin';
+    const libraryNames = () => page.evaluate(() => Array.from(document.querySelectorAll('#st-library-select option'))
+      .map((o) => o.value).filter((v) => v.indexOf('saved:') === 0).map((v) => v.slice(6)));
+
+    // Fresh browser: every built-in is in the saved list; nothing to restore
+    const expected = await page.evaluate(() => STAIN_BUILTIN_PROTOCOLS.map((p) => p.name));
+    assert.ok(expected.length >= 17);
+    assert.deepEqual((await libraryNames()).slice().sort(), expected.slice().sort());
+    assert.equal(await page.evaluate(() => document.getElementById('st-library-restore').hidden), true);
+
+    // Load H&E: steps and notes go into the editor; the Workbench payload carries notes
+    await page.evaluate((name) => {
+      const sel = document.getElementById('st-library-select');
+      sel.value = 'saved:' + name;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }, HE);
+    await waitFor(page, () => window.__labtoolsTestHooks['stain-timer'].state().solutions[0] === 'Xylene 1');
+    const loaded = await page.evaluate(() => ({
+      payload: window.__labtoolsTestHooks['stain-timer'].serialize(),
+      noteInput: document.querySelector('#proto-body tr:first-child [data-field="note"]').value,
+    }));
+    assert.equal(loaded.noteInput, 'Paraffin sections. Work in a fume hood.');
+    assert.equal(loaded.payload.steps[0].note, 'Paraffin sections. Work in a fume hood.');
+    assert.equal('note' in loaded.payload.steps[1], false, 'empty notes are left out of the payload');
+
+    // Run screen shows the current step's note; it hides for a step without one
+    await page.click('#btn-run');
+    await waitFor(page, () => !document.getElementById('panel-run').hidden);
+    const runNote = await page.evaluate(() => ({
+      text: document.getElementById('step-note').textContent,
+      hidden: document.getElementById('step-note').hidden,
+    }));
+    assert.deepEqual(runNote, { text: 'Paraffin sections. Work in a fume hood.', hidden: false });
+    await page.click('#btn-start');
+    await page.click('#btn-start'); // Next step → step 2 (no note)
+    await waitFor(page, () => window.__labtoolsTestHooks['stain-timer'].runState().index === 1);
+    assert.equal(await page.evaluate(() => document.getElementById('step-note').hidden), true);
+    await page.click('#btn-reset-timer');
+    await waitFor(page, () => !!document.querySelector('dialog.lt-dialog[open]'));
+    await page.click('dialog.lt-dialog button[type="submit"]');
+    await waitFor(page, () => !document.querySelector('dialog.lt-dialog'));
+    await page.click('#tab-protocol');
+    await waitFor(page, () => !document.getElementById('panel-protocol').hidden);
+
+    // Delete H&E (a regular saved protocol now); it stays deleted after a reload
+    await page.evaluate((name) => { document.getElementById('st-library-select').value = 'saved:' + name; }, HE);
+    await page.click('#st-library-delete');
+    await waitFor(page, () => !!document.querySelector('dialog.lt-dialog[open]'));
+    await page.click('dialog.lt-dialog button[type="submit"]');
+    await waitFor(page, (name) => !Array.from(document.querySelectorAll('#st-library-select option')).some((o) => o.value === 'saved:' + name), HE);
+    await page.reload({ waitUntil: 'load' });
+    await waitFor(page, () => !!(window.__labtoolsTestHooks && window.__labtoolsTestHooks['stain-timer']));
+    assert.equal((await libraryNames()).includes(HE), false, 'a deleted built-in is not seeded again');
+
+    // Restore built-ins brings it back
+    const restore = await page.evaluate(() => ({
+      hidden: document.getElementById('st-library-restore').hidden,
+      text: document.getElementById('st-library-restore').textContent,
+    }));
+    assert.deepEqual(restore, { hidden: false, text: 'Restore built-ins (1)' });
+    await page.click('#st-library-restore');
+    await waitFor(page, () => document.getElementById('st-library-restore').hidden);
+    assert.equal((await libraryNames()).includes(HE), true);
+
+    assert.deepEqual(errors, []);
+  });
+});

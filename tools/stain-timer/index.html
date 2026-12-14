@@ -13,6 +13,7 @@
   <script src="../../assets/js/labtools-workbench.js"></script>
   <script src="../../assets/js/labtools-rows.js"></script>
   <script src="./stain-core.js"></script>
+  <script src="./stain-protocols.js"></script>
   <style>
     /* Stain Timer only (prefix: st-) */
 
@@ -91,6 +92,13 @@
     .st-run-card.is-done .st-progress { background: var(--green-border); }
     .st-run-card.is-done .st-progress-fill { background: var(--green-dark); }
 
+    .st-step-note {
+      max-width: 60ch;
+      margin: var(--sp-2) auto 0;
+      font-size: var(--fs-md);
+      color: var(--text-secondary);
+      overflow-wrap: anywhere;
+    }
     .st-next { margin-top: var(--sp-3); font-size: var(--fs-base); color: var(--text-secondary); overflow-wrap: anywhere; }
     .st-next strong { color: var(--text); }
 
@@ -142,6 +150,7 @@
     .st-steps-icon { text-align: center; }
     .st-steps-num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted); }
     .st-steps-sol { overflow-wrap: anywhere; }
+    .st-steps-note { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--text-muted); }
     .st-steps-meta { white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
 
     .st-results-total { margin-top: var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); }
@@ -207,7 +216,7 @@
         <div class="lt-card-header">
           <div>
             <h2 class="lt-card-title" id="st-protocol-title">Protocol steps</h2>
-            <p class="lt-card-desc">Drag the handle or use the arrows to reorder. Slots are optional rack positions.</p>
+            <p class="lt-card-desc">Drag the handle or use the arrows to reorder. Slots are optional rack positions; notes show on the run screen.</p>
           </div>
         </div>
 
@@ -218,6 +227,7 @@
           </div>
           <button class="lt-btn lt-btn-secondary" id="st-library-save" type="button">Save as…</button>
           <button class="lt-btn lt-btn-ghost" id="st-library-delete" type="button" disabled>Delete</button>
+          <button class="lt-btn lt-btn-ghost" id="st-library-restore" type="button" hidden>Restore built-ins</button>
         </div>
         <p class="lt-help" id="st-library-note">Saved protocols stay in this browser.</p>
 
@@ -270,7 +280,7 @@
           <div class="lt-dropzone" id="st-import-zone">
             <span class="lt-dropzone-icon" aria-hidden="true">📄</span>
             <span class="lt-dropzone-title">Drop a protocol CSV, or click to choose</span>
-            <span class="lt-dropzone-sub">Columns by name: Step, Solution, Duration Min, Duration Sec, Slot</span>
+            <span class="lt-dropzone-sub">Columns by name: Step, Solution, Duration Min, Duration Sec, Slot, Note</span>
             <input type="file" id="import-input" accept=".csv,.tsv,.txt,text/csv" />
           </div>
           <div class="lt-alert lt-alert-danger" id="st-import-error" role="alert" hidden></div>
@@ -312,6 +322,7 @@
               <span id="step-slot-label">No slot</span>
             </div>
             <div class="st-step-solution" id="step-solution">—</div>
+            <p class="st-step-note" id="step-note" hidden></p>
             <div class="st-countdown" id="countdown" role="timer" aria-live="off">--:--</div>
             <div class="st-progress" id="st-progress" role="progressbar" aria-label="Step progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <div class="st-progress-fill" id="progress-fill"></div>
