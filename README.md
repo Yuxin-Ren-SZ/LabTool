@@ -1,7 +1,7 @@
 # LabTools
 
 A zero-dependency collection of interactive browser tools for cell biology bench work.
-Open any tool directly in a browser or use the GitHub Pages site; there is no install, build, package manager, or dev server requirement. (The shipped tools stay dependency-free; only the dev/test tooling uses npm — see [CONTRIBUTING.md](CONTRIBUTING.md).)
+Open any tool directly in a browser or use the [GitHub Pages site](https://yuxin-ren-sz.github.io/LabTool/); there is no install, build, package manager, or dev server requirement. (The shipped tools stay dependency-free; only the dev/test tooling uses npm — see [CONTRIBUTING.md](CONTRIBUTING.md).)
 
 ## Tools
 
@@ -29,6 +29,7 @@ LabTools/
 ├── CONTRIBUTING.md                      # Issue, PR, and test workflow
 ├── AGENTS.md                            # Coding-agent repository guidance
 ├── CLAUDE.md                            # Claude Code repository guidance
+├── package.json                         # Dev/test tooling only (puppeteer, npm test)
 ├── assets/
 │   ├── css/
 │   │   ├── labtools.css                 # Shared v2 design tokens & lt- components
@@ -71,10 +72,13 @@ LabTools/
 │   ├── thermal-to-laser/                # index.html, tool.js, README.md
 │   ├── drug-dosage/                     # index.html, tool.css, drug-core.js, tool.js, README.md
 │   └── dilution-planner/                # index.html, tool.css, tool.js, README.md
+├── scripts/                             # Test fixture generator & headless screenshot helper
+├── tests/                               # Unit (node:test) & e2e (puppeteer) suites, fixtures, snapshots, review.html
+├── .github/                             # CI workflow, issue & PR templates
 └── docs/
     ├── counting-modes.html              # Hemocytometer mode reference diagrams
     ├── plate-dimensions.template.json   # Plate geometry reference template
-    └── design/                          # v2 Design Guide & Design Delivery record
+    └── design/                          # v2 Design Guide, Design Delivery record (decisions D-xx), icon guide
 ```
 
 Each tool folder is self-contained with its own `index.html`, `tool.js` (plus optional `*-core.js` pure logic and `tool.css`), and `README.md`. Tools never import from one another; genuinely shared code lives in `assets/`.
@@ -97,16 +101,19 @@ python3 -m http.server
 Run the automated checks before opening a PR (Node ≥ 18):
 
 ```sh
+npm ci                                  # dev-only test tooling, once
 node scripts/gen-fixtures.mjs --check
-npm test
+npm test                                # unit + headless e2e
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full test workflow.
 
 ## Deployment
 
-The site is hosted on GitHub Pages from the `release` branch; `dev` is merged into `release` to publish. PRs should target `dev`, not `main`.
+The site is hosted on GitHub Pages from the `release` branch; `dev` is merged into `release` to publish, so the live site can lag behind `dev`. PRs should target `dev`, not `main`.
 
 ## Design And Data
 
 The v2 build contract and architectural decisions are documented in [docs/design/DESIGN-GUIDE.md](docs/design/DESIGN-GUIDE.md) and [docs/design/DESIGN-DELIVERY.md](docs/design/DESIGN-DELIVERY.md).
 
-All user sessions, presets, protocols, and logs stay strictly in the current browser (`localStorage` and the `labtools-workbench` IndexedDB store); nothing is uploaded to a server and browser save actions never rewrite checked-in files.
+All user sessions, presets, protocols, and logs stay strictly in the current browser (`localStorage` and the `labtools-workbench` IndexedDB store); nothing is uploaded to a server and browser save actions never rewrite checked-in files. **Clear all data…** on the hub (under *Data on this device*) removes all of it from the current browser.

@@ -75,7 +75,8 @@ keep working from `file://`. Shared function names use the `labtools` prefix
 <script src="../../assets/js/labtools-ui.js"></script>
 <script src="../../assets/js/labtools-types.js"></script>
 <script src="../../assets/js/labtools-workbench.js"></script>
-<!-- optional shared modules (plate, chart, hemocytometer, rows, labelsheet) -->
+<!-- optional shared modules (plate, chart, hemocytometer, rows, labelsheet,
+     dilution + dilution-ui, export-dir) and their CSS -->
 ```
 
 Tool code loads at the end of `<body>`: `<script src="./tool.js"></script>`.
@@ -105,9 +106,10 @@ Rules:
 - **Colors only via tokens** (`var(--…)`). Data colors (plate groups, chart
   series) come from `--viz-*` / `LABTOOLS_PALETTE` or user data.
 - Tool-only CSS selectors are prefixed with a short tool prefix
-  (`.cc-`, `.sc-`, `.st-`, `.dd-`, `.rt-`, `.bca-`, `.qp-`, `.mp-`, `.lg-`,
-  `.t2l-`). Never restyle `lt-` classes globally inside a tool page
-  (e.g. no `.lt-btn { padding: … }` overrides). Use a modifier class instead.
+  (`.cc-`, `.sc-`, `.st-`, `.dd-`, `.rt-`, `.bca-`, `.qp-`, `.qpp-`, `.mp-`,
+  `.lg-`, `.t2l-`, `.dp-`). Never restyle `lt-` classes globally inside a
+  tool page (e.g. no `.lt-btn { padding: … }` overrides). Use a modifier class
+  instead.
 
 ---
 
@@ -370,10 +372,12 @@ labtoolsCsvCell(value, { guard = true } = {}) → string
   // guard: prefix a ' to NON-NUMERIC strings starting with = + - @ \t \r
   // (formula-injection). Numbers and numeric strings like "-1.23" are untouched.
 labtoolsToCsv(rows, { eol = '\r\n', guard = true } = {}) → string   // rows: any[][]
-labtoolsParseCsv(text, { delimiter = 'auto' } = {}) → string[][]
+labtoolsParseCsv(text, { delimiter = 'auto', skipEmptyLines = false } = {}) → string[][]
   // RFC-4180: quoted fields, escaped quotes, CR/LF, multi-line quoted fields,
-  // strips UTF-8 BOM. delimiter 'auto' picks tab/comma/semicolon by first line.
-labtoolsDecodeText(arrayBuffer) → string            // UTF-8 / UTF-16LE/BE (BOM or null-byte sniff)
+  // strips UTF-8 BOM. delimiter 'auto' picks tab/comma/semicolon from the
+  // first ~10 non-blank lines.
+labtoolsDecodeText(arrayBuffer) → string            // UTF-8 / UTF-16LE/BE (BOM or null-byte sniff);
+                                                    // invalid UTF-8 falls back to Windows-1252
 labtoolsParseNumber(value) → number                 // "1,500" → 1500, " 2.5e6 " → 2500000, "" → NaN
 labtoolsToNumber(value, fallback) → number          // parseNumber with fallback for NaN
 labtoolsClamp(n, min, max) → number
@@ -420,8 +424,11 @@ IndexedDB database in `LABTOOLS_DATABASES`, or "Clear all data" misses it
 
 ### 6.2 `labtools-ui.js`
 ```js
-labtoolsToast(message, { tone = 'info', duration = 2600 } = {})
+labtoolsToast(message, { tone = 'info', duration = 2600, action: { label, onAction } } = {})
+  → { dismiss(), el }
   // role="status" live region; queue-safe. window.showToast delegates here.
+  // action adds a button (e.g. Undo) and makes the default duration 6000 ms;
+  // duration 0 = sticky.
 labtoolsSetStatus(el, message, tone = 'info')        // fills a .lt-status element; '' hides it
 labtoolsTabs(navEl, { onChange(id, prevId), initial, canLeave(fromId, toId) → boolean|Promise<boolean> } = {})
   → { select(id), current(), setDone(id, bool), setDisabled(id, bool) }
@@ -459,6 +466,7 @@ labtoolsRestoreNotice(container, { savedAt, onStartFresh, message }) → { dismi
 labtoolsInitPage()                                   // auto-runs on DOMContentLoaded:
   // records recent tool (body[data-tool]), builds app-bar tool menu from the registry,
   // sets aria-current, wires the skip link.
+labtoolsRecentTools() → string[]                     // recently opened registry ids, newest first (max 8)
 ```
 
 ### 6.3 `labtools-workbench.js`

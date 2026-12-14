@@ -1,7 +1,8 @@
 # LabTools v2 — Reviewer rules
 
-Repo: /Users/yuxin/Code/personal/LabTool · branch `refactor/ui-redesign`.
-Scratch root: any temp dir outside the repo (e.g. `$TMPDIR/labtools-v2/`); references to `<scratch>` below mean that dir. Before-screens of v1 must be regenerated from commit `44f93b6` if needed (see HANDOFF.md).
+Written for the v2 build-out (D-19) and reused for later sub-agent work.
+Review the feature branch the lead names (branched from `dev`).
+Scratch root: any temp dir outside the repo (e.g. `$TMPDIR/labtools/`); references to `<scratch>` below mean that dir. Before-screens: render the pages from the commit the branch started from (e.g. in a temporary `git worktree`).
 
 - **Do not edit any repository file. No git state changes.** Write your own
   scripts/screenshots only under `<scratch>/review-<group>-<code|ui>/`.
@@ -12,7 +13,8 @@ Scratch root: any temp dir outside the repo (e.g. `$TMPDIR/labtools-v2/`); refer
   acceptance spec; the guide is the build contract.
 - Changes under review: `git diff HEAD -- <paths>` plus untracked files from
   `git status --porcelain -- <paths>` (read new files fully).
-- Puppeteer env: `PUPPETEER_EXECUTABLE_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"`.
+- Puppeteer env: if puppeteer's bundled Chrome fails to launch, set
+  `PUPPETEER_EXECUTABLE_PATH` to a working Chrome binary.
   Screenshot helper: `node scripts/screenshot.mjs <path> <out.png> [--width N --height N] [--full] [--setup file.js] [--eval js] [--print] [--clear-storage]`
   (exit code 2 = console/page errors occurred). Static server for custom
   scripts: `import { startServer } from './tests/e2e/server.mjs'` (run with

@@ -1,5 +1,11 @@
 # LabTools v2 refactor + redesign — Hand-off
 
+> **Historical (completed).** Every group below was finished, reviewed and
+> committed; the work merged into `dev` via PR #26 on 2026-12-12. This file
+> records the hand-off as it stood on 2026-12-10 and does not describe the
+> current tree. For what landed see [DESIGN-DELIVERY.md](DESIGN-DELIVERY.md)
+> §9; for current repo rules see `CLAUDE.md`.
+
 **For:** the next agent (or human) finishing this work.
 **Branch:** `refactor/ui-redesign`. The base is `main` at `44f93b6`.
 **Written:** 2026-12-10, after the original lead paused all workers. Most of

@@ -1,7 +1,8 @@
 # LabTools v2 — Tool implementer rules (read fully before starting)
 
-Repo: /Users/yuxin/Code/personal/LabTool · branch `refactor/ui-redesign` (checked out).
-Scratch root: any temp dir outside the repo (e.g. `$TMPDIR/labtools-v2/`); references to `<scratch>` below mean that dir. Before-screens of v1 must be regenerated from commit `44f93b6` if needed (see HANDOFF.md).
+Written for the v2 build-out (D-19) and reused for later sub-agent work. Work
+in the repo root on the feature branch the lead names (branched from `dev`).
+Scratch root: any temp dir outside the repo (e.g. `$TMPDIR/labtools/`); references to `<scratch>` below mean that dir. Before-screens: render the pages from the commit your branch started from (e.g. in a temporary `git worktree`).
 
 ## Read first
 1. `CLAUDE.md`
@@ -63,13 +64,14 @@ Scratch root: any temp dir outside the repo (e.g. `$TMPDIR/labtools-v2/`); refer
 
 ## Testing
 - Unit: `npm run test:unit`
-- E2E: `PUPPETEER_EXECUTABLE_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node --test --test-concurrency=1 tests/e2e/<files>`
+- E2E: `node --test --test-concurrency=1 tests/e2e/<files>` (if the browser
+  fails to launch, set `PUPPETEER_EXECUTABLE_PATH` to a working Chrome)
   Run the existing specs that touch your tool (use `--test-name-pattern` to
   filter) plus your new spec. Every test touching your tool must pass. Ignore
   failures in other tools' tests caused by their in-progress work (but mention
   them).
 - Screenshots: `node scripts/screenshot.mjs <path> <out.png> [--width 390 --height 844] [--full] [--setup file.js] [--eval js] [--print] [--clear-storage]`
-  (same env var). Save under `<scratch>/<your-group>/`. LOOK at them at 1280
+  (same env var if needed). Save under `<scratch>/<your-group>/`. LOOK at them at 1280
   and 390 in key states: empty, realistic filled data, results, any dialog.
   Before-screens: `<scratch>/shots/before/<tool>.png`.
 - Write setup snippets (JS files in your scratch dir) that put the page into

@@ -9,9 +9,10 @@ authoritative reference; these are the gotchas.
   otherwise "recent tools" and the app-bar Tools menu won't mark your page.
 - App bar: the Workbench toggle is injected into `[data-lt-appbar-actions]`;
   the Tools menu is inserted before it. Don't build either yourself.
-- **Never** wrap migrated content in `.lt-page-body`, `.lg-workspace`,
-  `.lg-bottom-bar` or use `.card` — those re-enable the v1 compat styling
-  (CSS section 21a). Use `.lt-main.lt-main--<variant>` and `.lt-card`.
+- **Never** wrap content in `.lt-page-body`, `.lg-workspace`,
+  `.lg-bottom-bar` or use `.card`: those v1 classes and their compat CSS were
+  removed (D-20, DESIGN-GUIDE §5.11). Use `.lt-main.lt-main--<variant>` and
+  `.lt-card`.
 - `labtoolsToolHref(id)` resolves relative links (root prefix from
   `data-root`, else the registry script src, else `body[data-tool]`). Use it
   for cross-tool links (e.g. "Plan seeding →").

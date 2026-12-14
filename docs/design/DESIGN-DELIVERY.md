@@ -1,6 +1,9 @@
 # LabTools v2 — Design Delivery Record
 
-Branch: `refactor/ui-redesign` · Started 2026-12-07
+Started 2026-12-07 on `refactor/ui-redesign`; merged into `dev` by PR #26
+(2026-12-12). Since then this file is the running decision log: later work
+adds decisions to §5 (D-21 onward), briefs to §6, review-log entries to §9
+and follow-ups to §10.
 
 This document records **why** the v2 refactor and redesign look the way they
 do. It covers the method, the users and assumptions, every significant

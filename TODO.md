@@ -1,8 +1,10 @@
 # LabTools Improvement Roadmap
 
-Updated after completion of the LabTools v2 refactor & redesign (`refactor/ui-redesign`; see [docs/design/DESIGN-DELIVERY.md](docs/design/DESIGN-DELIVERY.md)).
+A snapshot of finished and open work, last updated 2026-12-14. The canonical
+follow-up list is [docs/design/DESIGN-DELIVERY.md](docs/design/DESIGN-DELIVERY.md)
+§10. Bugs and requests live in GitHub issues.
 
-## ✅ DONE — v2 Refactor & Redesign
+## ✅ DONE — v2 Refactor & Redesign (PR #26, merged into `dev` 2026-12-12)
 
 - [x] **Shared v2 design system & shell** — unified `.lt-appbar`, `.lt-page-header`, layout variants (`narrow`/`split`/`wide`/`workspace`), tokens, print rules, `labtools-common.js`, `labtools-ui.js`, `labtools-registry.js`, right-side Workbench drawer with undo & focus management, legacy v1 CSS removed (D-20)
 - [x] **Shared domain modules & vendor consolidation** — `labtools-plate.js`, `labtools-chart.js`, `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js`, single vendor copies in `assets/vendor/`
@@ -14,15 +16,32 @@ Updated after completion of the LabTools v2 refactor & redesign (`refactor/ui-re
 - [x] **qpcr-analysis** — 5-step Import → Annotate → QC → Results → Report workflow, opt-in outlier well exclusion updating ΔΔCq, fractional-efficiency guard, threshold-aware standard-curve cache, `plate-layout` category-name resolution, Prism TSV & SVG/PNG exports, golden-locked `qpcr-core.js` (D-16)
 - [x] **microplate-layout-planner** — workspace layout, `labtools-plate.js` single-tab-stop keyboard/touch grid, `ResizeObserver` drawer-safe fit, replicate & series fill, ~50-step undo/redo, live inline rename without focus loss, multi-line CSV import preserving cut corners, per-plate print bench sheet
 - [x] **label-generator & thermal-to-laser** — shared preset catalog/geometry/placement/used-cell memory/alignment test PDF, eliminated cross-tool imports, optional DataMatrix/QR/Code 128 barcodes, memoized previews, Label Generator Workbench load (`sample-list`/`plate-layout`, D-12), `PDFLib`/`bwipjs` load guards
-- [x] **drug-dosage** — refactored onto v2 shell + `labtools-rows.js`, hard D-15 paused gate with localhost/`file://` `?review=1` preview, `min <= exact <= max` validation, max-dose blocking guardrail, >10% deviation warning, dirty-draft audit-integrity block, D-18 CSV injection guard
+- [x] **drug-dosage** — refactored onto v2 shell + `labtools-rows.js`, D-15 paused gate (since superseded by D-22, below), `min <= exact <= max` validation, max-dose blocking guardrail, >10% deviation warning, dirty-draft audit-integrity block, D-18 CSV injection guard
 - [x] **Docs, CI & tests** — updated `README.md`, `CLAUDE.md`, `AGENTS.md`, `CONTRIBUTING.md`, issue templates, `tests/review.html`, and CI `node --check` coverage; expanded unit & headless e2e test suites
 
-## DEFERRED / FOLLOW-UPS (see `docs/design/DESIGN-DELIVERY.md` §10)
+## ✅ DONE — Since v2
 
-- [ ] **drug-dosage re-enablement (owner safety decision)** — review `?review=1` guardrails and decide when to lift the D-15 paused gate for end users
-- [ ] **drug-dosage volume-from-stock** — compute injection volume (µL/mL) from stock concentration (mg/mL)
+- [x] **drug-dosage goes live (D-22, PR #28)** — hint tool on the user's own protocols: strict/regular modes, locked protocols, overrides with reasons, audited log, 2-hour acknowledgement; optional export folders (`labtools-export-dir.js`, prototype) and `assets/scripts/labtools-sort.*`
+- [x] **stain-timer built-in protocols (D-23)** — 17 sourced protocols seeded once, per-step notes, **Restore built-ins**
+- [x] **thermal-to-laser one-page workspace (D-24)** — shared dropzone Select button and ordered file list (`labtoolsFileList`), click/Shift-click placement shared with Label Generator
+- [x] **Drawn SVG tool icons (PR #30)** — `labtools-icons.js` and `docs/design/icons/ICON-GUIDE.md`
+- [x] **dilution-planner (D-25, D-26)** — new `solutions` category; Simple C₁V₁, multi-step, serial and custom plans on the shared dilution core (`labtools-dilution.js`, `labtools-dilution-ui.js`)
+- [x] **Hub** — GitHub link in the app bar; type-to-confirm **Clear all data** (`labtoolsClearAllData`)
+
+## OPEN
+
+### Release & process
+
+- [ ] **Publish v2** — `release` (GitHub Pages) still serves the August 2026 shared-layer build (PR #25); merge `dev` into `release` when the owner decides
+- [ ] **D-19 independent reviews** — code and UI reviews are still outstanding for T9 (drug-dosage), T10 (stain-timer), T12 and T13 (dilution-planner)
+- [ ] **drug-dosage manual checks** — folder export in Chrome/Edge (headless tests cover only the download fallback) and the PowerShell sort script on Windows (T9)
+
+### Product & scientific (DESIGN-DELIVERY §10)
+
+- [ ] **Shared dilution core migration ([#31](https://github.com/Yuxin-Ren-SZ/LabTool/issues/31))** — move Cell Seeding, BCA loading, RT input volume and plate-map dilution labels onto `labtools-dilution.js`; move `labtoolsFormatSci`/`labtoolsFormatCompact` out of `labtools-hemocytometer.js`
+- [ ] **drug-dosage volume-from-stock** — compute injection volume (µL/mL) from stock concentration (mg/mL); also the shared Demo button for every tool
 - [ ] **qpcr-analysis statistical method updates (D-16)** — owner scientific sign-off + golden-test rebaseline for true paired t-test, cross-plate split-sample ΔCq pairing, and Pfaffl group-mean vs per-replicate harmonization
-- [ ] **Dark mode** — add a dark theme token override layer on top of `assets/css/labtools.css`
+- [ ] **Dark mode ([#17](https://github.com/Yuxin-Ren-SZ/LabTool/issues/17))** — add a dark theme token override layer on top of `assets/css/labtools.css`
 - [ ] **Shared plate renderer** — optional unified `LabPlate` renderer building on `labtools-plate.js`
 - [ ] **Workbench drag-drop from drawer** — optional enhancement beyond click/keyboard Load
-- [ ] **Component promotions** — `.lt-menu` dropdown menu, `.lt-checklist` status cards, Excel multi-cell TSV paste handler
+- [ ] **Component promotions** — `.lt-menu` dropdown menu, `.lt-checklist` status cards, Excel multi-cell TSV paste handler, multi-choice dialog, sample-picker dialog, wider use of export folders
