@@ -312,6 +312,8 @@ and **Consequences**.
   - It adds optional plan fields, which the schema allows.
 
 ### D-15 Drug Dosage stays disabled for users; refactored and guard-railed
+> **Superseded by D-22 (owner, 2026-12-13).** Kept for the record.
+
 - **Decision.**
   - The page keeps showing a clear "Paused for safety review" state to end
     users. The hub card says Paused.
@@ -413,9 +415,80 @@ and **Consequences**.
   - `?wbLoad=<id>` deep links are honoured by `labtoolsWireWorkbench`, so
     "Open in Layout Planner →" / "Send to qPCR →" keep working.
   - Drug Dosage stays **paused** (D-15) even though `dev` re-enabled it.
+    *(Later superseded: D-22 makes it live.)*
 - **Not ported.** Manifest runtime, contracts v2, `records` envelopes,
   sessions and artifact envelopes: they reintroduce the dual data model both
   audits flagged, and D-05/D-07/D-17 cover the same needs.
+
+### D-22 Drug Dosage goes live as a hint tool with an audited log (replaces D-15)
+- **Context.** The owner reviewed the paused tool (D-15) and decided its
+  shape for release in a design interview on 2026-12-13. The tool was never
+  released to users (alpha), so no stored data or file format is carried over.
+- **Decision (owner, 2026-12-13).**
+  - **Live.** The pause, the `?review=1` preview and its banner are removed;
+    the registry status is `live`.
+  - **Responsibility.** LabTools ships no protocols. Amounts are hints; the
+    user is fully responsible for the protocol and every amount given. A
+    blocking acknowledgement appears when the tool is in its initial state (no
+    protocol open, nothing being created) and no acknowledgement was given in
+    the last **2 hours** (`labtools:drug-dosage:acknowledged:v1`, checked
+    before any autosave restore and again after Start over). Step 2 carries a
+    permanent warning.
+  - **Modes, per protocol.** *Strict*: Range drugs need Min, Target and Max
+    (Min = Max collapses to one amount; Target optional for estimated drugs);
+    Exact drugs need the amount. *Regular*: only names are required; any bound
+    that is filled is still enforced. Both modes check Min ≤ Target ≤ Max.
+  - **Dose model.** Basis `fixed` · per body weight (g/kg) · per area
+    (mm²/cm²/m², converted) · per custom quantity (free unit, no conversion);
+    optional end-to-end tiers by age (d/wk/mo; 1 wk = 7 d, 1 mo = 30 d) or
+    body weight; kind Range/Exact; measurement precise/estimated ("~1–2
+    drops"). Free-form formulas are out of scope.
+  - **Defaults** (grey until written in on save, export or Step 2): regular,
+    ±10 %, per body weight, mg/g, mm², range, precise, drops when estimated,
+    age tiers in days, body weight entered in g.
+  - **Violations.** Range: below Min or above Max. Exact, precise: outside the
+    protocol's ± tolerance (0 % allowed). Exact, estimated: not checked. Any
+    violation turns Save entry into **Override & save…**, which lists the
+    violations and requires a reason; the entry is highlighted in the log and
+    the CSV carries `violation`, `override`, `override_reason`.
+  - **Off-target warning (owner feedback, 2026-12-13).** Any precise drug
+    with a Target that is not already in violation warns (amber, never
+    blocks, no override) when the amount is more than ± tolerance from the
+    Target, including Range drugs with no Min/Max. "Within limits" is shown
+    only when a limit was actually checked; otherwise "No limits set".
+  - **Library.** Protocols live in this browser, most recently used first.
+    A protocol **locks** when the first entry is logged under it and stays
+    locked (also after its entries are deleted). Locked protocols are
+    read-only; **Edit as new copy** names the copy `<name> (YYYY-MM-DD HH:MM)`.
+    Delete is always possible: each log entry keeps the protocol's content
+    fingerprint and a deduplicated snapshot (`…:snapshots:v2`).
+  - **Sharing.** New Workbench type `dose-protocol` (produced and consumed).
+    A protocol file is a one-item Workbench export envelope
+    (`dose-protocol-<name>.json`), so the drawer's Import reads it too.
+    Opening a file or a Workbench item adds it to the library: identical
+    content → nothing; changed content → a dated copy when the library copy is
+    locked, otherwise a Replace confirm.
+  - **Log.** One log for all protocols with a filter; "N not exported" count;
+    Clear log and Delete protocol offer *Export CSV & continue* / *continue
+    without export* / *Cancel*. CSV: UTF-8 with BOM, CRLF, one row per drug per
+    animal, ISO 8601 timestamps with offset, bare numbers with units in their
+    own columns, `true`/`false`, D-18 guard; 40 columns (tool README).
+  - **Export folders (prototype, `labtools-export-dir.js`).** Optional. In
+    Chromium the user picks a LabTools root (picker opens in Downloads) or a
+    folder for this tool; files go to `drug-dosage/{protocols,logs}/`, logs
+    never overwrite, identical protocol files are skipped. Elsewhere (or with
+    no folder, refused permission, missing folder) files download flat as
+    `LabTools__drug-dosage__logs__….csv`; `assets/scripts/labtools-sort.command`
+    / `.ps1` file them into folders without overwriting.
+  - **Shell.** v2 anatomy: Workbench Load/Save + Start over in the header,
+    `lt-main--split`, two steps, sticky "This animal" aside, drug cards
+    (collapsible, reorderable via `labtools-rows.js`), type-to-filter
+    `<datalist>` fields for route and amount unit, `tool.css`. Closes #15.
+  - **No compatibility.** Alpha keys (`user-protocols:v1`,
+    `operation-entries:v1`, `last-selected-protocol:v1`) are deleted on load;
+    `protocol-config.js` and the built-in/JS-snippet exports are removed.
+- **Deferred.** The Demo button (a shared button for every tool, separate
+  work; `TODO(demo)` marks the hook point), volume-from-stock, more CSV columns.
 
 ## 6. Per-tool design briefs
 
@@ -584,31 +657,24 @@ Same implementer as 6.1.
 - no focus loss on re-render
 
 ### 6.4 Drug Dosage (`tools/drug-dosage`)
-Same implementer as 6.3. The tool stays disabled (D-15).
-
-**Problems:**
-- The disable is CSS-only, while the hub and README call the tool Live.
-- A log entry snapshots draft edits under the saved protocol's key (audit integrity).
-- CSV injection.
-- The page re-renders on every keystroke.
-- Duplicated helpers, and inline CSS that shadows shared classes.
+Rebuilt for release under **D-22** (the earlier brief kept the tool disabled
+under D-15).
 
 **Design:**
-- Default page: an `lt-empty`-style "Paused for safety review" panel that explains why and links back. `tool.js` must not run.
-- With `?review=1` on localhost or `file://` only, the full v2 UI appears under a persistent danger banner, "Review preview — not for dosing".
-- **Step 1, Protocol.** Library select, protocol meta, and the drug table via `labtools-rows.js`.
-- **Step 2, Dose.**
-  - Weight first, with large per-drug results.
-  - Actual-amount entry with guardrails: block entries above max, warn when the deviation from exact is more than 10%.
-  - "Next animal" keeps the unit and operator.
-  - The log supports per-entry delete and a multi-line notebook copy.
+- Header: Load / Save to Workbench (`dose-protocol`), Start over.
+- **Step 1, Protocol.** Library card (select, New, Save, Save as…, Edit as
+  new copy, Revert, Delete; Open / Export protocol file; export folder row),
+  details card (name, IACUC ID, mode, tolerance, notes), drug cards with
+  basis, units, kind, measurement, values or tiers.
+- **Step 2, Dose & Log.** Responsibility warning, protocol strip, split
+  layout: animal card (only the measurements the protocol uses) and dose
+  cards on the left, sticky "This animal" summary with Save entry /
+  Override & save… on the right; the administration log below.
 
-**Contract:**
-- `localStorage` keys (3)
-- the `protocol-config.js` format
-- log CSV columns
-- export file names
-- `node --check tools/drug-dosage/tool.js` in CI
+**Contract:** storage keys `labtools:drug-dosage:{protocols,log,snapshots,last-protocol}:v2`,
+`…:acknowledged:v1`, `…:session:v1`; the `dose-protocol` schema; the
+40-column CSV; file names `drug-dosage-log-<protocol>-<YYYYMMDD-HHMM>.csv`
+and `dose-protocol-<name>.json`.
 
 ### 6.5 Label Generator + Thermal→Laser (`tools/label-generator`, `tools/thermal-to-laser`)
 **Owns:**
@@ -1154,11 +1220,25 @@ the final test status.
     anchor-band marker and band dividers, plain NTC checkbox. All fixed.
 - **Final.** 292 unit and 130 e2e tests pass; snapshots unchanged.
 
+### T9 — Drug Dosage goes live (D-22)
+- **Implementer.** Rebuilt `tools/drug-dosage/` (`drug-core.js`, `index.html`,
+  `tool.js`, new `tool.css`, `README.md`; `protocol-config.js` removed), new
+  `dose-protocol` type, new shared prototype `assets/js/labtools-export-dir.js`
+  and `assets/scripts/labtools-sort.{command,ps1}`; registry status `live`.
+- **Tests.** `tests/unit/drug-dosage.test.mjs` (25), `tests/unit/export-dir.test.mjs`
+  (5, runs the shell sorting script), new type test; `tests/e2e/drug-dosage.test.mjs`
+  (5 flows, each in its own browser context). Hub/registry tests updated for
+  "no paused tools".
+- **Not yet done.** The independent code and UI reviews of D-19, and a manual
+  check of the folder export in Chrome/Edge (headless tests cover only the
+  download fallback) and of the PowerShell script on Windows.
+- **Final.** 318 unit and 134 e2e tests pass (after the off-target warning fix).
+
 ## 10. Deferred and follow-ups
 
 ### Product & scientific follow-ups
-1. **Re-enabling Drug Dosage (D-15).** The refactored tool ships with `min <= exact <= max` ordering, max-dose blocking, >10% deviation warnings, and draft-vs-saved audit integrity, and can be audited locally via `?review=1`. Removing the paused gate for end users remains an explicit owner safety decision.
-2. **Drug Dosage volume-from-stock.** Computing injection volume (µL/mL) from a stock concentration (mg/mL) was deferred so the safety-review diff stays focused.
+1. ~~**Re-enabling Drug Dosage (D-15).**~~ Done: the owner made the tool live under D-22 (strict/regular modes, overrides with reasons, locked protocols, 2-hour responsibility acknowledgement).
+2. **Drug Dosage volume-from-stock.** Computing injection volume (µL/mL) from a stock concentration (mg/mL) is still deferred (D-22). So is the shared Demo button for every tool.
 3. **qPCR statistical method revisions (D-16).** Three pre-existing method behaviors were intentionally kept frozen so existing analyses and Prism templates stay reproducible, and require owner scientific sign-off + updated golden tests to change:
    - True paired t-test option (the current toggle pins the control group at fold 1 while running the same unpaired ΔCq t-test, now accurately labelled).
    - Multi-plate ΔCq pairing when a single biological sample's reference and target wells are split across plates.
@@ -1171,4 +1251,6 @@ the final test status.
 - **Accessible dropdown action menu (`.lt-menu` / `labtoolsMenu`)** — built locally as `.mp-menu` in Microplate Layout Planner (Export ▾ with roving arrow/Escape navigation and viewport clamping).
 - **Status-coded checklist cards (`.lt-checklist`)** — built locally as `.qp-qc-list` / `.qp-qc-item` in qPCR Analysis (reused across Step 3 QC and Step 5 MIQE).
 - **Excel multi-cell TSV paste handler** — built locally in BCA Assay manual tables; could promote into `labtools-rows.js` or `labtools-ui.js`.
+- **Multi-choice / custom-body dialog** — built locally as `ddDialog` in Drug Dosage (three-way export guard, override-with-reason, blocking acknowledgement); `labtoolsConfirmDialog` / `labtoolsPromptDialog` cover only two buttons and one text field.
+- **Export folders** — `assets/js/labtools-export-dir.js` is shared but only Drug Dosage uses it (D-22 prototype); other tools can adopt it for their exports.
 - **Optional CSS consolidation** — `labtools-hemocytometer.css`, `labtools-rows.css`, and `labtools-labelsheet.css` are currently modular and documented in `DESIGN-GUIDE.md` §2.1; they can be merged into `assets/css/labtools.css` later if fewer HTTP requests are preferred.

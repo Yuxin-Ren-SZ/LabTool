@@ -49,6 +49,8 @@ component.
 | `assets/js/labtools-rows.js` | DOM | Editable ordered-rows table (stain-timer, drug-dosage) |
 | `assets/js/labtools-labelsheet.js` | pure + DOM | Label-sheet presets, geometry, placement plan, sheet preview (label tools) |
 | `assets/js/labtools-label-presets.js` | data | Shipped label-sheet + thermal catalog |
+| `assets/js/labtools-export-dir.js` | pure + DOM/IDB | Optional export folders (`<root>/<tool>/<sub>/`), flat-name download fallback (prototype, D-22; Drug Dosage) |
+| `assets/scripts/labtools-sort.{command,ps1}` | script | Files flat-named downloads (`LabTools__<tool>__<sub>__<file>`) into folders |
 | `assets/vendor/*.min.js` | vendor | Third-party code (pdf-lib, bwip-js), one copy each |
 
 All shared JS is **plain script with globals** (no ES modules, no build) so pages

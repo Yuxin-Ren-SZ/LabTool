@@ -35,7 +35,10 @@ LabTools/
 │   │   ├── labtools-hemocytometer.js    # Shared hemocytometer counting component
 │   │   ├── labtools-rows.js             # Shared editable ordered-rows component
 │   │   ├── labtools-label-presets.js    # Shared laser-sheet & thermal label catalog
-│   │   └── labtools-labelsheet.js       # Label geometry, placement, memory, alignment PDF
+│   │   ├── labtools-labelsheet.js       # Label geometry, placement, memory, alignment PDF
+│   │   └── labtools-export-dir.js       # Optional export folders (prototype; Drug Dosage)
+│   ├── scripts/
+│   │   └── labtools-sort.{command,ps1}  # File flat-named downloads into LabTools/<tool>/… folders
 │   └── vendor/
 │       ├── pdf-lib.min.js               # Shared PDF library (label tools)
 │       └── bwip-js.min.js               # Shared barcode library (Label Generator)
@@ -50,7 +53,7 @@ LabTools/
 │   ├── microplate-layout-planner/       # 6–1536 well plate layout designer
 │   ├── label-generator/                 # Cryo/tube label designer with optional barcodes
 │   ├── thermal-to-laser/                # Thermal PDF to laser sheet converter
-│   └── drug-dosage/                     # Per-animal dose calculator (paused for safety review; ?review=1 local preview)
+│   └── drug-dosage/                     # Per-animal dose hints, locked protocols & audited log (D-22)
 └── docs/
     ├── counting-modes.html              # Hemocytometer mode reference (driven by MODES/makeDiagram)
     ├── plate-dimensions.template.json   # Plate geometry reference template
@@ -65,7 +68,7 @@ All shared JS files are plain browser scripts with globals (`labtools*` / `LABTO
 - **`assets/js/labtools-common.js`**: `labtoolsEscapeHtml`, `labtoolsCsvCell`, `labtoolsToCsv` (D-18 non-numeric formula-injection guard), `labtoolsParseCsv`, `labtoolsDecodeText`, `labtoolsParseNumber`, `labtoolsToNumber`, `labtoolsClamp`, `labtoolsSlugify`, `labtoolsDebounce`, `labtoolsRelativeTime`, `labtoolsFormatTimestamp`, `labtoolsContrastText`, `labtoolsRequireGlobal`, `labtoolsSaveFile`, `labtoolsDownloadBlob`, `labtoolsDownloadText`, `labtoolsReadFileAsArrayBuffer`, `labtoolsCopyText`, `labtoolsSafeJsonParse`, `labtoolsStore`, `labtoolsAutosave`.
 - **`assets/js/labtools-ui.js`**: `labtoolsToast`, `labtoolsSetStatus`, `labtoolsTabs`, `labtoolsSegmented`, `labtoolsDropzone`, `labtoolsNumberSteppers`, `labtoolsEnterAdvances`, `labtoolsCopyButton`, `labtoolsPromptDialog`, `labtoolsConfirmDialog`, `labtoolsRestoreNotice`, `labtoolsInitPage`.
 - **`assets/js/labtools-types.js`** & **`assets/js/labtools-workbench.js`**: `DATA_TYPES`, `validateWorkbenchType`, `labtoolsRegisterToolTypes`, `workbench`, `showPicker`, `showToast`, `labtoolsWireWorkbench`, `labtoolsRegisterTestHooks`. Load `labtools-types.js` BEFORE `labtools-workbench.js`.
-- **Domain modules**: `labtools-plate.js` (6–1536 selection model + ARIA grid binder), `labtools-chart.js` (ticks, scales, SVG/PNG export), `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js`.
+- **Domain modules**: `labtools-plate.js` (6–1536 selection model + ARIA grid binder), `labtools-chart.js` (ticks, scales, SVG/PNG export), `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js`, `labtools-export-dir.js` (optional export folders with a flat-name download fallback; prototype used by Drug Dosage).
 
 ## Shared Design System & Anatomy
 

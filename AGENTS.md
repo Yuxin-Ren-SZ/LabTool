@@ -12,11 +12,12 @@ LabTools is a zero-dependency static site. The root `index.html` is a registry-d
 - `labtools-workbench.js` — IndexedDB store, right-side drawer, picker, `labtoolsWireWorkbench`, `labtoolsRegisterTestHooks`
 - `labtools-plate.js` & `labtools-chart.js` — 6–1536 plate selection model/binder and chart scales/ticks/SVG+PNG export
 - `labtools-hemocytometer.js`, `labtools-rows.js`, `labtools-label-presets.js`, `labtools-labelsheet.js` — shared domain components
+- `labtools-export-dir.js` — optional export folders (File System Access, flat-name download fallback; `assets/scripts/labtools-sort.*` files the downloads)
 - `assets/vendor/` — single shared copies of `pdf-lib.min.js` and `bwip-js.min.js`
 
 Each shipped tool is self-contained under `tools/<tool-name>/` with `index.html`, `tool.js` (plus optional `*-core.js` pure logic and `tool.css`), and `README.md`.
 
-Current tools are `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-plate-planner`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, and `drug-dosage` *(paused for safety review; `?review=1` preview on localhost/`file://` only)*. Reference content and design documentation belong in `docs/` (`docs/design/DESIGN-GUIDE.md` is the v2 build contract). Built-in browser-editable data lives in `assets/js/labtools-label-presets.js` and `tools/drug-dosage/protocol-config.js`.
+Current tools are `cell-count`, `seeding-calc`, `stain-timer`, `rt-calc`, `qpcr-plate-planner`, `qpcr-analysis`, `bca-assay`, `microplate-layout-planner`, `label-generator`, `thermal-to-laser`, and `drug-dosage` *(live under D-22; ships no protocols)*. Reference content and design documentation belong in `docs/` (`docs/design/DESIGN-GUIDE.md` is the v2 build contract). Built-in browser-editable data lives in `assets/js/labtools-label-presets.js`.
 
 ## Build, Test, And Development Commands
 

@@ -156,7 +156,7 @@ about 4 agents ran at once, the 5-hour usage limit kept interrupting them.
 
 ## 7. Key decisions a finisher must not undo without asking the user
 
-- **D-15.** Drug Dosage stays **disabled for users**. The review preview needs `?review=1` and only works on localhost or `file://`.
+- **D-15.** ~~Drug Dosage stays **disabled for users**.~~ Superseded by **D-22** (owner, 2026-12-13): the tool is live, with strict/regular modes, overrides with reasons, locked protocols and a 2-hour responsibility acknowledgement.
 - **D-16.** qPCR statistics are frozen. The only changes allowed are opt-in well exclusion and the fractional-efficiency guard.
 - **D-17.** The following stay as they are, or are extended additively only:
   - Workbench schemas and test hooks
