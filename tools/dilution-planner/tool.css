@@ -1,10 +1,11 @@
 /* Dilution Planner only (prefix: dp-) */
 
-.dp-conc-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-.dp-conc-row > .dp-conc-input { flex: 1 1 140px; width: auto; min-width: 0; }
-.dp-conc-row > .dp-unit-select { flex: 0 1 150px; width: auto; }
-.dp-conc-row > .lt-pill-group { margin-top: 0; }
-.dp-pills .lt-pill { min-height: 28px; padding: 2px 10px; font-size: var(--fs-xs); }
+/* Value + unit on one line; the µL/mL control is exactly the input's height. */
+.dp-conc-row { display: flex; align-items: stretch; gap: var(--sp-2); }
+.dp-conc-row > .dp-conc-input { flex: 1 1 0; width: auto; min-width: 0; }
+.dp-conc-row > .dp-unit-select { flex: 0 1 150px; width: auto; min-width: 88px; }
+.dp-conc-row > .dp-seg { flex: none; align-self: stretch; flex-wrap: nowrap; }
+.dp-seg .lt-segmented-btn { padding: 0 var(--sp-3); min-width: 44px; }
 .dp-short-field { max-width: 320px; }
 .dp-span-2 { grid-column: 1 / -1; margin-top: calc(-1 * var(--sp-2)); }
 

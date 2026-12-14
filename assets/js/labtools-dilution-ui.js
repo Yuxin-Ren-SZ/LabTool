@@ -112,8 +112,9 @@ function labtoolsMountDilutionSolver(el, opts) {
   function field(k) {
     var unit = CONC[k]
       ? '<select class="lt-select lt-dil-unit" id="' + id(k + '-unit') + '" aria-label="' + esc(SYM[k] + ' unit') + '">' + unitOptions() + '</select>'
-      : '<div class="lt-pill-group lt-dil-pills" id="' + id(k + '-unit') + '" aria-label="' + esc(SYM[k] + ' unit') + '">' +
-        '<button class="lt-pill" type="button" data-value="uL">µL</button><button class="lt-pill" type="button" data-value="mL">mL</button></div>';
+      : '<div class="lt-segmented lt-dil-seg" id="' + id(k + '-unit') + '" aria-label="' + esc(SYM[k] + ' unit') + '">' +
+        '<button class="lt-segmented-btn" type="button" data-value="uL">µL</button>' +
+        '<button class="lt-segmented-btn" type="button" data-value="mL">mL</button></div>';
     return '<div class="lt-field lt-dil-field" data-dil-field="' + k + '">' +
       '<label class="lt-label lt-dil-label" for="' + id(k) + '"><span class="lt-dil-sym">' + SYM[k] + '</span> ' + esc(L[k]) +
         '<span class="lt-dil-tag" id="' + id(k + '-tag') + '" hidden></span></label>' +
