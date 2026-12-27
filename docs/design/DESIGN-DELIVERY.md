@@ -793,7 +793,7 @@ and **Consequences**.
 ### D-27 (not shipped) Clearer planner Fill and Fields tabs; one "Reset" label
 Recorded on branch `feat/planner-fill-fields-reset` (commit `a62bed4`), which
 also carries number fields, a built-in field picker, "My fields" and a
-four-topic help trial. That branch is preserved but **not** merged: D-30
+four-topic help trial. That branch is preserved but **not** merged: D-31
 replaced it for `main` and `release`. Read D-27 there before reviving it.
 
 ### D-28 Centrifuge Calculator ships (new `equipment` category)
@@ -842,7 +842,43 @@ replaced it for `main` and `release`. Read D-27 there before reviving it.
     are checked against the tool's.
 - **Scope.** Only the Microplate Layout Planner, with one topic (Paint).
 
-### D-30 Microplate Layout Planner ships Paint only (amends D-10, §6.9)
+### D-30 Buffer Recipes ships (`solutions` category)
+- **Context.** The owner asked for a buffer recipe tool with common recipes,
+  where one ingredient can come from different materials (anhydrous or hydrate,
+  acid or salt, solid or stock).
+- **Decision (owner, 2026-12-27).**
+  - Built in: only recipes that labs broadly agree on, plus growth media.
+    FACS buffer, aCSF and mild stripping buffer are left out because they vary.
+  - Each recipe has a category, tags and other names. Search is live, matches
+    partial names and ingredients, and starts when the user types anywhere on
+    the page.
+  - **Every built-in recipe links to its source**, shown under its name.
+  - **The user says what is on the shelf.** An ingredient with more than one
+    real form has no default: amounts for it, the steps, Copy and Print wait
+    for the choice. The last bottle chosen is remembered and marked as such.
+    **Fill in the usual ones** is a shortcut and is not remembered.
+  - Another salt or detergent (K for Na phosphate, Triton for NP-40) is
+    offered apart, with a warning.
+  - Users add, duplicate, edit and delete their own recipes.
+- **Decision (implementer).**
+  - All conversions use the shared dilution core (D-26). % w/v and g/L refer to
+    the first listed form, and other hydrates keep the same moles.
+  - **The tool never predicts pH.** It names the acid or base for the chosen
+    form and tells the user to measure. Recipes that must not be titrated (TAE,
+    TBE, running and transfer buffers) offer Tris base only.
+- **Decision (interface redesign, 2026-12-27).**
+  - **One ingredient table.** The bottle and its amount share a row. The first
+    version listed every ingredient twice, with the amounts below the fold.
+  - **The finder is an index, then a rail.** With nothing open it fills the page
+    with all recipes by category, instead of an empty panel.
+  - Category is one select, because the list already has category headings. Tags
+    show only in search results, where they explain the match.
+  - The target pH is shown beside volume and strength, as "Do not adjust" where
+    that applies.
+- **Consequences.** No Workbench types. Three new storage keys (§6.13).
+  "Buffer Recipe Calculator" leaves the roadmap.
+
+### D-31 Microplate Layout Planner ships Paint only (amends D-10, §6.9)
 - **Decision (owner, 2026-12-27).** The planner was too complex for users.
   On `main` and `release` the Fill tab (replicate, numbered/dilution series)
   and the Fields tab (add, rename, retype, delete fields) are **removed from
@@ -1222,7 +1258,7 @@ Help prose moves into `lt-details`.
 ### 6.9 Microplate Layout Planner (`tools/microplate-layout-planner`)
 **Owns:** `tools/microplate-layout-planner/**` and new tests.
 
-> **Amended 2026-12-27 (D-30, D-29).** The shipped planner is **Paint only**:
+> **Amended 2026-12-27 (D-31, D-29).** The shipped planner is **Paint only**:
 > the Fill (replicate, series) and Fields (add/rename/retype/delete) UI
 > described below was removed. The right rail is one "Paint wells" card
 > (Select/Paint/Erase, field, values, Assign, Clear, Copy/Paste) plus the
@@ -1390,6 +1426,39 @@ formulas on the right; a result dock on phones. Reset keeps saved rotors.
 
 **Acceptance.** Unit tests for hand-worked values, round trips, rounding and
 limits; e2e for both directions, rotors, restore and the 360 px layout.
+
+### 6.13 Buffer Recipes (`tools/buffer-recipes`) — T16, D-30
+**Problems in the first version.** Ingredients listed twice; a choice and the
+amount it changes in different cards; category chips in four rows above a list
+already grouped by category; an empty start page; pH only inside the steps.
+
+**Design.**
+- *Finder* (search, category select, grouped list): a full-width index in columns
+  while no recipe is open, a 280 px sticky rail beside an open one. **Browse all**
+  returns to the index. Below 960 px one pane shows at a time.
+- *Recipe card*: name with Copy and Print, use, source and tags; a batch bar with
+  volume, strength, version and target pH; safety; the ingredient table
+  (ingredient, final, what you have, amount). Rows without a choice are yellow,
+  and row problems show in their row. Edit, Duplicate and Delete sit under the
+  table. Below 600 px each row stacks: name, final and amount, then the bottle.
+- *Steps card*: steps beside notes and storage. Until every bottle is chosen it
+  says what is missing.
+- `renderRows()` builds the table and `renderFinal()` updates the numbers in
+  place, so typing a stock concentration keeps the focus.
+
+Data is in `buffer-data.js`, logic in `buffer-core.js`.
+
+**Contract.**
+- Workbench: produces and consumes nothing.
+- Test hooks: `serialize`, `apply`, `state`, `reset`.
+- Storage: `labtools:buffer-recipes:session:v1` (search, open recipe, batch
+  settings, unsaved draft), `labtools:buffer-recipes:recipes:v1` (own recipes)
+  and `labtools:buffer-recipes:shelf:v1` (`{ chemical: form id }`). Recipe ids,
+  chemical ids and form ids are stored, so they must not be renamed.
+
+**Acceptance.** Unit tests: every recipe has an https source; every version,
+strength and form computes; masses match published grams; search. e2e: search by
+typing, the reagent gate, own recipes, restore, bench sheet and 360 px.
 
 ## 7. Bugs found by the audit
 All 21 bugs identified in the v1 audit were resolved during the v2 refactor; see §9 for per-group review verification.
@@ -1773,7 +1842,21 @@ the final test status.
   `tests/e2e/centrifuge-calc.test.mjs`.
 - **Not yet done.** The independent code and UI reviews of D-19.
 
-### T16 — Microplate Layout Planner ships Paint only; help clips play once (D-29, D-30)
+### T16 — Buffer Recipes (D-30)
+- **Implementer.** New tool with 47 recipes, the bottle-and-weigh-boat icon, and
+  the roadmap entry removed.
+- **Sources.** Read directly: Promega, Biomol, OpenWetWare, FDA and UC Merced.
+  The other compositions were confirmed from search results. Cold Spring Harbor,
+  QIAGEN, Agilent, Bio-Rad and Merck refuse automated requests, and Abcam,
+  Sigma-Aldrich and R&D Systems timed out, so a person should open those links.
+- **Interface redesign.** One ingredient table, index and rail finder, batch bar
+  with pH (§6.13). Amounts, search, storage and hooks are unchanged;
+  `buffer-core.js` gains `brPhTarget`. Checked by screenshot at 1280, 768, 390
+  and 360 px, with the Workbench drawer open, and in print.
+- **Tests.** `tests/unit/buffer-core.test.mjs`, `tests/e2e/buffer-recipes.test.mjs`.
+- **Not yet done.** The independent code and UI reviews of D-19.
+
+### T17 — Microplate Layout Planner ships Paint only; help clips play once (D-29, D-31)
 - **Implementer.**
   - Fill (replicate, series) and Fields (add/rename/retype/delete) UI
     removed; the rail is one "Paint wells" card plus the legend.
@@ -1788,7 +1871,7 @@ the final test status.
     `feat/planner-fill-fields-reset`.
 - **Code review.** No blockers; 3 should-fix, 2 nits: decision numbers
   clashed with the Centrifuge Calculator's D-28 (renumbered to D-29/D-30
-  and rebased); missing review-log entry (this one); double-clicking "?"
+  and rebased; D-30 became D-31 when Buffer Recipes merged first); missing review-log entry (this one); double-clicking "?"
   closed help at once (backdrop now needs mousedown and click on it);
   closing help mid-download leaked a blob URL and left the clip playing
   (cleaned up on close); unused test helper and a fixed sleep (now polls
@@ -1815,8 +1898,9 @@ the final test status.
 5. **Shared plate renderer.** With Microplate Layout Planner, BCA Assay, and qPCR Analysis all using `labtools-plate.js` for formats and selection (D-10), a unified `LabPlate` renderer is now feasible as a future refactor if desired.
 6. **Workbench drag-and-drop from drawer.** Still optional/deferred; click/keyboard Load via `labtoolsWireWorkbench` covers all cross-tool flows.
 7. **Centrifuge Calculator extras (D-28).** Minimum radius (force at the top of the tube, k-factor) and matching a run time between rotors by k-factor.
-8. **Help clips on phones (D-29).** The Paint clip is recorded at a 1000 px desktop layout, so on a 390 px phone its rail text is about 3–4 px. Record a tighter crop (plate + Paint card) or zoom per step.
-9. **Planner Fill and Fields (D-27, D-30).** Replicate, series fill, the Fields editor, number fields and the field picker are preserved on `feat/planner-fill-fields-reset`; revive only as a simpler design.
+8. **Buffer Recipes extras (D-30).** Send a recipe to Label Generator; import and export of own recipes.
+9. **Help clips on phones (D-29).** The Paint clip is recorded at a 1000 px desktop layout, so on a 390 px phone its rail text is about 3–4 px. Record a tighter crop (plate + Paint card) or zoom per step.
+10. **Planner Fill and Fields (D-27, D-31).** Replicate, series fill, the Fields editor, number fields and the field picker are preserved on `feat/planner-fill-fields-reset`; revive only as a simpler design.
 
 ### Promotion candidates (collected from T1–T7 reports)
 - **Accessible dropdown action menu (`.lt-menu` / `labtoolsMenu`)** — built locally as `.mp-menu` in Microplate Layout Planner (Export ▾ with roving arrow/Escape navigation and viewport clamping).

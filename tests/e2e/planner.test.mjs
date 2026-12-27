@@ -1,6 +1,6 @@
 /**
  * e2e tests for Microplate Layout Planner (tools/microplate-layout-planner).
- * Covers the v2 UI (Paint only, D-30), keyboard selection, undo/redo, live
+ * Covers the v2 UI (Paint only, D-31), keyboard selection, undo/redo, live
  * rename without focus loss, paint mode, copy/paste, multi-plate tabs, CSV
  * import, autosave/restore with extra fields, Workbench drawer resize fit,
  * print bench sheet, and the "?" help dialog (D-29).

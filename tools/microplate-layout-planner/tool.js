@@ -5,7 +5,7 @@
  * (Workbench, CSV, autosave, undo) through `replaceState()` → renderAll, so the
  * plate-type select, corner chips and lists are always in sync with the state.
  *
- * The inspector shows Paint only (D-30): fields that arrive by CSV import,
+ * The inspector shows Paint only (D-31): fields that arrive by CSV import,
  * Workbench or autosave can be painted, but not created or edited here. The
  * replicate/series and field-editing functions stay in planner-core.js.
  */
