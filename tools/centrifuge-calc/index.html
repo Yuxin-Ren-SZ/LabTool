@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Centrifuge Calculator · LabTools</title>
+  <link rel="stylesheet" href="../../assets/css/labtools.css" />
+  <script src="../../assets/js/labtools-common.js"></script>
+  <script src="../../assets/js/labtools-registry.js"></script>
+  <script src="../../assets/js/labtools-icons.js"></script>
+  <script src="../../assets/js/labtools-ui.js"></script>
+  <script src="../../assets/js/labtools-types.js"></script>
+  <script src="../../assets/js/labtools-workbench.js"></script>
+  <script src="./centrifuge-core.js"></script>
+  <style>
+    /* Centrifuge Calculator only (prefix: cf-) */
+    .cf-value-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+    .cf-value-row .lt-input { flex: 1 1 130px; width: auto; min-width: 0; max-width: 240px; font-size: var(--fs-lg); font-weight: 600; }
+    .cf-combo { position: relative; }
+    .cf-combo-list {
+      position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: var(--z-appbar);
+      max-height: 260px; overflow-y: auto; padding: var(--sp-1);
+      background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-dock);
+    }
+    /* Keep focused fields and open lists clear of the phone result dock. */
+    @media (max-width: 959.98px) { #cf-inputs input, #cf-inputs button, .cf-combo-list { scroll-margin-bottom: 80px; } }
+    .cf-combo-group { padding: var(--sp-2) var(--sp-2) var(--sp-1); font-size: var(--fs-xs); font-weight: 600; color: var(--text-secondary); }
+    .cf-combo-option { padding: 10px var(--sp-2); border-radius: var(--radius-sm); cursor: pointer; overflow-wrap: anywhere; }
+    .cf-combo-option.is-active, .cf-combo-option:hover { background: var(--blue-bg); color: var(--blue-dark); }
+    .cf-save-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+    .cf-save-row .lt-help { flex: 1 1 200px; margin: 0; }
+    .cf-warnings { display: flex; flex-direction: column; gap: var(--sp-2); }
+    .cf-warnings:empty { display: none; }
+    .cf-hero-value { white-space: nowrap; }
+    .cf-formulas { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); }
+    .cf-formula { font-family: var(--font-mono); color: var(--text); }
+    .lt-result-dock.cf-dock-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  </style>
+</head>
+<body data-tool="centrifuge-calc">
+
+<header class="lt-appbar">
+  <a class="lt-appbar-brand" href="../../index.html">🔬 LabTools</a>
+  <span class="lt-appbar-sep" aria-hidden="true">/</span>
+  <span class="lt-appbar-title">Centrifuge Calculator</span>
+  <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+</header>
+
+<main class="lt-main lt-main--split" id="main">
+  <header class="lt-page-header">
+    <div class="lt-page-heading">
+      <h1 class="lt-page-title"><span class="lt-page-icon" data-tool-icon="centrifuge-calc" aria-hidden="true"></span>Centrifuge Calculator</h1>
+      <p class="lt-page-desc">Convert between × g (RCF), RPM and other units for your rotor.</p>
+    </div>
+    <div class="lt-page-actions">
+      <button class="lt-btn lt-btn-ghost lt-btn-sm" id="cf-reset-btn" type="button">Reset</button>
+    </div>
+  </header>
+
+  <div id="cf-notices" class="lt-stack lt-stack--sm"></div>
+
+  <div class="lt-split">
+    <div class="lt-split-main" id="cf-inputs">
+      <section class="lt-card" aria-labelledby="cf-setting-title">
+        <div class="lt-card-header">
+          <h2 class="lt-card-title" id="cf-setting-title">Setting to convert</h2>
+        </div>
+        <div class="lt-field" id="cf-value-field">
+          <label class="lt-label" for="cf-value">Speed or force</label>
+          <div class="cf-value-row">
+            <input class="lt-input lt-input-float" id="cf-value" type="text" inputmode="decimal" autocomplete="off"
+                   placeholder="e.g. 300" aria-describedby="cf-value-msg" />
+            <div class="lt-segmented" id="cf-unit" aria-label="Setting unit">
+              <button class="lt-segmented-btn" type="button" data-value="rcf" title="Relative centrifugal force">× g</button>
+              <button class="lt-segmented-btn" type="button" data-value="rpm" title="Revolutions per minute">RPM</button>
+              <button class="lt-segmented-btn" type="button" data-value="hz" title="Revolutions per second (Hz)">rev/s</button>
+              <button class="lt-segmented-btn" type="button" data-value="rads" title="Angular velocity">rad/s</button>
+              <button class="lt-segmented-btn" type="button" data-value="ms2" title="Centrifugal acceleration">m/s²</button>
+            </div>
+          </div>
+          <p class="lt-field-msg" id="cf-value-msg" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="lt-card" aria-labelledby="cf-rotor-title">
+        <div class="lt-card-header">
+          <h2 class="lt-card-title" id="cf-rotor-title">Rotor</h2>
+        </div>
+        <div class="lt-stack lt-stack--lg">
+          <div class="lt-grid-2">
+            <div class="lt-field">
+              <label class="lt-label" for="cf-centrifuge">Centrifuge</label>
+              <div class="cf-combo">
+                <input class="lt-input" id="cf-centrifuge" type="text" autocomplete="off" spellcheck="false" maxlength="80"
+                       placeholder="Pick or type a name" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cf-centrifuge-list" />
+                <div class="cf-combo-list" id="cf-centrifuge-list" role="listbox" aria-label="Saved: centrifuge" hidden></div>
+              </div>
+            </div>
+            <div class="lt-field">
+              <label class="lt-label" for="cf-rotor">Rotor</label>
+              <div class="cf-combo">
+                <input class="lt-input" id="cf-rotor" type="text" autocomplete="off" spellcheck="false" maxlength="80"
+                       placeholder="Pick or type a name" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cf-rotor-list" />
+                <div class="cf-combo-list" id="cf-rotor-list" role="listbox" aria-label="Saved: rotor" hidden></div>
+              </div>
+            </div>
+          </div>
+          <div class="lt-field" id="cf-radius-field">
+            <label class="lt-label" for="cf-radius">Rotor radius</label>
+            <div class="cf-value-row">
+              <input class="lt-input lt-input-float" id="cf-radius" type="text" inputmode="decimal" autocomplete="off"
+                     placeholder="e.g. 168" aria-describedby="cf-radius-help cf-radius-msg" />
+              <div class="lt-segmented" id="cf-radius-unit" aria-label="Radius unit">
+                <button class="lt-segmented-btn" type="button" data-value="mm">mm</button>
+                <button class="lt-segmented-btn" type="button" data-value="cm">cm</button>
+                <button class="lt-segmented-btn" type="button" data-value="in">inch</button>
+              </div>
+            </div>
+            <p class="lt-help" id="cf-radius-help">From the rotation axis to the bottom of the tube, in its spinning position (r<sub>max</sub>). It is in the rotor manual and often printed on the rotor.</p>
+            <p class="lt-field-msg" id="cf-radius-msg" aria-live="polite"></p>
+          </div>
+          <div class="lt-grid-2">
+            <div class="lt-field" id="cf-max-field">
+              <label class="lt-label" for="cf-max">Maximum speed <span class="lt-opt">optional</span></label>
+              <div class="lt-input-group">
+                <input class="lt-input lt-input-float" id="cf-max" type="text" inputmode="decimal" autocomplete="off"
+                       placeholder="e.g. 4,000" aria-describedby="cf-max-help cf-max-msg" />
+                <span class="lt-input-addon" aria-hidden="true">RPM</span>
+              </div>
+              <p class="lt-help" id="cf-max-help">For this rotor in this centrifuge.</p>
+              <p class="lt-field-msg" id="cf-max-msg" aria-live="polite"></p>
+            </div>
+            <div class="lt-field">
+              <span class="lt-label" id="cf-step-label">Speed steps on the centrifuge</span>
+              <div class="lt-segmented" id="cf-step" aria-labelledby="cf-step-label">
+                <button class="lt-segmented-btn" type="button" data-value="1">1</button>
+                <button class="lt-segmented-btn" type="button" data-value="10">10</button>
+                <button class="lt-segmented-btn" type="button" data-value="50">50</button>
+                <button class="lt-segmented-btn" type="button" data-value="100">100</button>
+              </div>
+              <p class="lt-help">RPM results are rounded to this step.</p>
+            </div>
+          </div>
+          <div class="cf-save-row">
+            <button class="lt-btn lt-btn-secondary" id="cf-rotor-save" type="button">Save rotor</button>
+            <button class="lt-btn lt-btn-ghost" id="cf-rotor-delete" type="button" disabled>Delete</button>
+            <p class="lt-help" id="cf-rotor-status" aria-live="polite"></p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="lt-split-aside" aria-label="Result">
+      <section class="lt-card" aria-labelledby="cf-result-title">
+        <div class="lt-card-header">
+          <h2 class="lt-card-title" id="cf-result-title">Result</h2>
+        </div>
+        <div class="lt-stack">
+          <div class="lt-result-hero is-muted" id="cf-hero" aria-live="polite" aria-atomic="true">
+            <div class="lt-result-label" id="cf-hero-label">Set the centrifuge to</div>
+            <div class="lt-result-value cf-hero-value"><span id="cf-hero-value">—</span><span class="lt-result-unit" id="cf-hero-unit"></span></div>
+            <div class="lt-result-sub" id="cf-hero-sub"></div>
+          </div>
+          <div class="cf-warnings" id="cf-warnings" aria-live="polite"></div>
+          <div class="lt-table-wrap">
+            <table class="lt-table lt-table--compact">
+              <thead><tr><th scope="col">The same run in</th><th scope="col" class="num">Value</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">RCF (× g)</th><td class="num" id="cf-out-rcf">—</td></tr>
+                <tr><th scope="row">RPM</th><td class="num" id="cf-out-rpm">—</td></tr>
+                <tr><th scope="row">rev/s (Hz)</th><td class="num" id="cf-out-hz">—</td></tr>
+                <tr><th scope="row">rad/s</th><td class="num" id="cf-out-rads">—</td></tr>
+                <tr><th scope="row">m/s²</th><td class="num" id="cf-out-ms2">—</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="lt-actions">
+            <button class="lt-btn lt-btn-secondary" id="cf-copy-btn" type="button" disabled>Copy setting</button>
+          </div>
+          <details class="lt-details">
+            <summary>How this is calculated</summary>
+            <div class="cf-formulas">
+              <div class="cf-formula">ω = 2π × RPM ÷ 60</div>
+              <div class="cf-formula">RCF = ω² × r ÷ 9.80665 m/s²</div>
+              <div class="cf-formula">RCF ≈ 1.118 × 10⁻⁵ × r (cm) × RPM²</div>
+              <div>RCF depends on the radius, so the same RPM gives a different force in another rotor. Protocols in × g transfer between rotors; protocols in RPM do not.</div>
+              <div>The result is for the radius you enter. Force is lower nearer the axis, at the top of the tube.</div>
+            </div>
+          </details>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="lt-result-dock" id="cf-dock" aria-hidden="true">
+    <span class="lt-result-dock-label" id="cf-dock-label">Set to</span>
+    <span class="lt-result-dock-value" id="cf-dock-value">—</span>
+  </div>
+</main>
+
+<footer class="lt-footer">LabTools · runs entirely in your browser</footer>
+
+<script src="./tool.js"></script>
+</body>
+</html>

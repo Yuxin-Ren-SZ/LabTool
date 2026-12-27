@@ -99,6 +99,7 @@ test('categories: unique ids, each used, expected membership', () => {
   assert.equal(j(members('plates-labels')), j(sorted(['microplate-layout-planner', 'label-generator', 'thermal-to-laser'])));
   assert.equal(j(members('animal')), j(['drug-dosage']));
   assert.equal(j(members('solutions')), j(['dilution-planner']));
+  assert.equal(j(members('equipment')), j(['centrifuge-calc']));
 });
 
 test('search keywords cover common aliases', () => {
@@ -113,6 +114,8 @@ test('search keywords cover common aliases', () => {
   assert.match(kw('dilution-planner'), /serial dilution/);
   assert.match(kw('dilution-planner'), /c1v1/);
   assert.match(kw('microplate-layout-planner'), /96-well/);
+  assert.match(kw('centrifuge-calc'), /rcf/);
+  assert.match(kw('centrifuge-calc'), /rpm/);
 });
 
 test('workflows reference real tools; roadmap entries complete', () => {

@@ -62,6 +62,7 @@ var LABTOOLS_CATEGORIES = [
   { id: 'plates-labels', name: 'Plates & labels',   description: 'Plan plate layouts and print labels.' },
   { id: 'animal',        name: 'Animal work',       description: 'In vivo dosing.' },
   { id: 'solutions',     name: 'Solutions & reagents', description: 'Make stocks, dilutions and buffers.' },
+  { id: 'equipment',     name: 'Lab equipment',     description: 'Convert instrument settings.' },
 ];
 
 /**
@@ -240,6 +241,20 @@ var LABTOOLS_REGISTRY = [
     status: 'live',
     produces: ['dilution-plan', 'sample-list'],
     consumes: ['dilution-plan', 'conc-data', 'sample-list'],
+  },
+  {
+    id: 'centrifuge-calc',
+    name: 'Centrifuge Calculator',
+    shortName: 'Centrifuge',
+    icon: '🌀',
+    category: 'equipment',
+    path: 'tools/centrifuge-calc/',
+    summary: 'Convert between × g (RCF), RPM, rev/s, rad/s and m/s² for your rotor, with saved rotors.',
+    keywords: ['centrifuge', 'centrifugation', 'rcf', 'rpm', 'g-force', 'xg', 'x g', '×g', 'relative centrifugal force',
+               'rotor', 'radius', 'spin', 'pellet', 'speed'],
+    status: 'live',
+    produces: [],
+    consumes: [],
   },
 ];
 
