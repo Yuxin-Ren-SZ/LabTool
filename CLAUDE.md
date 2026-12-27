@@ -79,7 +79,9 @@ LabTools/
 │   ├── label-generator/                 # Cryo/tube label designer with optional barcodes
 │   ├── thermal-to-laser/                # Thermal PDF to laser sheet converter (one-page workspace, D-24)
 │   ├── drug-dosage/                     # Per-animal dose hints, locked protocols & audited log (D-22)
-│   └── dilution-planner/                # Wrapper on the shared dilution core: Simple C₁V₁, multi-step, serial & custom (D-25, D-26)
+│   ├── dilution-planner/                # Wrapper on the shared dilution core: Simple C₁V₁, multi-step, serial & custom (D-25, D-26)
+│   ├── centrifuge-calc/                 # RCF ↔ RPM and other units, with saved rotors (D-28)
+│   └── buffer-recipes/                  # Sourced buffer & media recipes from the reagents on the shelf (D-30)
 ├── scripts/
 │   ├── gen-fixtures.mjs                 # Deterministic test fixtures (--check in CI)
 │   └── screenshot.mjs                   # Headless page screenshots for UI review

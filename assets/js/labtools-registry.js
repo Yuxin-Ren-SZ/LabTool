@@ -62,6 +62,7 @@ var LABTOOLS_CATEGORIES = [
   { id: 'plates-labels', name: 'Plates & labels',   description: 'Plan plate layouts and print labels.' },
   { id: 'animal',        name: 'Animal work',       description: 'In vivo dosing.' },
   { id: 'solutions',     name: 'Solutions & reagents', description: 'Make stocks, dilutions and buffers.' },
+  { id: 'equipment',     name: 'Lab equipment',     description: 'Convert instrument settings.' },
 ];
 
 /**
@@ -241,6 +242,33 @@ var LABTOOLS_REGISTRY = [
     produces: ['dilution-plan', 'sample-list'],
     consumes: ['dilution-plan', 'conc-data', 'sample-list'],
   },
+  {
+    id: 'buffer-recipes',
+    name: 'Buffer Recipes',
+    icon: '⚖️',
+    category: 'solutions',
+    path: 'tools/buffer-recipes/',
+    summary: 'Search common buffers and media, pick the hydrates and stocks you have, and get amounts to weigh.',
+    keywords: ['buffer', 'recipe', 'pbs', 'tbs', 'ripa', 'tae', 'tbe', 'laemmli', 'running buffer', 'lb medium',
+               'stock solution', 'hydrate', 'molarity', 'molecular weight', 'weigh', 'ph'],
+    status: 'live',
+    produces: [],
+    consumes: [],
+  },
+  {
+    id: 'centrifuge-calc',
+    name: 'Centrifuge Calculator',
+    shortName: 'Centrifuge',
+    icon: '🌀',
+    category: 'equipment',
+    path: 'tools/centrifuge-calc/',
+    summary: 'Convert between × g (RCF), RPM, rev/s, rad/s and m/s² for your rotor, with saved rotors.',
+    keywords: ['centrifuge', 'centrifugation', 'rcf', 'rpm', 'g-force', 'xg', 'x g', '×g', 'relative centrifugal force',
+               'rotor', 'radius', 'spin', 'pellet', 'speed'],
+    status: 'live',
+    produces: [],
+    consumes: [],
+  },
 ];
 
 /** @type {Array<{id: string, name: string, steps: string[], note: string}>} */
@@ -261,10 +289,8 @@ var LABTOOLS_WORKFLOWS = [
 
 /** @type {Array<{name: string, icon: string, summary: string}>} */
 var LABTOOLS_ROADMAP = [
-  { name: 'Buffer Recipe Calculator', icon: '⚖️',
-    summary: 'Component masses for a target molarity and volume, with Tris, PBS, RIPA, TAE and TBS-T presets.' },
   { name: 'Bench Maths', icon: '🔢',
-    summary: 'One-line bench conversions in tabs: RCF ↔ RPM, molarity, % w/v, A260 → ng/µL and ng/µL ↔ nM.' },
+    summary: 'One-line bench conversions in tabs: molarity, % w/v, A260 → ng/µL and ng/µL ↔ nM.' },
   { name: 'Reaction Mix Calculator', icon: '🌡️',
     summary: 'Any reagent recipe scaled to n reactions with overage and dead volume, for PCR, qPCR, RT and digests.' },
   { name: 'Doubling Time & Split Scheduler', icon: '⏳',

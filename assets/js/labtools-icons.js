@@ -163,7 +163,23 @@ var LABTOOLS_TOOL_ICONS = {
     '<path d="M10 12.5h4v6a2 2 0 0 1-4 0z" fill="#daeefa" stroke="none"/>' +
     '<path d="M17 12.5h4" stroke-width="0.67"/>' +
     '<path d="M3 8v10.5a2 2 0 0 0 4 0V8M10 8v10.5a2 2 0 0 0 4 0V8M17 8v10.5a2 2 0 0 0 4 0V8"/>' +
-    '<path d="M6.5 6.5C7.2 3.6 10.8 3.6 11.5 6.5M10.37 5.67L11.5 6.5l.62-1.25M13.5 6.5C14.2 3.6 17.8 3.6 18.5 6.5M17.37 5.67L18.5 6.5l.62-1.25" stroke-width="0.87"/>'
+    '<path d="M6.5 6.5C7.2 3.6 10.8 3.6 11.5 6.5M10.37 5.67L11.5 6.5l.62-1.25M13.5 6.5C14.2 3.6 17.8 3.6 18.5 6.5M17.37 5.67L18.5 6.5l.62-1.25" stroke-width="0.87"/>',
+  'buffer-recipes':
+    '<path d="M3.5 13h10v6a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19z" fill="#56b4e9" stroke="none"/>' +
+    '<path d="M6.5 6v2.2c0 1.2-3 1.8-3 4V19A1.5 1.5 0 0 0 5 20.5h7a1.5 1.5 0 0 0 1.5-1.5v-6.8c0-2.2-3-2.8-3-4V6"/>' +
+    '<rect x="5.75" y="3" width="5.5" height="3" rx="0.75" fill="#daeefa"/>' +
+    '<path d="M16.3 17.5c.8-1.4 1.4-3.5 2.5-3.5s1.7 2.1 2.5 3.5z" fill="#daeefa" stroke-width="0.87"/>' +
+    '<path d="M15.6 17.5H22l-.9 3h-4.6z"/>',
+  'centrifuge-calc':
+    '<circle cx="12" cy="12" r="6.5" fill="#e5ceda"/>' +
+    '<circle cx="12" cy="7.8" r="1.2" fill="#882255" stroke="none"/>' +
+    '<circle cx="15.64" cy="9.9" r="1.2" fill="#882255" stroke="none"/>' +
+    '<circle cx="15.64" cy="14.1" r="1.2" fill="#882255" stroke="none"/>' +
+    '<circle cx="12" cy="16.2" r="1.2" fill="#882255" stroke="none"/>' +
+    '<circle cx="8.36" cy="14.1" r="1.2" fill="#882255" stroke="none"/>' +
+    '<circle cx="8.36" cy="9.9" r="1.2" fill="#882255" stroke="none"/>' +
+    '<circle cx="12" cy="12" r="1" fill="#37352f" stroke="none"/>' +
+    '<path d="M12 3.25A8.75 8.75 0 0 1 20.75 12M19.45 10.7l1.3 1.3 1.2-1.4M12 20.75A8.75 8.75 0 0 1 3.25 12M4.55 13.3L3.25 12l-1.2 1.4" stroke-width="0.87"/>'
 };
 
 /**

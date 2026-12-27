@@ -28,6 +28,8 @@ body:
         - thermal-to-laser
         - drug-dosage
         - dilution-planner
+        - centrifuge-calc
+        - buffer-recipes
         - other
     validations:
       required: true

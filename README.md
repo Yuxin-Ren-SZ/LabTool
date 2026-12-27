@@ -19,6 +19,8 @@ Open any tool directly in a browser or use the [GitHub Pages site](https://yuxin
 | [Thermal → Laser Labels](tools/thermal-to-laser/) | Re-flow one-label-per-page thermal-printer PDFs onto laser label sheets on one page: an ordered file list, auto-matched shared presets, clickable placement with remembered used cells, and alignment test pages. |
 | [Drug Dosage](tools/drug-dosage/) | Per-animal dose hints from your own protocols (weight, age, area or fixed; strict/regular modes) with locked protocols, overrides with reasons, and an audited dosing log. LabTools ships no protocols. |
 | [Dilution Planner](tools/dilution-planner/) | Simple `C₁V₁ = C₂V₂` calculator (fill any three, the blank one is calculated; calculation log), multi-step dilutions (regular or best-accuracy plan from ISO 8655 pipette limits), serial (1:F) and custom dilution series: unit families incl. k/M/B cells/mL, molar ↔ mass conversion by molecular weight, available-stock checks, low-volume warnings, CSV, bench sheet, and tube lists for the Workbench. |
+| [Buffer Recipes](tools/buffer-recipes/) | Search common buffers, stocks and growth media by partial name, pick the hydrates, salts or stocks you have, and get amounts and steps. Every built-in recipe links to its source; your own recipes are saved in the browser. |
+| [Centrifuge Calculator](tools/centrifuge-calc/) | Convert between × g (RCF), RPM, rev/s, rad/s and m/s² for a rotor radius, rounded to the centrifuge's speed steps, with saved rotors and a maximum-speed warning. |
 
 ## Structure
 
@@ -71,7 +73,9 @@ LabTools/
 │   ├── label-generator/                 # index.html, tool.css, label-generator-core.js, tool.js, README.md
 │   ├── thermal-to-laser/                # index.html, tool.js, README.md
 │   ├── drug-dosage/                     # index.html, tool.css, drug-core.js, tool.js, README.md
-│   └── dilution-planner/                # index.html, tool.css, tool.js, README.md
+│   ├── dilution-planner/                # index.html, tool.css, tool.js, README.md
+│   ├── centrifuge-calc/                 # index.html, centrifuge-core.js, tool.js, README.md
+│   └── buffer-recipes/                  # index.html, buffer-data.js, buffer-core.js, tool.js, tool.css, README.md
 ├── scripts/                             # Test fixture generator & headless screenshot helper
 ├── tests/                               # Unit (node:test) & e2e (puppeteer) suites, fixtures, snapshots, review.html
 ├── .github/                             # CI workflow, issue & PR templates

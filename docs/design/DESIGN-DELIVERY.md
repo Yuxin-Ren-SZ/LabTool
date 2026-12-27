@@ -790,23 +790,89 @@ and **Consequences**.
   preview shows the answer without committing to it. One shared core stops
   the dilution maths drifting apart between tools.
 
-### D-29 Roadmap reshaped; tool ideas get their own record
+### D-28 Centrifuge Calculator ships (new `equipment` category)
+- **Context.** The owner asked for a tool that converts centrifuge settings
+  between RCF, RPM and other units. RCF depends on the rotor radius, which
+  people have to look up again for every rotor.
+- **Decision.**
+  - One setting in × g, RPM, rev/s, rad/s or m/s² plus a radius (mm, cm,
+    inch) gives the same run in every unit, live.
+  - A force input gives the RPM to set, rounded to the centrifuge's speed step
+    (1, 10, 50 or 100). Every number shown is for the rounded speed, and a
+    change in force above 5 % warns. Rounding never takes a permitted speed
+    past the rotor's maximum.
+  - Changing a unit keeps the typed number, as in D-26.
+  - Centrifuge and rotor are editable dropdowns. A new name is typed into the
+    field and **Save rotor** saves it, with no name dialog (owner feedback on
+    the first version, which asked for the name after the click).
+  - Rotors and centrifuges are tied many-to-many. Each dropdown lists what
+    fits the other field first; choosing something not saved for it switches
+    the other field. The radius belongs to the rotor, the maximum speed to the
+    pair, because the same rotor can have a lower limit in another centrifuge.
+  - Users save their own rotors. **LabTools ships no
+    rotor data:** radii differ by rotor, bucket and adapter, and a wrong one is
+    a safety problem.
+  - An optional maximum speed turns the result red when exceeded. A maximum
+    that cannot be read holds the result back instead of counting as no limit.
+  - New category `equipment` (Lab equipment), accent `--viz-7`: the tool
+    serves every other category, so it belongs to none of them.
+- **Consequences.** No Workbench types. Two new storage keys (§6.12).
+
+### D-30 Buffer Recipes ships (`solutions` category)
+- **Context.** The owner asked for a buffer recipe tool with common recipes,
+  where one ingredient can come from different materials (anhydrous or hydrate,
+  acid or salt, solid or stock).
+- **Decision (owner, 2026-12-27).**
+  - Built in: only recipes that labs broadly agree on, plus growth media.
+    FACS buffer, aCSF and mild stripping buffer are left out because they vary.
+  - Each recipe has a category, tags and other names. Search is live, matches
+    partial names and ingredients, and starts when the user types anywhere on
+    the page.
+  - **Every built-in recipe links to its source**, shown under its name.
+  - **The user says what is on the shelf.** An ingredient with more than one
+    real form has no default: amounts for it, the steps, Copy and Print wait
+    for the choice. The last bottle chosen is remembered and marked as such.
+    **Fill in the usual ones** is a shortcut and is not remembered.
+  - Another salt or detergent (K for Na phosphate, Triton for NP-40) is
+    offered apart, with a warning.
+  - Users add, duplicate, edit and delete their own recipes.
+- **Decision (implementer).**
+  - All conversions use the shared dilution core (D-26). % w/v and g/L refer to
+    the first listed form, and other hydrates keep the same moles.
+  - **The tool never predicts pH.** It names the acid or base for the chosen
+    form and tells the user to measure. Recipes that must not be titrated (TAE,
+    TBE, running and transfer buffers) offer Tris base only.
+- **Decision (interface redesign, 2026-12-27).**
+  - **One ingredient table.** The bottle and its amount share a row. The first
+    version listed every ingredient twice, with the amounts below the fold.
+  - **The finder is an index, then a rail.** With nothing open it fills the page
+    with all recipes by category, instead of an empty panel.
+  - Category is one select, because the list already has category headings. Tags
+    show only in search results, where they explain the match.
+  - The target pH is shown beside volume and strength, as "Do not adjust" where
+    that applies.
+- **Consequences.** No Workbench types. Three new storage keys (§6.13).
+  "Buffer Recipe Calculator" leaves the roadmap.
+
+### D-32 Roadmap reshaped; tool ideas get their own record
 
 - **Context.** The hub roadmap had carried the same six ideas since D-09, with
-  no record of what each one was meant to be or why anything was left off. An
-  unwritten `feat/centrifuge-calc` branch, draft PR #20 (a fourth qPCR tool)
-  and issue #27 all pointed at ideas with nowhere to live. A brainstorm on
-  2026-12-27 reviewed the six, the gaps per category, and the new candidates.
+  no record of what each one was meant to be or why anything was left off.
+  Draft PR #20 (a fourth qPCR tool) and issue #27 pointed at ideas with
+  nowhere to live. A brainstorm on 2026-12-27 reviewed the six, the gaps per
+  category, and the new candidates.
 - **Decision.**
   - **[TOOL-IDEAS.md](TOOL-IDEAS.md) is the record** for anything not yet
     designed: per-idea briefs, the sequence, what was folded in, and what was
     declined with its reason. `LABTOOLS_ROADMAP` keeps only the one-line
     summaries the hub renders; a shipped idea moves out of the roadmap and
     into a `D-xx` plus a §6 brief, as the Dilution Planner did (D-25).
-  - **Eight roadmap entries**, up from six, after three were folded in on the
-    anti-micro-tool rule (TOOL-IDEAS §2 R1): the centrifuge calculator into
-    **Bench Maths**, breeding/weaning into **Experiment Timeline**, and
-    cryo-only inventory into a widened **Lab Inventory**. The PCR master-mix
+  - **Seven roadmap entries.** Two were folded in on the anti-micro-tool rule
+    (TOOL-IDEAS §2 R1): breeding/weaning into **Experiment Timeline**, and
+    cryo-only inventory into a widened **Lab Inventory**. **Bench Maths** is
+    new. The first draft also listed a buffer calculator and folded the
+    centrifuge calculator into Bench Maths; both shipped as their own tools
+    before this merged (D-30, D-28), so neither is listed. The PCR master-mix
     entry is generalised to a **Reaction Mix Calculator**, and the body-weight
     tracker becomes **Body Weight & Endpoints**. **Standard Curve &
     Dose–Response** is new, and closes the analysis gap left by BCA Assay
@@ -1336,6 +1402,55 @@ tabs.
   dialog, and the Label Generator hand-off.
 - Works at 360 px and 1280 px with no console errors.
 
+### 6.12 Centrifuge Calculator (`tools/centrifuge-calc`) — T15, D-28
+**Design.** `lt-main--split`: *Setting to convert* and *Rotor* cards on the
+left; a sticky result with hero, warnings, the all-units table, Copy and the
+formulas on the right; a result dock on phones. Reset keeps saved rotors.
+
+**Contract.**
+- Workbench: produces and consumes nothing.
+- Test hooks: `serialize`, `apply`, `state`, `reset`.
+- Storage: `labtools:centrifuge-calc:session:v1` and
+  `labtools:centrifuge-calc:rotors:v1` (`[{ name, radius, unit,
+  fits: [{ centrifuge, maxRpm }] }]`, strings as typed; an entry without `fits`
+  is read as belonging to "Unknown centrifuge").
+
+**Acceptance.** Unit tests for hand-worked values, round trips, rounding and
+limits; e2e for both directions, rotors, restore and the 360 px layout.
+
+### 6.13 Buffer Recipes (`tools/buffer-recipes`) — T16, D-30
+**Problems in the first version.** Ingredients listed twice; a choice and the
+amount it changes in different cards; category chips in four rows above a list
+already grouped by category; an empty start page; pH only inside the steps.
+
+**Design.**
+- *Finder* (search, category select, grouped list): a full-width index in columns
+  while no recipe is open, a 280 px sticky rail beside an open one. **Browse all**
+  returns to the index. Below 960 px one pane shows at a time.
+- *Recipe card*: name with Copy and Print, use, source and tags; a batch bar with
+  volume, strength, version and target pH; safety; the ingredient table
+  (ingredient, final, what you have, amount). Rows without a choice are yellow,
+  and row problems show in their row. Edit, Duplicate and Delete sit under the
+  table. Below 600 px each row stacks: name, final and amount, then the bottle.
+- *Steps card*: steps beside notes and storage. Until every bottle is chosen it
+  says what is missing.
+- `renderRows()` builds the table and `renderFinal()` updates the numbers in
+  place, so typing a stock concentration keeps the focus.
+
+Data is in `buffer-data.js`, logic in `buffer-core.js`.
+
+**Contract.**
+- Workbench: produces and consumes nothing.
+- Test hooks: `serialize`, `apply`, `state`, `reset`.
+- Storage: `labtools:buffer-recipes:session:v1` (search, open recipe, batch
+  settings, unsaved draft), `labtools:buffer-recipes:recipes:v1` (own recipes)
+  and `labtools:buffer-recipes:shelf:v1` (`{ chemical: form id }`). Recipe ids,
+  chemical ids and form ids are stored, so they must not be renamed.
+
+**Acceptance.** Unit tests: every recipe has an https source; every version,
+strength and form computes; masses match published grams; search. e2e: search by
+typing, the reagent gate, own recipes, restore, bench sheet and 360 px.
+
 ## 7. Bugs found by the audit
 All 21 bugs identified in the v1 audit were resolved during the v2 refactor; see §9 for per-group review verification.
 
@@ -1710,6 +1825,28 @@ the final test status.
   options, Multi-step hand-off), no console errors.
 - **Not yet done.** The independent code and UI reviews of D-19.
 
+### T15 — Centrifuge Calculator (D-28)
+- **Implementer.** New tool with `centrifuge-core.js`, the `equipment` category
+  and the spinning-rotor icon (ICON-GUIDE §4, §6, §7). D-27 and T14 belong to
+  the planner branch `feat/planner-fill-fields-reset`, so this entry skips them.
+- **Tests.** `tests/unit/centrifuge-core.test.mjs` and
+  `tests/e2e/centrifuge-calc.test.mjs`.
+- **Not yet done.** The independent code and UI reviews of D-19.
+
+### T16 — Buffer Recipes (D-30)
+- **Implementer.** New tool with 47 recipes, the bottle-and-weigh-boat icon, and
+  the roadmap entry removed.
+- **Sources.** Read directly: Promega, Biomol, OpenWetWare, FDA and UC Merced.
+  The other compositions were confirmed from search results. Cold Spring Harbor,
+  QIAGEN, Agilent, Bio-Rad and Merck refuse automated requests, and Abcam,
+  Sigma-Aldrich and R&D Systems timed out, so a person should open those links.
+- **Interface redesign.** One ingredient table, index and rail finder, batch bar
+  with pH (§6.13). Amounts, search, storage and hooks are unchanged;
+  `buffer-core.js` gains `brPhTarget`. Checked by screenshot at 1280, 768, 390
+  and 360 px, with the Workbench drawer open, and in print.
+- **Tests.** `tests/unit/buffer-core.test.mjs`, `tests/e2e/buffer-recipes.test.mjs`.
+- **Not yet done.** The independent code and UI reviews of D-19.
+
 ## 10. Deferred and follow-ups
 
 ### Product & scientific follow-ups
@@ -1722,7 +1859,9 @@ the final test status.
 4. **Dark mode.** All shipped CSS now routes colors exclusively through `var(--token)` variables (D-01), making a dark theme straightforward to add as a token override layer.
 5. **Shared plate renderer.** With Microplate Layout Planner, BCA Assay, and qPCR Analysis all using `labtools-plate.js` for formats and selection (D-10), a unified `LabPlate` renderer is now feasible as a future refactor if desired.
 6. **Workbench drag-and-drop from drawer.** Still optional/deferred; click/keyboard Load via `labtoolsWireWorkbench` covers all cross-tool flows.
-7. **New tools.** The roadmap's eight entries, the candidates still only being considered, and the declined ideas all live in [TOOL-IDEAS.md](TOOL-IDEAS.md) with their briefs, open questions and proposed order (D-29). Nothing there is approved to build.
+7. **Centrifuge Calculator extras (D-28).** Minimum radius (force at the top of the tube, k-factor) and matching a run time between rotors by k-factor.
+8. **Buffer Recipes extras (D-30).** Send a recipe to Label Generator; import and export of own recipes.
+9. **New tools.** The roadmap's seven entries, the candidates still only being considered, and the declined ideas all live in [TOOL-IDEAS.md](TOOL-IDEAS.md) with their briefs, open questions and proposed order (D-32). Nothing there is approved to build.
 
 ### Promotion candidates (collected from T1–T7 reports)
 - **Accessible dropdown action menu (`.lt-menu` / `labtoolsMenu`)** — built locally as `.mp-menu` in Microplate Layout Planner (Export ▾ with roving arrow/Escape navigation and viewport clamping).
@@ -1732,4 +1871,5 @@ the final test status.
 - **Export folders** — `assets/js/labtools-export-dir.js` is shared but only Drug Dosage uses it (D-22 prototype); other tools can adopt it for their exports.
 - ~~**Concentration units, MW conversion, C₁V₁ and the ISO 8655 pipette-accuracy model (issue #29)**~~ — promoted to `assets/js/labtools-dilution.js` and `labtools-dilution-ui.js` (D-26). Moving the other tools onto it (Cell Seeding's `scSolveDilution` and seeding volumes, BCA loading, RT input volume, plate-map dilution labels) and moving `labtoolsFormatSci`/`labtoolsFormatCompact` out of `labtools-hemocytometer.js` is issue #31.
 - **Sample-picker dialog** — built locally as `pickSample` in the Dilution Planner (choose one item of a multi-sample Workbench payload); Cell Seeding and RT Calculator take the first sample instead.
+- **Editable dropdown (combobox)** — built locally as `mountCombo` in the Centrifuge Calculator (grouped options, filter while typing, free text).
 - **Optional CSS consolidation** — `labtools-hemocytometer.css`, `labtools-rows.css`, and `labtools-labelsheet.css` are currently modular and documented in `DESIGN-GUIDE.md` §2.1; they can be merged into `assets/css/labtools.css` later if fewer HTTP requests are preferred.

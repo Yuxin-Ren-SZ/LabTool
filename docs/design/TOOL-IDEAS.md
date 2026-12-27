@@ -9,6 +9,8 @@ The hub shows only the short roadmap summaries. This file holds the briefs.
 Once an idea here is settled and built it gets a `D-xx` decision in
 [DESIGN-DELIVERY.md](DESIGN-DELIVERY.md) §5 and a tool brief in §6, exactly as
 the Dilution Planner did (D-25, D-26), and its roadmap entry is removed.
+Buffer Recipes (D-30) and the Centrifuge Calculator (D-28) shipped while this
+file was in review, so they are marked **Shipped** here.
 
 Status vocabulary used below:
 
@@ -17,12 +19,13 @@ Status vocabulary used below:
 | **Roadmap** | On the hub roadmap. Agreed in principle, not yet designed. |
 | **Considering** | A real idea, not yet agreed. Not on the hub. |
 | **Declined** | Decided against, with the reason, so it is not re-proposed. |
+| **Shipped** | Built. Its decision and brief are in DESIGN-DELIVERY. |
 
 ---
 
 ## 1. Where the gaps actually are
 
-Twelve tools are live across six categories. Mapping them onto bench work
+Fourteen tools are live across seven categories. Mapping them onto bench work
 leaves three structural holes:
 
 | Hole | Evidence |
@@ -40,7 +43,8 @@ Per category:
 | Protein | bca-assay | nothing after quantification (gel, transfer, antibodies) |
 | Plates & labels | microplate-layout-planner, label-generator, thermal-to-laser | covered |
 | Animal work | drug-dosage | no longitudinal record (weights, endpoints), no group allocation |
-| Solutions & reagents | dilution-planner | no buffer/recipe from solids |
+| Solutions & reagents | dilution-planner, buffer-recipes | covered |
+| Lab equipment | centrifuge-calc | covered |
 
 ## 2. Two rules this list is written against
 
@@ -48,7 +52,7 @@ Per category:
 (ICON-GUIDE), a README, Workbench types, unit and e2e tests, issue-template
 dropdown entries and a hub card. T-F1 already found that "coming soon" cards
 ate about 40% of the hub (D-09). So: prefer one tabbed tool over six
-converters, and prefer a new *mode* in an existing tool over a new tool. Three
+converters, and prefer a new *mode* in an existing tool over a new tool. Two
 former roadmap entries are folded into others below on this ground.
 
 **R2 — Every new tool should pay for a shared core.** The tools worth building
@@ -63,43 +67,23 @@ then grows more slowly than capability.
 
 Ordered by the sequence proposed in §5.
 
-### 3.1 Buffer Recipe Calculator ⚖️ — Roadmap
+### 3.1 Buffer Recipe Calculator — Shipped (D-30)
 
-Component masses for a target molarity and final volume.
-
-- **Inputs:** component list (name, MW or formula weight, target
-  concentration, unit), final volume, optional purity/hydrate factor.
-- **Outputs:** mass or stock volume per component, a pipette/weigh sheet,
-  and the same plan as a ×-stock ("make 500 mL of 10×").
-- **Presets:** Tris, PBS, TBS-T, TAE/TBE, RIPA — the same set already named in
-  the roadmap summary. A-05 applies: published recipes only, cited, editable.
-- **Also covers:** "make 500 mL medium + 10 % FBS + 1 % P/S", which is the
-  request people actually bring. A percentage-additive row type handles it.
-- **Shared code:** `labtools-dilution.js` for units and molar ↔ mass (D-26);
-  no new maths beyond mass = C × V × MW and the hydrate factor.
-- **Category:** `solutions` (D-25 already reserved it for this tool).
-- **Workbench:** produces `dilution-plan`; consumes nothing at first.
-- **Open questions:** does it do pH at all? Recommendation: **no** — list the
-  acid/base pair and the titration step as text, never predict a pH.
+Built as [Buffer Recipes](../../tools/buffer-recipes/); see D-30 and §6.13 in
+[DESIGN-DELIVERY.md](DESIGN-DELIVERY.md). The number is kept so the other
+section references stay valid.
 
 ### 3.2 Bench Maths 🔢 — Roadmap
 
 One tabbed tool for the one-line conversions that individually do not deserve
 a hub card (R1).
 
-- **Tabs:** RCF ↔ RPM (rotor radius, rotor presets); molarity ↔ mass; % w/v ↔
-  g/L ↔ mg/mL; A260 → ng/µL; ng/µL ↔ nM for a given length or MW; dilution
-  factor; ×-stock ↔ final; temperature.
-- **Absorbs:** the unwritten `feat/centrifuge-calc` branch. RCF = 1.118 × 10⁻⁵
-  × r(cm) × rpm² is the whole tool it was going to be; as a tab it ships.
+- **Tabs:** molarity ↔ mass; % w/v ↔ g/L ↔ mg/mL; A260 → ng/µL;
+  ng/µL ↔ nM for a given length or MW; dilution factor; ×-stock ↔ final; temperature.
+- **Not here:** RCF ↔ RPM. The Centrifuge Calculator covers it (D-28).
 - **Shared code:** `labtools-dilution.js` for every concentration tab. Only
-  RCF and the nucleic-acid factors are new, and both belong in
-  `labtools-calc.js`.
+  the nucleic-acid factors are new, and they belong in `labtools-calc.js`.
 - **Workbench:** none. This is a scratchpad.
-- **Open questions:** rotor presets need real manufacturer radii (A-05). Ship
-  with a handful of common rotors clearly labelled "typical — check your
-  rotor", in the same spirit as the vessel presets (A-06), or ship with none
-  and only the radius field.
 
 ### 3.3 Reaction Mix Calculator 🌡️ — Roadmap
 
@@ -231,16 +215,14 @@ on its own.
 |---|---|---|
 | **Randomization & Blinding** 🎲 | Allocate animals or samples to groups (simple, block, weight-stratified), generate blinding codes with a sealed key, randomize plate positions. A rigor tool, not a convenience tool, and pure testable logic. | Needs an owner decision on whether LabTools takes on study design at all. Pairs with §3.7, so decide them together. |
 | **Sample Size / Power** 📐 | n per group for a two-sample t-test or one-way ANOVA from effect size, SD, α, β — what ethics and IACUC forms demand. Small and pure. | Statistical scope. D-16 froze the qPCR statistics precisely to avoid unreviewed method changes; a power calculator needs the same sign-off and golden tests. |
-| **Western Blot Workbench** 🧷 | The most-used downstream workflow with zero coverage: gel casting recipe at a given %T, transfer settings, antibody dilution, antibody register. BCA already supplies the loading. | Large and multi-part. Its antibody register overlaps §3.8 and its gel recipe overlaps §3.1; both should ship first so this is thin. |
+| **Western Blot Workbench** 🧷 | The most-used downstream workflow with zero coverage: gel casting recipe at a given %T, transfer settings, antibody dilution, antibody register. BCA already supplies the loading. | Large and multi-part. Its antibody register overlaps §3.8 and its gel recipe overlaps Buffer Recipes (D-30); §3.8 should ship first so this is thin. |
 | **Primer / Oligo Resuspension** 🧵 | nmol → 100 µM stock volume, working dilutions, GC and Tm, primer-pair sanity. Very common. | Thin on its own (R1). Should be a Bench Maths tab or a Reaction Mix mode. Tm in particular needs a stated model (nearest-neighbour vs Wallace) and a citation. |
 | **Cloning helper** | Insert:vector molar ratio for ligation, digest and Gibson planning. | Real, but a different audience from the rest of LabTools. Hold until the molecular gap above it is filled. |
 
 ## 5. Proposed sequence
 
-1. **Buffer Recipe Calculator** — closes the oldest roadmap promise; pure reuse
-   of the dilution core; lowest risk.
-2. **Bench Maths** — absorbs the centrifuge branch and a dozen micro-requests
-   into one card.
+1. ~~Buffer Recipe Calculator~~ — shipped as Buffer Recipes (D-30).
+2. **Bench Maths** — absorbs a dozen micro-requests into one card.
 3. **Reaction Mix Calculator + `labtools-mix.js`** — ships a tool *and* pays
    down RT Calculator's duplication.
 4. **Doubling Time & Split Scheduler** — cheap, pairs with Cell Count,
@@ -260,7 +242,6 @@ Items in §4 are revisited after step 5.
 | **Fluorophore / filter panel designer** | Needs a maintained spectral database for dyes, lasers and filters. That is an ongoing data commitment and would mean shipping values we cannot source per A-05. |
 | **Image-based tools** (confluence estimation, counting cells from photographs) | Would need a real image-processing dependency, against the zero-dependency rule for shipped tools. |
 | **A fourth qPCR tool** (draft PR #20) | Duplicates rt-calc and qpcr-plate-planner; its ΔΔCt page reopens the frozen statistics (D-16). Answer it with §3.3 plus the two existing tools. |
-| **Standalone RCF/centrifuge tool** | One formula. Folded into Bench Maths (§3.2); the `feat/centrifuge-calc` branch can be deleted. |
 | **Standalone breeding/weaning tool** | Three date offsets. Folded into Experiment Timeline (§3.6). |
 | **Standalone cryo-only inventory** | Too narrow for a card; widened into Lab Inventory (§3.8). |
 

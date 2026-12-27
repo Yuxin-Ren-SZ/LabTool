@@ -107,7 +107,7 @@ Rules:
   series) come from `--viz-*` / `LABTOOLS_PALETTE` or user data.
 - Tool-only CSS selectors are prefixed with a short tool prefix
   (`.cc-`, `.sc-`, `.st-`, `.dd-`, `.rt-`, `.bca-`, `.qp-`, `.qpp-`, `.mp-`,
-  `.lg-`, `.t2l-`, `.dp-`). Never restyle `lt-` classes globally inside a
+  `.lg-`, `.t2l-`, `.dp-`, `.cf-`, `.br-`). Never restyle `lt-` classes globally inside a
   tool page (e.g. no `.lt-btn { padding: … }` overrides). Use a modifier class
   instead.
 

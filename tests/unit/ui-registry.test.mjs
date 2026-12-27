@@ -98,7 +98,8 @@ test('categories: unique ids, each used, expected membership', () => {
   assert.equal(j(members('protein')), j(['bca-assay']));
   assert.equal(j(members('plates-labels')), j(sorted(['microplate-layout-planner', 'label-generator', 'thermal-to-laser'])));
   assert.equal(j(members('animal')), j(['drug-dosage']));
-  assert.equal(j(members('solutions')), j(['dilution-planner']));
+  assert.equal(j(members('solutions')), j(['buffer-recipes', 'dilution-planner']));
+  assert.equal(j(members('equipment')), j(['centrifuge-calc']));
 });
 
 test('search keywords cover common aliases', () => {
@@ -113,6 +114,8 @@ test('search keywords cover common aliases', () => {
   assert.match(kw('dilution-planner'), /serial dilution/);
   assert.match(kw('dilution-planner'), /c1v1/);
   assert.match(kw('microplate-layout-planner'), /96-well/);
+  assert.match(kw('centrifuge-calc'), /rcf/);
+  assert.match(kw('centrifuge-calc'), /rpm/);
 });
 
 test('workflows reference real tools; roadmap entries complete', () => {
@@ -126,11 +129,12 @@ test('workflows reference real tools; roadmap entries complete', () => {
   assert.equal(byId['rna-cdna-qpcr'], 'rt-calc>qpcr-analysis');
   assert.equal(byId['qpcr-plan-analyse'], 'qpcr-plate-planner>qpcr-analysis');
   assert.equal(byId['plate-analyse'], 'microplate-layout-planner>qpcr-analysis');
-  // D-29: eight entries; centrifuge, breeding and cryo-only folded into others.
-  assert.equal(ROADMAP.length, 8);
+  // D-32: seven entries; breeding and cryo-only folded into others.
+  assert.equal(ROADMAP.length, 7);
+  assert.ok(!ROADMAP.some((r) => /buffer/i.test(r.name)), 'Buffer Recipes shipped (D-30)');
+  assert.ok(!ROADMAP.some((r) => /centrifuge|rcf/i.test(r.name + r.summary)), 'Centrifuge Calculator shipped (D-28)');
   assert.ok(!ROADMAP.some((r) => /dilution/i.test(r.name)), 'Dilution Planner shipped (D-25)');
-  assert.ok(ROADMAP.some((r) => /Bench Maths/.test(r.name)), 'D-29: centrifuge folded into Bench Maths');
-  assert.ok(!ROADMAP.some((r) => /breeding|weaning|cryo/i.test(r.name)), 'D-29: folded into timeline/inventory');
+  assert.ok(!ROADMAP.some((r) => /breeding|weaning|cryo/i.test(r.name)), 'D-32: folded into timeline/inventory');
   for (const r of ROADMAP) assert.ok(r.name && r.icon && r.summary, r.name);
 });
 

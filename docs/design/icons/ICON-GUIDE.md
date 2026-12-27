@@ -96,9 +96,10 @@ areas (liquid, the fill behind a ring, a ramp):
 | Plates & labels (`plates-labels`) | `#e69f00` | `#fae5b8` | `--viz-2` orange |
 | Animal work (`animal`) | `#d55e00` | `#f6d5bf` | `--viz-4` vermillion |
 | Solutions & reagents (`solutions`) | `#56b4e9` | `#daeefa` | `--viz-6` sky blue (tint 22 % over white) |
+| Lab equipment (`equipment`) | `#882255` | `#e5ceda` | `--viz-7` wine (tint 22 % over white) |
 
 - **New category:** take the next unused colour-blind-safe token
-  (`--viz-6` `#56b4e9`, `--viz-7` `#882255`, `--viz-8` `#999933`), make the
+  (`--viz-8` `#999933`), make the
   tint 20–25 % of the accent over white, and add a row here.
 - **Colour as content (the only exception):** when the colour *is* the
   information, use the real colours. The one case so far is BCA Assay's
@@ -156,6 +157,7 @@ files; copy and adapt them.
 | Checklist + clock | rounded checkboxes, accent checks at 0.87, tint-filled clock face | Stain Timer |
 | Syringe | drawn horizontally, accent liquid, graduations at 0.67, rotated −45° | Drug Dosage |
 | Test tube | `M3 8v10.5a2 2 0 0 0 4 0V8`, liquid drawn first; accent → tint → meniscus line only for strong → weak | Dilution Planner |
+| Rotor from above | tint-filled circle r 6.5, six accent tube holes r 1.2 on a 4.2 ring, ink hub, two arc arrows at r 8.75 | Centrifuge Calculator |
 
 ## 7. The set
 
@@ -173,6 +175,8 @@ files; copy and adapt them.
 | `thermal-to-laser` | Strip → next cell | perforated thermal label strip, arrow into the sheet's next free cell |
 | `drug-dosage` | Syringe | graduated syringe with the dose in accent |
 | `dilution-planner` | Tube series | three test tubes, stock (accent) → diluted (tint) → clear, with transfer arcs |
+| `buffer-recipes` | Bottle and weigh boat | reagent bottle (accent fill) beside a weigh boat with powder (tint) |
+| `centrifuge-calc` | Spinning rotor | six-place rotor from above with two rotation arrows |
 
 ## 8. Workflow for a new icon
 

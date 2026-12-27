@@ -74,6 +74,8 @@ body:
         - thermal-to-laser
         - drug-dosage
         - dilution-planner
+        - centrifuge-calc
+        - buffer-recipes
     validations:
       required: false
 
