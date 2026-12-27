@@ -790,6 +790,34 @@ and **Consequences**.
   preview shows the answer without committing to it. One shared core stops
   the dilution maths drifting apart between tools.
 
+### D-28 Centrifuge Calculator ships (new `equipment` category)
+- **Context.** The owner asked for a tool that converts centrifuge settings
+  between RCF, RPM and other units. RCF depends on the rotor radius, which
+  people have to look up again for every rotor.
+- **Decision.**
+  - One setting in × g, RPM, rev/s, rad/s or m/s² plus a radius (mm, cm,
+    inch) gives the same run in every unit, live.
+  - A force input gives the RPM to set, rounded to the centrifuge's speed step
+    (1, 10, 50 or 100). Every number shown is for the rounded speed, and a
+    change in force above 5 % warns. Rounding never takes a permitted speed
+    past the rotor's maximum.
+  - Changing a unit keeps the typed number, as in D-26.
+  - Centrifuge and rotor are editable dropdowns. A new name is typed into the
+    field and **Save rotor** saves it, with no name dialog (owner feedback on
+    the first version, which asked for the name after the click).
+  - Rotors and centrifuges are tied many-to-many. Each dropdown lists what
+    fits the other field first; choosing something not saved for it switches
+    the other field. The radius belongs to the rotor, the maximum speed to the
+    pair, because the same rotor can have a lower limit in another centrifuge.
+  - Users save their own rotors. **LabTools ships no
+    rotor data:** radii differ by rotor, bucket and adapter, and a wrong one is
+    a safety problem.
+  - An optional maximum speed turns the result red when exceeded. A maximum
+    that cannot be read holds the result back instead of counting as no limit.
+  - New category `equipment` (Lab equipment), accent `--viz-7`: the tool
+    serves every other category, so it belongs to none of them.
+- **Consequences.** No Workbench types. Two new storage keys (§6.12).
+
 ## 6. Per-tool design briefs
 
 Each brief has four parts: the problems it addresses (from the audits), the
@@ -1299,6 +1327,22 @@ tabs.
   dialog, and the Label Generator hand-off.
 - Works at 360 px and 1280 px with no console errors.
 
+### 6.12 Centrifuge Calculator (`tools/centrifuge-calc`) — T15, D-28
+**Design.** `lt-main--split`: *Setting to convert* and *Rotor* cards on the
+left; a sticky result with hero, warnings, the all-units table, Copy and the
+formulas on the right; a result dock on phones. Reset keeps saved rotors.
+
+**Contract.**
+- Workbench: produces and consumes nothing.
+- Test hooks: `serialize`, `apply`, `state`, `reset`.
+- Storage: `labtools:centrifuge-calc:session:v1` and
+  `labtools:centrifuge-calc:rotors:v1` (`[{ name, radius, unit,
+  fits: [{ centrifuge, maxRpm }] }]`, strings as typed; an entry without `fits`
+  is read as belonging to "Unknown centrifuge").
+
+**Acceptance.** Unit tests for hand-worked values, round trips, rounding and
+limits; e2e for both directions, rotors, restore and the 360 px layout.
+
 ## 7. Bugs found by the audit
 All 21 bugs identified in the v1 audit were resolved during the v2 refactor; see §9 for per-group review verification.
 
@@ -1673,6 +1717,14 @@ the final test status.
   options, Multi-step hand-off), no console errors.
 - **Not yet done.** The independent code and UI reviews of D-19.
 
+### T15 — Centrifuge Calculator (D-28)
+- **Implementer.** New tool with `centrifuge-core.js`, the `equipment` category
+  and the spinning-rotor icon (ICON-GUIDE §4, §6, §7). D-27 and T14 belong to
+  the planner branch `feat/planner-fill-fields-reset`, so this entry skips them.
+- **Tests.** `tests/unit/centrifuge-core.test.mjs` and
+  `tests/e2e/centrifuge-calc.test.mjs`.
+- **Not yet done.** The independent code and UI reviews of D-19.
+
 ## 10. Deferred and follow-ups
 
 ### Product & scientific follow-ups
@@ -1685,6 +1737,7 @@ the final test status.
 4. **Dark mode.** All shipped CSS now routes colors exclusively through `var(--token)` variables (D-01), making a dark theme straightforward to add as a token override layer.
 5. **Shared plate renderer.** With Microplate Layout Planner, BCA Assay, and qPCR Analysis all using `labtools-plate.js` for formats and selection (D-10), a unified `LabPlate` renderer is now feasible as a future refactor if desired.
 6. **Workbench drag-and-drop from drawer.** Still optional/deferred; click/keyboard Load via `labtoolsWireWorkbench` covers all cross-tool flows.
+7. **Centrifuge Calculator extras (D-28).** Minimum radius (force at the top of the tube, k-factor) and matching a run time between rotors by k-factor.
 
 ### Promotion candidates (collected from T1–T7 reports)
 - **Accessible dropdown action menu (`.lt-menu` / `labtoolsMenu`)** — built locally as `.mp-menu` in Microplate Layout Planner (Export ▾ with roving arrow/Escape navigation and viewport clamping).
@@ -1694,4 +1747,5 @@ the final test status.
 - **Export folders** — `assets/js/labtools-export-dir.js` is shared but only Drug Dosage uses it (D-22 prototype); other tools can adopt it for their exports.
 - ~~**Concentration units, MW conversion, C₁V₁ and the ISO 8655 pipette-accuracy model (issue #29)**~~ — promoted to `assets/js/labtools-dilution.js` and `labtools-dilution-ui.js` (D-26). Moving the other tools onto it (Cell Seeding's `scSolveDilution` and seeding volumes, BCA loading, RT input volume, plate-map dilution labels) and moving `labtoolsFormatSci`/`labtoolsFormatCompact` out of `labtools-hemocytometer.js` is issue #31.
 - **Sample-picker dialog** — built locally as `pickSample` in the Dilution Planner (choose one item of a multi-sample Workbench payload); Cell Seeding and RT Calculator take the first sample instead.
+- **Editable dropdown (combobox)** — built locally as `mountCombo` in the Centrifuge Calculator (grouped options, filter while typing, free text).
 - **Optional CSS consolidation** — `labtools-hemocytometer.css`, `labtools-rows.css`, and `labtools-labelsheet.css` are currently modular and documented in `DESIGN-GUIDE.md` §2.1; they can be merged into `assets/css/labtools.css` later if fewer HTTP requests are preferred.
