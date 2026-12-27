@@ -1257,6 +1257,356 @@
     return runDialog(built.dlg, input, function () { return result; });
   }
 
+  // ─── Help: "?" button + step-by-step demo dialog (D-29) ───────────
+
+  /** Storage key that remembers a tool's help was opened once. */
+  function helpSeenKey(toolId) { return 'labtools:' + toolId + ':help-seen:v1'; }
+
+  function prefersReducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+    catch (_) { return false; }
+  }
+
+  /**
+   * Put the tool's "?" help button in the app bar (fixed slot: Tools ▾ ·
+   * Workbench · ?, by CSS order). Until help has been opened once it shows a
+   * small dot; it never opens by itself. Opening is remembered under
+   * `labtools:<toolId>:help-seen:v1`.
+   *
+   * @param {{ toolId: string, onOpen: function(): void, label?: string }} opts
+   * @returns {{ button: HTMLButtonElement, seen: function(): boolean, markSeen: function(): void } | null}
+   */
+  function labtoolsHelpButton(opts) {
+    var o = opts || {};
+    var toolId = o.toolId || (document.body && document.body.getAttribute('data-tool')) || '';
+    if (!toolId || typeof o.onOpen !== 'function') return null;
+    var key = helpSeenKey(toolId);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'lt-btn lt-btn-ghost lt-btn-sm lt-btn-icon lt-help-btn';
+    btn.setAttribute('data-lt-help', '');
+    var label = o.label || 'How to use this tool';
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    btn.innerHTML = '<svg class="lt-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">' +
+      '<circle cx="8" cy="8" r="6.25"/><path d="M6.1 6.2a1.95 1.95 0 1 1 2.6 1.85c-.45.17-.7.5-.7.95v.6"/>' +
+      '<circle cx="8" cy="11.4" r=".35" fill="currentColor"/></svg>';
+    var dot = document.createElement('span');
+    dot.className = 'lt-help-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    btn.appendChild(dot);
+
+    function seen() { return !!store().get(key, false); }
+    function sync() {
+      var s = seen();
+      dot.hidden = s;
+      btn.classList.toggle('is-new', !s);
+      btn.setAttribute('aria-label', s ? label : label + ' (new)');
+    }
+    function markSeen() { store().set(key, true); sync(); }
+    sync();
+    btn.addEventListener('click', function () { markSeen(); o.onOpen(); });
+
+    var bar = document.querySelector('[data-lt-appbar-actions]');
+    if (bar) bar.appendChild(btn);
+    else document.body.appendChild(btn);
+    return { button: btn, seen: seen, markSeen: markSeen };
+  }
+
+  /**
+   * Step-by-step help in a modal dialog. Each topic is one short muted clip;
+   * its steps are time segments of that clip with a one-line caption. A step
+   * plays once and holds on its last frame (no loop), so Next carries on from
+   * where the demo stopped; "Replay this step" (in the caption row, so it
+   * never covers the demo) plays it again. Topic chips switch topics; with a
+   * single topic the chip row and the topic name in the counter are dropped.
+   * With prefers-reduced-motion nothing autoplays: each step shows its end
+   * frame (its result) with "Play this step". A clip that fails to load leaves
+   * the poster and captions. Escape, the × button, a single click on the
+   * backdrop or Done close it.
+   *
+   * @param {{
+   *   title?: string,
+   *   startTopic?: string,
+   *   topics: Array<{ id: string, title: string, video?: string, poster?: string,
+   *     aspect?: string, steps: Array<{ caption: string, start?: number, end?: number }> }>
+   * }} opts
+   * @returns {Promise<void>} resolves when the dialog closes
+   */
+  function labtoolsHelpDialog(opts) {
+    var o = opts || {};
+    var topics = (Array.isArray(o.topics) ? o.topics : []).filter(function (t) {
+      return t && t.id && Array.isArray(t.steps) && t.steps.length;
+    });
+    if (!topics.length || !supportsDialog()) return Promise.resolve();
+    var reduced = prefersReducedMotion();
+
+    var built = buildDialog(o.title || 'How to use this tool');
+    var dlg = built.dlg;
+    dlg.classList.add('lt-help-dialog');
+    var form = built.form;
+    form.classList.add('lt-help-form');
+
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'lt-btn lt-btn-ghost lt-btn-sm lt-btn-icon lt-help-close';
+    close.setAttribute('aria-label', 'Close help');
+    close.innerHTML = '<span aria-hidden="true">×</span>';
+    form.insertBefore(close, form.firstChild);
+
+    var chips = document.createElement('div');
+    chips.className = 'lt-help-topics';
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', 'Help topics');
+    chips.hidden = topics.length < 2;
+    form.appendChild(chips);
+
+    var stage = document.createElement('div');
+    stage.className = 'lt-help-stage';
+    var video = document.createElement('video');
+    video.className = 'lt-help-video';
+    video.muted = true;
+    video.setAttribute('muted', '');
+    video.setAttribute('playsinline', '');
+    video.preload = 'auto';
+    video.setAttribute('aria-hidden', 'true');
+    stage.appendChild(video);
+    form.appendChild(stage);
+
+    // Caption row: "Step n of m" + Play/Replay (outside the clip, so the
+    // button never hides the result the demo ends on), then the caption.
+    var cap = document.createElement('div');
+    cap.className = 'lt-help-caption';
+    var capHead = document.createElement('div');
+    capHead.className = 'lt-help-caption-head';
+    var count = document.createElement('p');
+    count.className = 'lt-help-count';
+    var play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'lt-btn lt-btn-secondary lt-btn-sm lt-help-play';
+    var PLAY_LABEL = '▶ Play this step';
+    var REPLAY_LABEL = '↻ Replay this step';
+    play.textContent = PLAY_LABEL;
+    play.hidden = true;
+    capHead.appendChild(count);
+    capHead.appendChild(play);
+    var text = document.createElement('p');
+    text.className = 'lt-help-text';
+    text.setAttribute('aria-live', 'polite');
+    cap.appendChild(capHead);
+    cap.appendChild(text);
+    form.appendChild(cap);
+
+    var nav = document.createElement('div');
+    nav.className = 'lt-dialog-actions lt-help-nav';
+    var dots = document.createElement('div');
+    dots.className = 'lt-help-dots';
+    dots.setAttribute('aria-hidden', 'true');
+    var back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'lt-btn lt-btn-secondary';
+    back.textContent = 'Back';
+    var next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'lt-btn lt-btn-primary';
+    nav.appendChild(dots);
+    nav.appendChild(back);
+    nav.appendChild(next);
+    form.appendChild(nav);
+
+    var topicIdx = Math.max(0, topics.findIndex(function (t) { return t.id === o.startTopic; }));
+    var stepIdx = 0;
+    var loadedSrc = '';
+    var videoFailed = false;
+    var wantPlay = false;
+    var closed = false;   // set by the 'close' event, which fires a task after dlg.close()
+    /** Closed or closing: dlg.open turns false at once, the 'close' event comes later. */
+    function gone() { return closed || !dlg.open; }
+    var frameReq = null;  // pending { video: id } or { raf: id } of the end-of-step watch
+    var blobUrls = {};   // clip URL → object URL, for servers without range requests
+
+    topics.forEach(function (t, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lt-help-chip';
+      b.textContent = t.title;
+      b.setAttribute('data-topic', t.id);
+      b.addEventListener('click', function () { topicIdx = i; stepIdx = 0; render(true); });
+      chips.appendChild(b);
+    });
+
+    function seg() {
+      var t = topics[topicIdx];
+      var s = t.steps[stepIdx];
+      var start = Number(s.start) || 0;
+      var end = Number(s.end);
+      if (!(end > start)) {
+        var nxt = t.steps[stepIdx + 1];
+        end = nxt && Number(nxt.start) > start ? Number(nxt.start) : Infinity;
+      }
+      return { start: start, end: end };
+    }
+
+    /** True when the whole clip can be seeked (a server without range requests gives [0, 0]). */
+    function seekable() {
+      var n = video.seekable ? video.seekable.length : 0;
+      return n > 0 && isFinite(video.duration) && video.seekable.end(n - 1) >= video.duration - 0.25;
+    }
+
+    /** Where a step's result shows: just before its end (or the clip's end). */
+    function endFrame() {
+      var g = seg();
+      if (isFinite(g.end)) return Math.max(g.start, g.end - 0.05);
+      return isFinite(video.duration) ? Math.max(g.start, video.duration - 0.05) : g.start;
+    }
+
+    function goToStep() {
+      if (gone()) return;
+      // Playing starts at the step's start; a held step (reduced motion)
+      // shows its end frame, the result, not the previous step's end.
+      try { video.currentTime = wantPlay ? seg().start : endFrame(); } catch (_) { /* not seekable yet */ }
+      if (wantPlay) {
+        var p = video.play();
+        if (p && typeof p.catch === 'function') p.catch(function () { play.hidden = false; });
+      }
+    }
+
+    function seekToStep(autoplay) {
+      wantPlay = !!autoplay;
+      if (videoFailed || !video.getAttribute('src')) return;
+      if (video.readyState >= 1 && (seekable() || video.dataset.blob)) goToStep();
+      // otherwise 'loadedmetadata' below calls goToStep()
+    }
+
+    video.addEventListener('loadedmetadata', function () {
+      if (!seekable() && !video.dataset.blob && loadedSrc && typeof fetch === 'function' &&
+          window.URL && typeof URL.createObjectURL === 'function') {
+        // Steps jump within the clip; a server without range requests (e.g.
+        // python -m http.server) makes it unseekable, so play it from a blob.
+        var url = loadedSrc;
+        fetch(url).then(function (r) { return r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status)); })
+          .then(function (b) {
+            // Closed (or switched clip) while fetching: make no blob URL.
+            if (gone() || loadedSrc !== url) return;
+            blobUrls[url] = blobUrls[url] || URL.createObjectURL(b);
+            video.dataset.blob = '1';
+            video.src = blobUrls[url];
+            video.load();
+          })
+          .catch(function () { if (gone()) return; video.dataset.blob = '1'; goToStep(); });
+        return;
+      }
+      goToStep();
+    });
+
+    // A step plays once, then holds its last frame. Checked every frame while
+    // playing ('timeupdate' alone fires ~4×/s and would show the next step).
+    function holdAtEnd() {
+      var g = seg();
+      if (!isFinite(g.end) || video.paused || video.currentTime < g.end - 0.05) return false;
+      video.pause();
+      try { video.currentTime = Math.max(g.start, g.end - 0.05); } catch (_) { /* ignore */ }
+      play.textContent = REPLAY_LABEL;
+      play.hidden = videoFailed;
+      return true;
+    }
+    function watch() {
+      frameReq = null;
+      if (gone() || video.paused || holdAtEnd()) return;
+      if (typeof video.requestVideoFrameCallback === 'function') frameReq = { video: video.requestVideoFrameCallback(watch) };
+      else frameReq = { raf: window.requestAnimationFrame(watch) };
+    }
+    function cancelWatch() {
+      if (!frameReq) return;
+      try {
+        if (frameReq.video != null && typeof video.cancelVideoFrameCallback === 'function') video.cancelVideoFrameCallback(frameReq.video);
+        if (frameReq.raf != null) window.cancelAnimationFrame(frameReq.raf);
+      } catch (_) { /* ignore */ }
+      frameReq = null;
+    }
+    video.addEventListener('playing', function () { play.hidden = true; cancelWatch(); watch(); });
+    video.addEventListener('timeupdate', holdAtEnd);
+    video.addEventListener('ended', function () {
+      play.textContent = REPLAY_LABEL;
+      play.hidden = videoFailed;
+    });
+    video.addEventListener('error', function () { videoFailed = true; stage.classList.add('is-poster-only'); play.hidden = true; });
+    play.addEventListener('click', function () { play.hidden = true; seekToStep(true); });
+
+    function render(topicChanged) {
+      var t = topics[topicIdx];
+      Array.prototype.forEach.call(chips.children, function (b, i) {
+        b.setAttribute('aria-pressed', i === topicIdx ? 'true' : 'false');
+      });
+      stage.style.setProperty('--lt-help-aspect', t.aspect || '16 / 10');
+      if (topicChanged || loadedSrc !== (t.video || '')) {
+        loadedSrc = t.video || '';
+        videoFailed = !t.video;
+        stage.classList.toggle('is-poster-only', !t.video);
+        if (t.poster) video.poster = t.poster; else video.removeAttribute('poster');
+        delete video.dataset.blob;
+        if (t.video && blobUrls[t.video]) video.dataset.blob = '1';
+        // data-clip names the clip even after src is swapped for a blob URL.
+        if (t.video) video.setAttribute('data-clip', t.video); else video.removeAttribute('data-clip');
+        if (t.video) { video.src = blobUrls[t.video] || t.video; video.load(); } else video.removeAttribute('src');
+      }
+      var s = t.steps[stepIdx];
+      count.textContent = (topics.length > 1 ? t.title + ' · ' : '') + 'Step ' + (stepIdx + 1) + ' of ' + t.steps.length;
+      text.textContent = s.caption || '';
+      dots.innerHTML = '';
+      t.steps.forEach(function (_, i) {
+        var d = document.createElement('span');
+        if (i === stepIdx) d.className = 'is-on';
+        dots.appendChild(d);
+      });
+      back.disabled = stepIdx === 0;
+      var last = stepIdx === t.steps.length - 1;
+      var nextTopic = topics[topicIdx + 1];
+      next.textContent = !last ? 'Next' : nextTopic ? 'Next: ' + nextTopic.title : 'Done';
+      play.textContent = PLAY_LABEL;
+      play.hidden = !reduced || videoFailed;
+      if (!reduced) seekToStep(true);
+      else { video.pause(); seekToStep(false); }
+    }
+
+    back.addEventListener('click', function () { if (stepIdx > 0) { stepIdx -= 1; render(false); } });
+    next.addEventListener('click', function () {
+      var t = topics[topicIdx];
+      if (stepIdx < t.steps.length - 1) { stepIdx += 1; render(false); return; }
+      if (topicIdx < topics.length - 1) { topicIdx += 1; stepIdx = 0; render(true); return; }
+      dlg.close();
+    });
+    close.addEventListener('click', function () { dlg.close(); });
+    form.addEventListener('submit', function (e) { e.preventDefault(); });
+    dlg.addEventListener('keydown', function (e) {
+      if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if (e.key === 'ArrowRight') { e.preventDefault(); if (!next.disabled && next.textContent !== 'Done') next.click(); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); back.click(); }
+    });
+    // Help is harmless to dismiss: a single click on the backdrop closes it.
+    // Both halves of the click must land on the backdrop, and a repeat click
+    // (detail > 1) is ignored: the second click of a double-click on "?"
+    // lands on the backdrop of the dialog the first click opened.
+    var downOnBackdrop = false;
+    dlg.addEventListener('mousedown', function (e) { downOnBackdrop = e.target === dlg && e.detail <= 1; });
+    dlg.addEventListener('click', function (e) {
+      var ok = e.target === dlg && downOnBackdrop && e.detail <= 1;
+      downOnBackdrop = false;
+      if (ok) dlg.close();
+    });
+    dlg.addEventListener('close', function () {
+      closed = true;
+      cancelWatch();
+      // Stop the (soon detached) video for good and drop its blob.
+      try { video.pause(); video.removeAttribute('src'); video.load(); } catch (_) { /* ignore */ }
+      Object.keys(blobUrls).forEach(function (k) { try { URL.revokeObjectURL(blobUrls[k]); } catch (_) { /* ignore */ } });
+      blobUrls = {};
+    });
+
+    render(true);
+    return runDialog(dlg, next, function () { return undefined; });
+  }
+
   // ─── Restore notice ───────────────────────────────────────────────────────
 
   /**
@@ -1532,6 +1882,8 @@
   window.labtoolsCopyButton = labtoolsCopyButton;
   window.labtoolsPromptDialog = labtoolsPromptDialog;
   window.labtoolsConfirmDialog = labtoolsConfirmDialog;
+  window.labtoolsHelpButton = labtoolsHelpButton;
+  window.labtoolsHelpDialog = labtoolsHelpDialog;
   window.labtoolsRestoreNotice = labtoolsRestoreNotice;
   window.labtoolsInitPage = labtoolsInitPage;
   window.labtoolsRecentTools = labtoolsRecentTools;

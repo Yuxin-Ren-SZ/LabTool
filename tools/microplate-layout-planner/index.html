@@ -28,7 +28,7 @@
     <header class="lt-page-header lt-no-print">
       <div class="lt-page-heading">
         <h1 class="lt-page-title"><span class="lt-page-icon" data-tool-icon="microplate-layout-planner" aria-hidden="true"></span>Microplate Layout Planner</h1>
-        <p class="lt-page-desc">Map groups, samples and custom fields across one or more 6- to 1536-well plates.</p>
+        <p class="lt-page-desc">Map groups, samples and genes across one or more 6- to 1536-well plates.</p>
       </div>
       <div class="lt-page-actions">
         <button class="lt-btn lt-btn-secondary lt-btn-sm" id="wb-load-btn" type="button">Load from Workbench</button>
@@ -118,129 +118,42 @@
         </section>
 
         <aside class="lt-workspace-rail mp-rail" aria-label="Inspector">
-          <section class="lt-card mp-panel" aria-label="Inspector tools">
-            <div class="lt-tabs mp-inspector-tabs" id="inspector-tabs" role="tablist" aria-label="Inspector tools">
-              <button class="lt-tab" id="tab-paint" type="button" role="tab" aria-controls="panel-paint" aria-selected="true">Paint <span class="lt-count" id="selected-count" title="Selected wells">0</span></button>
-              <button class="lt-tab" id="tab-fill" type="button" role="tab" aria-controls="panel-fill" aria-selected="false">Fill</button>
-              <button class="lt-tab" id="tab-fields" type="button" role="tab" aria-controls="panel-fields" aria-selected="false">Fields</button>
+          <section class="lt-card mp-panel" id="panel-paint" aria-labelledby="paint-title">
+            <div class="lt-card-header">
+              <h2 class="lt-card-title" id="paint-title">Paint wells</h2>
+              <span class="mp-sel-count" title="Selected wells"><span class="lt-count" id="selected-count">0</span> selected</span>
+            </div>
+            <div class="lt-segmented lt-segmented--block" id="mode-seg" aria-label="Plate tool">
+              <button class="lt-segmented-btn active" type="button" data-value="select">Select</button>
+              <button class="lt-segmented-btn" type="button" data-value="paint">Paint</button>
+              <button class="lt-segmented-btn" type="button" data-value="erase">Erase</button>
+            </div>
+            <p class="lt-help mp-mode-help" id="mode-help">Click, drag or use the arrow keys to select wells, then assign a value.</p>
+
+            <div class="lt-field">
+              <label class="lt-label" for="active-field">Field</label>
+              <select class="lt-select" id="active-field"></select>
             </div>
 
-            <div class="mp-tab-panel" id="panel-paint" role="tabpanel" aria-labelledby="tab-paint">
-              <div class="lt-segmented lt-segmented--block" id="mode-seg" aria-label="Plate tool">
-                <button class="lt-segmented-btn active" type="button" data-value="select">Select</button>
-                <button class="lt-segmented-btn" type="button" data-value="paint">Paint</button>
-                <button class="lt-segmented-btn" type="button" data-value="erase">Erase</button>
+            <div class="mp-value-editor" id="value-editor">
+              <div class="mp-values" id="value-list" role="radiogroup" aria-label="Values"></div>
+              <div class="lt-input-group mp-add-value" id="add-value-row">
+                <input class="lt-input lt-input-sm" id="new-cat-name" type="text" maxlength="40" placeholder="New value" aria-label="New value name" />
+                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="add-cat-btn" type="button">Add</button>
               </div>
-              <p class="lt-help mp-mode-help" id="mode-help">Click, drag or use the arrow keys to select wells, then assign a value.</p>
-
-              <div class="lt-field">
-                <label class="lt-label" for="active-field">Field</label>
-                <select class="lt-select" id="active-field"></select>
-              </div>
-
-              <div class="mp-value-editor" id="value-editor">
-                <div class="mp-values" id="value-list" role="radiogroup" aria-label="Values"></div>
-                <div class="lt-input-group mp-add-value" id="add-value-row">
-                  <input class="lt-input lt-input-sm" id="new-cat-name" type="text" maxlength="40" placeholder="New value" aria-label="New value name" />
-                  <button class="lt-btn lt-btn-secondary lt-btn-sm" id="add-cat-btn" type="button">Add</button>
-                </div>
-                <div class="lt-field" id="text-value-row" hidden>
-                  <label class="lt-label" for="text-value" id="text-value-label">Value</label>
-                  <input class="lt-input" id="text-value" type="text" maxlength="60" list="text-value-options" autocomplete="off" />
-                  <datalist id="text-value-options"></datalist>
-                </div>
-              </div>
-
-              <div class="mp-paint-actions">
-                <button class="lt-btn lt-btn-primary lt-btn-block" id="assign-btn" type="button" disabled>Assign</button>
-                <div class="mp-btn-row">
-                  <button class="lt-btn lt-btn-secondary lt-btn-sm" id="clear-btn" type="button" disabled>Clear wells</button>
-                  <button class="lt-btn lt-btn-secondary lt-btn-sm" id="copy-btn" type="button" disabled>Copy</button>
-                  <button class="lt-btn lt-btn-secondary lt-btn-sm" id="paste-btn" type="button" disabled>Paste <span class="lt-count" id="clipboard-count">0</span></button>
-                </div>
+              <div class="lt-field" id="text-value-row" hidden>
+                <label class="lt-label" for="text-value" id="text-value-label">Value</label>
+                <input class="lt-input" id="text-value" type="text" maxlength="60" list="text-value-options" autocomplete="off" />
+                <datalist id="text-value-options"></datalist>
               </div>
             </div>
 
-            <div class="mp-tab-panel" id="panel-fill" role="tabpanel" aria-labelledby="tab-fill" hidden>
-              <h3 class="lt-section-title">Replicates</h3>
-              <div class="mp-fill-row">
-                <div class="lt-segmented" id="rep-factor" aria-label="Replicates">
-                  <button class="lt-segmented-btn" type="button" data-value="2">×2</button>
-                  <button class="lt-segmented-btn active" type="button" data-value="3">×3</button>
-                  <button class="lt-segmented-btn" type="button" data-value="4">×4</button>
-                </div>
-                <div class="lt-segmented" id="rep-dir" aria-label="Replicate direction">
-                  <button class="lt-segmented-btn active" type="button" data-value="across">Across</button>
-                  <button class="lt-segmented-btn" type="button" data-value="down">Down</button>
-                </div>
-              </div>
-              <p class="lt-help" id="rep-help">Each selected well is copied into the next 2 wells across.</p>
-              <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-block" id="replicate-btn" type="button" disabled>Replicate selection</button>
-
-              <h3 class="lt-section-title">Series</h3>
-              <div class="lt-stack lt-stack--sm">
-                <div class="mp-two">
-                  <div class="lt-field">
-                    <label class="lt-label" for="series-field">Field</label>
-                    <select class="lt-select lt-input-sm" id="series-field"></select>
-                  </div>
-                  <div class="lt-field">
-                    <span class="lt-label" id="series-mode-label">Type</span>
-                    <div class="lt-segmented lt-segmented--block" id="series-mode" aria-labelledby="series-mode-label">
-                      <button class="lt-segmented-btn active" type="button" data-value="numbered">1, 2, 3</button>
-                      <button class="lt-segmented-btn" type="button" data-value="dilution">Dilution</button>
-                    </div>
-                  </div>
-                </div>
-                <div class="mp-series-grid">
-                  <div class="lt-field">
-                    <label class="lt-label" for="series-prefix">Prefix</label>
-                    <input class="lt-input lt-input-sm" id="series-prefix" type="text" maxlength="20" value="S" autocomplete="off" />
-                  </div>
-                  <div class="lt-field">
-                    <label class="lt-label" for="series-start">Start</label>
-                    <input class="lt-input lt-input-sm lt-input-float" id="series-start" type="text" inputmode="decimal" value="1" autocomplete="off" />
-                  </div>
-                  <div class="lt-field" id="series-step-field">
-                    <label class="lt-label" for="series-step">Step</label>
-                    <input class="lt-input lt-input-sm lt-input-float" id="series-step" type="text" inputmode="decimal" value="1" autocomplete="off" />
-                  </div>
-                  <div class="lt-field" id="series-factor-field" hidden>
-                    <label class="lt-label" for="series-factor">Fold</label>
-                    <input class="lt-input lt-input-sm lt-input-float" id="series-factor" type="text" inputmode="decimal" value="2" autocomplete="off" />
-                  </div>
-                  <div class="lt-field">
-                    <label class="lt-label" for="series-suffix">Suffix</label>
-                    <input class="lt-input lt-input-sm" id="series-suffix" type="text" maxlength="20" autocomplete="off" />
-                  </div>
-                </div>
-                <div class="mp-fill-row">
-                  <div class="lt-segmented" id="series-dir" aria-label="Series direction">
-                    <button class="lt-segmented-btn active" type="button" data-value="across">Across</button>
-                    <button class="lt-segmented-btn" type="button" data-value="down">Down</button>
-                  </div>
-                  <label class="mp-inline-field" for="series-repeat">Each ×
-                    <select class="lt-select lt-input-sm" id="series-repeat">
-                      <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
-                    </select>
-                  </label>
-                </div>
-                <p class="lt-help mp-series-preview" id="series-preview" aria-live="polite"></p>
-                <p class="lt-field-msg mp-series-msg" id="series-msg" aria-live="polite"></p>
-                <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-block" id="series-btn" type="button" disabled>Fill series</button>
-              </div>
-            </div>
-
-            <div class="mp-tab-panel" id="panel-fields" role="tabpanel" aria-labelledby="tab-fields" hidden>
-              <p class="lt-help">Each well stores one value per field. Category values are colored; text is free-form.</p>
-              <div class="mp-fields" id="field-list"></div>
-              <div class="mp-add-field">
-                <input class="lt-input lt-input-sm" id="new-field-name" type="text" maxlength="32" placeholder="New field, e.g. Dose" aria-label="New field name" />
-                <select class="lt-select lt-input-sm" id="new-field-kind" aria-label="New field type">
-                  <option value="text">Text</option>
-                  <option value="category">Category</option>
-                </select>
-                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="add-field-btn" type="button">Add</button>
+            <div class="mp-paint-actions">
+              <button class="lt-btn lt-btn-primary lt-btn-block" id="assign-btn" type="button" disabled>Assign</button>
+              <div class="mp-btn-row">
+                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="clear-btn" type="button" disabled>Clear wells</button>
+                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="copy-btn" type="button" disabled>Copy</button>
+                <button class="lt-btn lt-btn-secondary lt-btn-sm" id="paste-btn" type="button" disabled>Paste <span class="lt-count" id="clipboard-count">0</span></button>
               </div>
             </div>
           </section>

@@ -790,6 +790,12 @@ and **Consequences**.
   preview shows the answer without committing to it. One shared core stops
   the dilution maths drifting apart between tools.
 
+### D-27 (not shipped) Clearer planner Fill and Fields tabs; one "Reset" label
+Recorded on branch `feat/planner-fill-fields-reset` (commit `a62bed4`), which
+also carries number fields, a built-in field picker, "My fields" and a
+four-topic help trial. That branch is preserved but **not** merged: D-31
+replaced it for `main` and `release`. Read D-27 there before reviving it.
+
 ### D-28 Centrifuge Calculator ships (new `equipment` category)
 - **Context.** The owner asked for a tool that converts centrifuge settings
   between RCF, RPM and other units. RCF depends on the rotor radius, which
@@ -818,10 +824,28 @@ and **Consequences**.
     serves every other category, so it belongs to none of them.
 - **Consequences.** No Workbench types. Two new storage keys (§6.12).
 
+### D-29 Short step-by-step help clips that play once
+- **Context.** A help trial on the preserved branch played each help step as
+  a looping segment of a short screen recording. The owner (2026-12-27):
+  looping back to the start of a step "breaks the flow when the user clicks
+  Next", and four topics were too much.
+- **Decision.** Shared `labtoolsHelpButton` / `labtoolsHelpDialog` in
+  `labtools-ui.js`: a "?" in the app bar (after Workbench; a dot until first
+  opened, remembered under `labtools:<tool>:help-seen:v1`) opens a dialog of
+  steps, each a time segment of one muted clip with a one-line caption.
+  - A step **plays once and holds its last frame**; it never jumps back to
+    its start. Next carries on from there; "↻ Replay this step" replays.
+    The end is checked per video frame so the next step never flashes.
+  - Reduced motion: no autoplay; the poster shows with "▶ Play this step".
+  - One topic → no topic chips. Clips are recorded from the real page by
+    `scripts/record-demos.mjs` (dev only, needs ffmpeg) and their step times
+    are checked against the tool's.
+- **Scope.** Only the Microplate Layout Planner, with one topic (Paint).
+
 ### D-30 Buffer Recipes ships (`solutions` category)
 - **Context.** The owner asked for a buffer recipe tool with common recipes,
   where one ingredient can come from different materials (anhydrous or hydrate,
-  acid or salt, solid or stock). D-29 belongs to the branch `docs/tool-ideas`.
+  acid or salt, solid or stock).
 - **Decision (owner, 2026-12-27).**
   - Built in: only recipes that labs broadly agree on, plus growth media.
     FACS buffer, aCSF and mild stripping buffer are left out because they vary.
@@ -853,6 +877,23 @@ and **Consequences**.
     that applies.
 - **Consequences.** No Workbench types. Three new storage keys (§6.13).
   "Buffer Recipe Calculator" leaves the roadmap.
+
+### D-31 Microplate Layout Planner ships Paint only (amends D-10, §6.9)
+- **Decision (owner, 2026-12-27).** The planner was too complex for users.
+  On `main` and `release` the Fill tab (replicate, numbered/dilution series)
+  and the Fields tab (add, rename, retype, delete fields) are **removed from
+  the UI completely**; the planner shows only Paint, as before v2: select /
+  paint / erase wells, pick a field and value (adding a value to a category
+  field still works), Assign, Clear, Copy/Paste, plus plates, undo/redo,
+  import/export, print and Workbench.
+- **Contracts kept (D-17).** `plate-layout` payload and apply→serialize
+  identity, default field ids, CSV columns and round-trip, test hooks, storage
+  keys and file names are unchanged. Fields that arrive by CSV import,
+  Workbench or an older autosave still appear in the field list and can be
+  painted; they just can't be created or edited here.
+- **Kept for later.** `planner-core.js` keeps its replicate/series functions
+  and unit tests so the preserved branch (`feat/planner-fill-fields-reset`)
+  can be revived; the UI for them is gone.
 
 ## 6. Per-tool design briefs
 
@@ -1216,6 +1257,13 @@ Help prose moves into `lt-details`.
 
 ### 6.9 Microplate Layout Planner (`tools/microplate-layout-planner`)
 **Owns:** `tools/microplate-layout-planner/**` and new tests.
+
+> **Amended 2026-12-27 (D-31, D-29).** The shipped planner is **Paint only**:
+> the Fill (replicate, series) and Fields (add/rename/retype/delete) UI
+> described below was removed. The right rail is one "Paint wells" card
+> (Select/Paint/Erase, field, values, Assign, Clear, Copy/Paste) plus the
+> legend. A "?" in the app bar opens a four-step Paint help clip that plays
+> each step once. The full design below lives on `feat/planner-fill-fields-reset`.
 
 **Problems:**
 - nothing persists, and there is no undo
@@ -1808,6 +1856,35 @@ the final test status.
 - **Tests.** `tests/unit/buffer-core.test.mjs`, `tests/e2e/buffer-recipes.test.mjs`.
 - **Not yet done.** The independent code and UI reviews of D-19.
 
+### T17 — Microplate Layout Planner ships Paint only; help clips play once (D-29, D-31)
+- **Implementer.**
+  - Fill (replicate, series) and Fields (add/rename/retype/delete) UI
+    removed; the rail is one "Paint wells" card plus the legend.
+    `planner-core.js`, the `plate-layout` payload, CSV, test hooks and
+    storage keys are unchanged; imported or autosaved extra fields still
+    paint and round-trip.
+  - Shared `labtoolsHelpButton` / `labtoolsHelpDialog` ported from the
+    preserved branch; steps play once and hold their last frame (checked per
+    video frame), with Replay. One Paint topic, 4 steps, 15.5 s clip
+    (173 KB) re-recorded on the Paint-only UI by `scripts/record-demos.mjs`.
+  - The full version (D-27 and the help trial) is preserved on
+    `feat/planner-fill-fields-reset`.
+- **Code review.** No blockers; 3 should-fix, 2 nits: decision numbers
+  clashed with the Centrifuge Calculator's D-28 (renumbered to D-29/D-30
+  and rebased; D-30 became D-31 when Buffer Recipes merged first); missing review-log entry (this one); double-clicking "?"
+  closed help at once (backdrop now needs mousedown and click on it);
+  closing help mid-download leaked a blob URL and left the clip playing
+  (cleaned up on close); unused test helper and a fixed sleep (now polls
+  frames). All fixed, with e2e checks for the two bugs.
+- **UI review.** No blockers; confirmed every step holds its last frame and
+  Next continues without a jump. 1 should-fix, 4 nits: the Replay overlay
+  covered the step's result (moved into the caption row); two captions
+  promised more than the clip shows (rewritten to match); "Paint · Step n"
+  read like Paint mode (one topic → "Step n of 4"); reduced motion showed
+  the previous step's end (now shows this step's end frame). All fixed.
+  Deferred: a tighter phone crop of the clip (§10).
+- **Final.** 368 unit and 164 e2e tests pass; help tests pass 3 runs in a row.
+
 ## 10. Deferred and follow-ups
 
 ### Product & scientific follow-ups
@@ -1822,6 +1899,8 @@ the final test status.
 6. **Workbench drag-and-drop from drawer.** Still optional/deferred; click/keyboard Load via `labtoolsWireWorkbench` covers all cross-tool flows.
 7. **Centrifuge Calculator extras (D-28).** Minimum radius (force at the top of the tube, k-factor) and matching a run time between rotors by k-factor.
 8. **Buffer Recipes extras (D-30).** Send a recipe to Label Generator; import and export of own recipes.
+9. **Help clips on phones (D-29).** The Paint clip is recorded at a 1000 px desktop layout, so on a 390 px phone its rail text is about 3–4 px. Record a tighter crop (plate + Paint card) or zoom per step.
+10. **Planner Fill and Fields (D-27, D-31).** Replicate, series fill, the Fields editor, number fields and the field picker are preserved on `feat/planner-fill-fields-reset`; revive only as a simpler design.
 
 ### Promotion candidates (collected from T1–T7 reports)
 - **Accessible dropdown action menu (`.lt-menu` / `labtoolsMenu`)** — built locally as `.mp-menu` in Microplate Layout Planner (Export ▾ with roving arrow/Escape navigation and viewport clamping).

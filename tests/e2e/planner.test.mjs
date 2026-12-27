@@ -1,8 +1,9 @@
 /**
  * e2e tests for Microplate Layout Planner (tools/microplate-layout-planner).
- * Covers the v2 UI, keyboard selection, undo/redo, live rename without focus
- * loss, replicate & series fills, copy/paste, multi-plate tabs, CSV import,
- * autosave/restore, Workbench drawer resize fit, and print bench sheet.
+ * Covers the v2 UI (Paint only, D-31), keyboard selection, undo/redo, live
+ * rename without focus loss, paint mode, copy/paste, multi-plate tabs, CSV
+ * import, autosave/restore with extra fields, Workbench drawer resize fit,
+ * print bench sheet, and the "?" help dialog (D-29).
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,6 +14,13 @@ import {
 const TOOL = 'microplate-layout-planner';
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 const STORAGE_KEY = 'labtools:microplate-layout-planner:session:v1';
+const HELP_KEY = 'labtools:microplate-layout-planner:help-seen:v1';
+
+/** Resolve after `n` animation frames in the page (frame-based polling, not a timed sleep). */
+const FRAMES = (n) => new Promise((resolve) => {
+  let left = n;
+  (function tick() { if (--left <= 0) resolve(); else requestAnimationFrame(tick); })();
+});
 
 before(boot);
 after(teardown);
@@ -125,34 +133,9 @@ test('planner: single-tab-stop keyboard selection, Enter assigns, Ctrl+Z / Shift
   });
 });
 
-test('planner: live inline rename of field and category preserves focus and caret', async () => {
+test('planner: live inline rename of a category value preserves focus and caret', async () => {
   await withTool(TOOL, async (page, errors) => {
     await resetPlanner(page);
-
-    // Rename Group field in place (open Fields tab first)
-    await page.click('#tab-fields');
-    await page.evaluate(() => {
-      const input = document.querySelector('#field-list .mp-field-name');
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    });
-    await page.keyboard.type(' Name');
-
-    const fieldCheck = await page.evaluate(() => {
-      const input = document.querySelector('#field-list .mp-field-name');
-      const activeOpt = document.querySelector('#active-field option[value="group"]');
-      return {
-        stillFocused: document.activeElement === input,
-        value: input.value,
-        optionLabel: activeOpt ? activeOpt.textContent : '',
-      };
-    });
-    assert.equal(fieldCheck.stillFocused, true, 'field rename must not lose focus');
-    assert.equal(fieldCheck.value, 'Group Name');
-    assert.equal(fieldCheck.optionLabel, 'Group Name');
-
-    // Rename Control category in place (switch back to Paint tab)
-    await page.click('#tab-paint');
     await page.evaluate(() => {
       const input = document.querySelector('#value-list .mp-value-name');
       input.focus();
@@ -176,28 +159,23 @@ test('planner: live inline rename of field and category preserves focus and care
   });
 });
 
-test('planner: replicate fill (×3 across), dilution series fill, copy/paste, and Delete', async () => {
+test('planner: assign a text value, copy/paste a block, and Delete', async () => {
   await withTool(TOOL, async (page, errors) => {
     await resetPlanner(page);
 
-    // Assign sample S1 to A1
+    // Assign sample S1 to A1..A3
     await page.click('#plate-grid [data-well="A1"]');
+    await page.keyboard.down('Shift');
+    await page.click('#plate-grid [data-well="A3"]');
+    await page.keyboard.up('Shift');
     await page.select('#active-field', 'sample');
     await page.type('#text-value', 'S1');
     await page.evaluate(() => document.getElementById('assign-btn').click());
-    await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().assignedCount === 1);
-
-    // Replicate ×3 across (open Fill tab)
-    await page.click('#tab-fill');
-    await page.evaluate(() => document.getElementById('replicate-btn').click());
     await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().assignedCount === 3);
-    let out = await callHook(page, TOOL, 'serialize');
-    assert.equal(out.plates[0].assignments.A1.sample, 'S1');
-    assert.equal(out.plates[0].assignments.A2.sample, 'S1');
-    assert.equal(out.plates[0].assignments.A3.sample, 'S1');
+    const out = await callHook(page, TOOL, 'serialize');
+    assert.deepEqual(['A1', 'A2', 'A3'].map((w) => out.plates[0].assignments[w].sample), ['S1', 'S1', 'S1']);
 
-    // Copy A1..A3 (already selected after replicate) and paste at C1
-    await page.click('#tab-paint');
+    // Copy A1..A3 and paste at C1
     await page.evaluate(() => document.getElementById('copy-btn').click());
     await page.click('#plate-grid [data-well="C1"]');
     await page.evaluate(() => document.getElementById('paste-btn').click());
@@ -207,32 +185,96 @@ test('planner: replicate fill (×3 across), dilution series fill, copy/paste, an
     await page.focus('#plate-grid');
     await page.keyboard.press('Delete');
     await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().assignedCount === 3);
+    assert.deepEqual(errors, []);
+  });
+});
 
-    // Dilution series on B1..B4
-    await page.click('#plate-grid [data-well="B1"]');
+test('planner: Paint only — no Fill or Fields UI; paint mode, new values and imported fields still work', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await resetPlanner(page);
+    const ui = await page.evaluate(() => {
+      const ids = ['inspector-tabs', 'tab-paint', 'tab-fill', 'tab-fields', 'panel-fill', 'panel-fields',
+        'replicate-btn', 'series-btn', 'field-list', 'add-field-btn', 'new-field-name'];
+      const rail = document.querySelector('.mp-rail');
+      return {
+        present: ids.filter((id) => document.getElementById(id)),
+        tablists: rail.querySelectorAll('[role="tablist"]').length,
+        heading: document.getElementById('paint-title').textContent,
+        railText: rail.textContent,
+      };
+    });
+    assert.deepEqual(ui.present, [], 'Fill / Fields controls must be gone');
+    assert.equal(ui.tablists, 0, 'the inspector has no tabs');
+    assert.equal(ui.heading, 'Paint wells');
+    assert.doesNotMatch(ui.railText, /\bFill\b|\bFields\b|Replicat|Series/);
+
+    // The heading keeps the selected-wells count.
+    await page.click('#plate-grid [data-well="B2"]');
     await page.keyboard.down('Shift');
     await page.click('#plate-grid [data-well="B4"]');
     await page.keyboard.up('Shift');
-    await page.click('#tab-fill');
-    await page.evaluate(() => {
-      document.querySelector('#series-mode [data-value="dilution"]').click();
-      const set = (id, v) => {
-        const el = document.getElementById(id);
-        el.value = v;
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      };
-      set('series-prefix', '');
-      set('series-start', '100');
-      set('series-factor', '2');
-      set('series-suffix', ' µM');
-      document.getElementById('series-btn').click();
+    await waitFor(page, () => document.getElementById('selected-count').textContent === '3');
+
+    // Paint mode: add a new category value from the Paint panel and brush wells with it.
+    await page.type('#new-cat-name', 'Vehicle');
+    await page.evaluate(() => document.getElementById('add-cat-btn').click());
+    await waitFor(page, () => [...document.querySelectorAll('#value-list .mp-value-name')].some((i) => i.value === 'Vehicle'));
+    await page.evaluate(() => document.querySelector('#mode-seg [data-value="paint"]').click());
+    await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().mode === 'paint');
+    await page.click('#plate-grid [data-well="D1"]');
+    await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().assignedCount === 1);
+    let out = await callHook(page, TOOL, 'serialize');
+    const vehicle = out.categoriesByField.group.find((c) => c.name === 'Vehicle');
+    assert.ok(vehicle, 'new value saved');
+    assert.equal(out.plates[0].assignments.D1.group, vehicle.id);
+
+    // Erase mode clears it again.
+    await page.evaluate(() => document.querySelector('#mode-seg [data-value="erase"]').click());
+    await page.click('#plate-grid [data-well="D1"]');
+    await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().assignedCount === 0);
+
+    // A field that arrives by import can be painted, and survives an autosave round-trip.
+    await page.evaluate(() => document.querySelector('#mode-seg [data-value="select"]').click());
+    const payload = {
+      plates: [{ name: 'Dose plate', plateType: '96', cutCorners: ['top-left'], assignments: { A1: { group: 'c1', dose: 'd1' } } }],
+      fields: [
+        { id: 'group', key: 'group', name: 'Group', kind: 'category' },
+        { id: 'sample', key: 'sample', name: 'Sample ID', kind: 'text' },
+        { id: 'gene', key: 'gene', name: 'Gene', kind: 'text' },
+        { id: 'dose', key: 'dose', name: 'Dose', kind: 'category' },
+        { id: 'note', key: 'note', name: 'Note', kind: 'text' },
+      ],
+      categoriesByField: {
+        group: [{ id: 'c1', name: 'Control', color: '#0072B2' }],
+        dose: [{ id: 'd1', name: '1 µM', color: '#009E73' }, { id: 'd2', name: '10 µM', color: '#CC79A7' }],
+      },
+    };
+    await callHook(page, TOOL, 'apply', payload, 'plate-layout');
+    const opts = await page.evaluate(() => [...document.querySelectorAll('#active-field option')].map((o) => o.textContent));
+    assert.deepEqual(opts, ['Group', 'Sample ID', 'Gene', 'Dose', 'Note']);
+    await page.select('#active-field', 'dose');
+    await page.evaluate(() => document.querySelector('#value-list .mp-value[data-cat="d2"]').click());
+    await page.click('#plate-grid [data-well="A2"]');
+    await page.evaluate(() => document.getElementById('assign-btn').click());
+    await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().assignedCount === 2);
+    await page.select('#active-field', 'note');
+    await page.type('#text-value', 'edge');
+    await page.evaluate(() => document.getElementById('assign-btn').click());
+    await waitFor(page, () => {
+      const a = window.__labtoolsTestHooks['microplate-layout-planner'].serialize().plates[0].assignments.A2;
+      return a && a.note === 'edge';
     });
-    await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().assignedCount === 7);
     out = await callHook(page, TOOL, 'serialize');
-    assert.deepEqual(
-      ['B1', 'B2', 'B3', 'B4'].map((w) => out.plates[0].assignments[w].sample),
-      ['100 µM', '50 µM', '25 µM', '12.5 µM']
-    );
+    assert.deepEqual(out.plates[0].assignments.A2, { dose: 'd2', note: 'edge' });
+
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    await waitFor(page, (k) => !!localStorage.getItem(k), STORAGE_KEY);
+    await page.reload({ waitUntil: 'load' });
+    await waitFor(page, (t) => !!(window.__labtoolsTestHooks && window.__labtoolsTestHooks[t]), TOOL);
+    const restored = await callHook(page, TOOL, 'serialize');
+    assert.equal(normalize(restored), normalize(out), 'autosaved session with extra fields restores unchanged');
+    const notice = await page.evaluate(() => document.querySelector('#mp-app > .lt-restore').textContent);
+    assert.doesNotMatch(notice, /\bFill\b|\bFields?\b/);
     assert.deepEqual(errors, []);
   });
 });
@@ -426,6 +468,195 @@ test('planner: legacy 8-plate fixture shows well colors and non-zero legend coun
     await waitFor(page, () => !!document.querySelector('dialog[open]'));
     await page.evaluate(() => document.querySelector('dialog[open] button[type="submit"]').click());
     await waitFor(page, () => !document.querySelector('#mp-app > .lt-restore'));
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('planner: help "?" sits after Workbench, shows a dot until opened, plays each Paint step once and holds it', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await page.evaluate((k) => localStorage.removeItem(k), HELP_KEY);
+    await resetPlanner(page);
+    const bar = await page.evaluate(() => {
+      const x = (sel) => { const el = document.querySelector('.lt-appbar-actions ' + sel); return el ? el.getBoundingClientRect().left : null; };
+      return { tools: x('.lt-appbar-menu'), wb: x('.wb-toggle--appbar'), help: x('[data-lt-help]'), dot: !document.querySelector('[data-lt-help] .lt-help-dot').hidden };
+    });
+    assert.ok(bar.tools < bar.wb && bar.wb < bar.help, 'order is Tools · Workbench · ? (' + JSON.stringify(bar) + ')');
+    assert.equal(bar.dot, true, 'first-time dot');
+    assert.equal(await page.evaluate(() => !!document.querySelector('dialog.lt-help-dialog')), false, 'never opens by itself');
+
+    // A double-click on "?" opens help and keeps it open: the second click
+    // lands on the new dialog's backdrop and must not close it.
+    await page.click('[data-lt-help]', { count: 2 });
+    await waitFor(page, () => !!document.querySelector('dialog.lt-help-dialog[open]'));
+    await page.evaluate(`(${FRAMES})(3)`);
+    assert.equal(await page.evaluate(() => !!document.querySelector('dialog.lt-help-dialog[open]')), true, 'double-click keeps help open');
+    // A single click on the backdrop closes it; then open it again.
+    await page.mouse.click(4, 300);
+    await waitFor(page, () => !document.querySelector('dialog.lt-help-dialog'));
+    await page.evaluate(() => document.querySelector('[data-lt-help]').click());
+    await waitFor(page, () => !!document.querySelector('dialog.lt-help-dialog[open]'));
+    const first = await page.evaluate(() => ({
+      title: document.querySelector('.lt-help-dialog .lt-dialog-title').textContent,
+      chipsHidden: document.querySelector('.lt-help-topics').hidden,
+      chipsShown: getComputedStyle(document.querySelector('.lt-help-topics')).display !== 'none',
+      chips: [...document.querySelectorAll('.lt-help-chip')].map((c) => c.textContent),
+      count: document.querySelector('.lt-help-count').textContent,
+      text: document.querySelector('.lt-help-text').textContent,
+      src: document.querySelector('.lt-help-video').getAttribute('data-clip'),
+      loop: document.querySelector('.lt-help-video').loop,
+    }));
+    assert.equal(first.title, 'How to use the Layout Planner');
+    assert.equal(first.chipsHidden, true, 'one topic: no topic chips');
+    assert.equal(first.chipsShown, false);
+    assert.deepEqual(first.chips, ['Paint']);
+    assert.equal(first.count, 'Step 1 of 4', 'one topic: no topic name in the counter');
+    assert.doesNotMatch(first.text, /\bFill\b|\bFields\b/);
+    assert.equal(first.src, 'help/paint.mp4');
+    assert.equal(first.loop, false);
+
+    // The clip and poster the help points to exist.
+    const missing = await page.evaluate(async () => {
+      const bad = [];
+      for (const u of ['help/paint.mp4', 'help/paint.jpg']) { const r = await fetch(u); if (!r.ok) bad.push(u); }
+      return bad;
+    });
+    assert.deepEqual(missing, []);
+
+    // Step 1 (0–3 s) plays once and holds its last frame: it never jumps back to 0.
+    await waitFor(page, () => {
+      const v = document.querySelector('.lt-help-video');
+      return v.paused && v.currentTime > 2 && !document.querySelector('.lt-help-play').hidden;
+    }, undefined, 8000);
+    const held1 = await page.$eval('.lt-help-video', (v) => v.currentTime);
+    assert.ok(held1 >= 2.6 && held1 < 3.05, 'step 1 stops at its end, got ' + held1);
+
+    // Next carries on from there into step 2 (3–6 s).
+    await page.evaluate(() => document.querySelector('.lt-help-nav .lt-btn-primary').click());
+    await waitFor(page, () => /Step 2 of 4/.test(document.querySelector('.lt-help-count').textContent));
+    await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return !v.paused && v.currentTime >= 2.9 && v.currentTime < 6.05; }, undefined, 2500);
+    // Next again: step 3 (6–10 s) plays its own segment from this test server, which
+    // (like python -m http.server) has no range requests, so the dialog plays a blob.
+    await page.evaluate(() => document.querySelector('.lt-help-nav .lt-btn-primary').click());
+    await waitFor(page, () => /Step 3 of 4/.test(document.querySelector('.lt-help-count').textContent));
+    await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return v.readyState >= 2 && v.currentTime >= 5.9 && v.currentTime < 10.1; }, undefined, 2500);
+    await waitFor(page, () => {
+      const v = document.querySelector('.lt-help-video');
+      return v.paused && !document.querySelector('.lt-help-play').hidden;
+    }, undefined, 8000);
+    const held = await page.evaluate(() => ({
+      t: document.querySelector('.lt-help-video').currentTime,
+      label: document.querySelector('.lt-help-play').textContent,
+    }));
+    assert.ok(held.t >= 9.6 && held.t < 10.05, 'step 3 stops at its end, got ' + held.t);
+    assert.equal(held.label, '↻ Replay this step');
+    // Held: over 30 animation frames (~0.5 s) the video stays paused on the same frame.
+    const still = await page.evaluate(`(async () => {
+      await (${FRAMES})(30);
+      const v = document.querySelector('.lt-help-video');
+      return { paused: v.paused, t: v.currentTime };
+    })()`);
+    assert.ok(still.paused && Math.abs(still.t - held.t) < 0.01, 'stays on the last frame, got ' + JSON.stringify(still));
+
+    // Replay plays the step again from its start.
+    await page.evaluate(() => document.querySelector('.lt-help-play').click());
+    await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return !v.paused && v.currentTime < 9; }, undefined, 2500);
+    assert.equal(await page.$eval('.lt-help-play', (b) => b.hidden), true);
+    // Play / Replay sits in the caption row, outside the clip.
+    assert.equal(await page.$eval('.lt-help-play', (b) => !!b.closest('.lt-help-caption') && !b.closest('.lt-help-stage')), true);
+
+    // Last step: the primary button is Done.
+    await page.evaluate(() => document.querySelector('.lt-help-nav .lt-btn-primary').click());
+    await waitFor(page, () => /Step 4 of 4/.test(document.querySelector('.lt-help-count').textContent));
+    assert.equal(await page.$eval('.lt-help-nav .lt-btn-primary', (b) => b.textContent), 'Done');
+
+    await page.keyboard.press('Escape');
+    await waitFor(page, () => !document.querySelector('dialog.lt-help-dialog'));
+    assert.equal(await page.evaluate(() => document.querySelector('[data-lt-help] .lt-help-dot').hidden), true);
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), HELP_KEY), 'true');
+    await page.reload({ waitUntil: 'load' });
+    await waitFor(page, () => !!document.querySelector('[data-lt-help]'));
+    assert.equal(await page.evaluate(() => document.querySelector('[data-lt-help] .lt-help-dot').hidden), true, 'seen is remembered');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('planner: help with reduced motion shows each step\'s end frame; closing mid-load leaves no blob', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await resetPlanner(page);
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    try {
+      await page.evaluate(() => document.querySelector('[data-lt-help]').click());
+      await waitFor(page, () => !!document.querySelector('dialog.lt-help-dialog[open]'));
+      // Step 1 (0–3 s) shows its result, not the first frame.
+      await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return v.readyState >= 2 && v.currentTime > 2.5 && !v.seeking; }, undefined, 4000);
+      const s1 = await page.evaluate(() => {
+        const v = document.querySelector('.lt-help-video');
+        const b = document.querySelector('.lt-help-play');
+        return { t: v.currentTime, paused: v.paused, label: b.textContent, hidden: b.hidden };
+      });
+      assert.ok(s1.paused && s1.t >= 2.9 && s1.t < 3.01, 'step 1 end frame, got ' + JSON.stringify(s1));
+      assert.equal(s1.hidden, false);
+      assert.equal(s1.label, '▶ Play this step');
+      // Next: step 2 (3–6 s) shows its end too.
+      await page.evaluate(() => document.querySelector('.lt-help-nav .lt-btn-primary').click());
+      await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return v.currentTime >= 5.9 && v.currentTime < 6.01 && !v.seeking; }, undefined, 4000);
+      assert.equal(await page.$eval('.lt-help-video', (v) => v.paused), true);
+      // Last step (10 s → end) shows the clip's last frame.
+      await page.evaluate(() => { const n = document.querySelector('.lt-help-nav .lt-btn-primary'); n.click(); n.click(); });
+      await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return v.currentTime > v.duration - 0.2 && !v.seeking; }, undefined, 4000);
+      // Play plays the step from its start.
+      await page.evaluate(() => document.querySelector('.lt-help-play').click());
+      await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return !v.paused && v.currentTime >= 10 && v.currentTime < 12; }, undefined, 4000);
+      await page.keyboard.press('Escape');
+      await waitFor(page, () => !document.querySelector('dialog.lt-help-dialog'));
+    } finally {
+      await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    }
+
+    // Close while the blob fallback fetch is in flight: no blob URL is made,
+    // and the detached video has no source and is paused.
+    const leak = await page.evaluate(async () => {
+      let created = 0;
+      const realCreate = URL.createObjectURL;
+      const realFetch = window.fetch;
+      const realBlob = Response.prototype.blob;
+      const fetches = [];
+      const blobs = [];
+      URL.createObjectURL = function (b) { created += 1; return realCreate.call(URL, b); };
+      // Close the dialog the moment the fallback fetch starts, so it is in flight.
+      window.fetch = function (...args) {
+        const p = realFetch.apply(this, args);
+        fetches.push(p);
+        const open = document.querySelector('dialog.lt-help-dialog[open]');
+        if (open) open.close();
+        return p;
+      };
+      Response.prototype.blob = function () { const p = realBlob.call(this); blobs.push(p); return p; };
+      try {
+        document.querySelector('[data-lt-help]').click();
+        const dlg = document.querySelector('dialog.lt-help-dialog');
+        const video = dlg.querySelector('.lt-help-video');
+        await new Promise((resolve) => {
+          (function poll() { if (fetches.length) resolve(); else requestAnimationFrame(poll); })();
+        });
+        // Let the dialog's own fetch → blob → then chain finish.
+        await Promise.allSettled(fetches);
+        await new Promise((resolve) => {
+          (function poll() { if (blobs.length) resolve(); else setTimeout(poll, 10); })();
+        });
+        await Promise.allSettled(blobs);
+        // The 'close' event (which removes the dialog) fires a task later.
+        await new Promise((resolve) => {
+          (function poll() { if (!dlg.parentNode) resolve(); else setTimeout(poll, 10); })();
+        });
+        return { created, src: video.getAttribute('src'), paused: video.paused, open: !!document.querySelector('dialog.lt-help-dialog') };
+      } finally {
+        URL.createObjectURL = realCreate;
+        window.fetch = realFetch;
+        Response.prototype.blob = realBlob;
+      }
+    });
+    assert.deepEqual(leak, { created: 0, src: null, paused: true, open: false });
     assert.deepEqual(errors, []);
   });
 });
