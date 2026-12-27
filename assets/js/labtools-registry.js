@@ -243,6 +243,19 @@ var LABTOOLS_REGISTRY = [
     consumes: ['dilution-plan', 'conc-data', 'sample-list'],
   },
   {
+    id: 'buffer-recipes',
+    name: 'Buffer Recipes',
+    icon: '⚖️',
+    category: 'solutions',
+    path: 'tools/buffer-recipes/',
+    summary: 'Search common buffers and media, pick the hydrates and stocks you have, and get amounts to weigh.',
+    keywords: ['buffer', 'recipe', 'pbs', 'tbs', 'ripa', 'tae', 'tbe', 'laemmli', 'running buffer', 'lb medium',
+               'stock solution', 'hydrate', 'molarity', 'molecular weight', 'weigh', 'ph'],
+    status: 'live',
+    produces: [],
+    consumes: [],
+  },
+  {
     id: 'centrifuge-calc',
     name: 'Centrifuge Calculator',
     shortName: 'Centrifuge',
@@ -276,8 +289,6 @@ var LABTOOLS_WORKFLOWS = [
 
 /** @type {Array<{name: string, icon: string, summary: string}>} */
 var LABTOOLS_ROADMAP = [
-  { name: 'Buffer Recipe Calculator', icon: '⚖️',
-    summary: 'Component masses for a target molarity and volume, with Tris, PBS, RIPA, TAE and TBS-T presets.' },
   { name: 'Doubling-Time & Split Scheduler', icon: '⏳',
     summary: 'Population doubling time from two counts, and the next split day from current confluence.' },
   { name: 'Cryo / Passage Inventory', icon: '🧊',

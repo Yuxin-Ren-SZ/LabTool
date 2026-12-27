@@ -818,6 +818,42 @@ and **Consequences**.
     serves every other category, so it belongs to none of them.
 - **Consequences.** No Workbench types. Two new storage keys (§6.12).
 
+### D-30 Buffer Recipes ships (`solutions` category)
+- **Context.** The owner asked for a buffer recipe tool with common recipes,
+  where one ingredient can come from different materials (anhydrous or hydrate,
+  acid or salt, solid or stock). D-29 belongs to the branch `docs/tool-ideas`.
+- **Decision (owner, 2026-12-27).**
+  - Built in: only recipes that labs broadly agree on, plus growth media.
+    FACS buffer, aCSF and mild stripping buffer are left out because they vary.
+  - Each recipe has a category, tags and other names. Search is live, matches
+    partial names and ingredients, and starts when the user types anywhere on
+    the page.
+  - **Every built-in recipe links to its source**, shown under its name.
+  - **The user says what is on the shelf.** An ingredient with more than one
+    real form has no default: amounts for it, the steps, Copy and Print wait
+    for the choice. The last bottle chosen is remembered and marked as such.
+    **Fill in the usual ones** is a shortcut and is not remembered.
+  - Another salt or detergent (K for Na phosphate, Triton for NP-40) is
+    offered apart, with a warning.
+  - Users add, duplicate, edit and delete their own recipes.
+- **Decision (implementer).**
+  - All conversions use the shared dilution core (D-26). % w/v and g/L refer to
+    the first listed form, and other hydrates keep the same moles.
+  - **The tool never predicts pH.** It names the acid or base for the chosen
+    form and tells the user to measure. Recipes that must not be titrated (TAE,
+    TBE, running and transfer buffers) offer Tris base only.
+- **Decision (interface redesign, 2026-12-27).**
+  - **One ingredient table.** The bottle and its amount share a row. The first
+    version listed every ingredient twice, with the amounts below the fold.
+  - **The finder is an index, then a rail.** With nothing open it fills the page
+    with all recipes by category, instead of an empty panel.
+  - Category is one select, because the list already has category headings. Tags
+    show only in search results, where they explain the match.
+  - The target pH is shown beside volume and strength, as "Do not adjust" where
+    that applies.
+- **Consequences.** No Workbench types. Three new storage keys (§6.13).
+  "Buffer Recipe Calculator" leaves the roadmap.
+
 ## 6. Per-tool design briefs
 
 Each brief has four parts: the problems it addresses (from the audits), the
@@ -1343,6 +1379,39 @@ formulas on the right; a result dock on phones. Reset keeps saved rotors.
 **Acceptance.** Unit tests for hand-worked values, round trips, rounding and
 limits; e2e for both directions, rotors, restore and the 360 px layout.
 
+### 6.13 Buffer Recipes (`tools/buffer-recipes`) — T16, D-30
+**Problems in the first version.** Ingredients listed twice; a choice and the
+amount it changes in different cards; category chips in four rows above a list
+already grouped by category; an empty start page; pH only inside the steps.
+
+**Design.**
+- *Finder* (search, category select, grouped list): a full-width index in columns
+  while no recipe is open, a 280 px sticky rail beside an open one. **Browse all**
+  returns to the index. Below 960 px one pane shows at a time.
+- *Recipe card*: name with Copy and Print, use, source and tags; a batch bar with
+  volume, strength, version and target pH; safety; the ingredient table
+  (ingredient, final, what you have, amount). Rows without a choice are yellow,
+  and row problems show in their row. Edit, Duplicate and Delete sit under the
+  table. Below 600 px each row stacks: name, final and amount, then the bottle.
+- *Steps card*: steps beside notes and storage. Until every bottle is chosen it
+  says what is missing.
+- `renderRows()` builds the table and `renderFinal()` updates the numbers in
+  place, so typing a stock concentration keeps the focus.
+
+Data is in `buffer-data.js`, logic in `buffer-core.js`.
+
+**Contract.**
+- Workbench: produces and consumes nothing.
+- Test hooks: `serialize`, `apply`, `state`, `reset`.
+- Storage: `labtools:buffer-recipes:session:v1` (search, open recipe, batch
+  settings, unsaved draft), `labtools:buffer-recipes:recipes:v1` (own recipes)
+  and `labtools:buffer-recipes:shelf:v1` (`{ chemical: form id }`). Recipe ids,
+  chemical ids and form ids are stored, so they must not be renamed.
+
+**Acceptance.** Unit tests: every recipe has an https source; every version,
+strength and form computes; masses match published grams; search. e2e: search by
+typing, the reagent gate, own recipes, restore, bench sheet and 360 px.
+
 ## 7. Bugs found by the audit
 All 21 bugs identified in the v1 audit were resolved during the v2 refactor; see §9 for per-group review verification.
 
@@ -1725,6 +1794,20 @@ the final test status.
   `tests/e2e/centrifuge-calc.test.mjs`.
 - **Not yet done.** The independent code and UI reviews of D-19.
 
+### T16 — Buffer Recipes (D-30)
+- **Implementer.** New tool with 47 recipes, the bottle-and-weigh-boat icon, and
+  the roadmap entry removed.
+- **Sources.** Read directly: Promega, Biomol, OpenWetWare, FDA and UC Merced.
+  The other compositions were confirmed from search results. Cold Spring Harbor,
+  QIAGEN, Agilent, Bio-Rad and Merck refuse automated requests, and Abcam,
+  Sigma-Aldrich and R&D Systems timed out, so a person should open those links.
+- **Interface redesign.** One ingredient table, index and rail finder, batch bar
+  with pH (§6.13). Amounts, search, storage and hooks are unchanged;
+  `buffer-core.js` gains `brPhTarget`. Checked by screenshot at 1280, 768, 390
+  and 360 px, with the Workbench drawer open, and in print.
+- **Tests.** `tests/unit/buffer-core.test.mjs`, `tests/e2e/buffer-recipes.test.mjs`.
+- **Not yet done.** The independent code and UI reviews of D-19.
+
 ## 10. Deferred and follow-ups
 
 ### Product & scientific follow-ups
@@ -1738,6 +1821,7 @@ the final test status.
 5. **Shared plate renderer.** With Microplate Layout Planner, BCA Assay, and qPCR Analysis all using `labtools-plate.js` for formats and selection (D-10), a unified `LabPlate` renderer is now feasible as a future refactor if desired.
 6. **Workbench drag-and-drop from drawer.** Still optional/deferred; click/keyboard Load via `labtoolsWireWorkbench` covers all cross-tool flows.
 7. **Centrifuge Calculator extras (D-28).** Minimum radius (force at the top of the tube, k-factor) and matching a run time between rotors by k-factor.
+8. **Buffer Recipes extras (D-30).** Send a recipe to Label Generator; import and export of own recipes.
 
 ### Promotion candidates (collected from T1–T7 reports)
 - **Accessible dropdown action menu (`.lt-menu` / `labtoolsMenu`)** — built locally as `.mp-menu` in Microplate Layout Planner (Export ▾ with roving arrow/Escape navigation and viewport clamping).

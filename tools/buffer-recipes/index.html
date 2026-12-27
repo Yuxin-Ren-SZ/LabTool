@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Buffer Recipes · LabTools</title>
+  <link rel="stylesheet" href="../../assets/css/labtools.css" />
+  <link rel="stylesheet" href="./tool.css" />
+  <script src="../../assets/js/labtools-common.js"></script>
+  <script src="../../assets/js/labtools-registry.js"></script>
+  <script src="../../assets/js/labtools-icons.js"></script>
+  <script src="../../assets/js/labtools-ui.js"></script>
+  <script src="../../assets/js/labtools-types.js"></script>
+  <script src="../../assets/js/labtools-workbench.js"></script>
+  <script src="../../assets/js/labtools-dilution.js"></script>
+  <script src="./buffer-data.js"></script>
+  <script src="./buffer-core.js"></script>
+</head>
+<body data-tool="buffer-recipes">
+
+<header class="lt-appbar">
+  <a class="lt-appbar-brand" href="../../index.html">🔬 LabTools</a>
+  <span class="lt-appbar-sep" aria-hidden="true">/</span>
+  <span class="lt-appbar-title">Buffer Recipes</span>
+  <div class="lt-appbar-actions" data-lt-appbar-actions></div>
+</header>
+
+<main class="lt-main lt-main--split" id="main">
+  <header class="lt-page-header">
+    <div class="lt-page-heading">
+      <h1 class="lt-page-title"><span class="lt-page-icon" data-tool-icon="buffer-recipes" aria-hidden="true"></span>Buffer Recipes</h1>
+      <p class="lt-page-desc br-desc">Find a buffer or medium, pick the reagents you have, and get the amounts to weigh.</p>
+    </div>
+    <div class="lt-page-actions">
+      <button class="lt-btn lt-btn-secondary lt-btn-sm" id="br-new-btn" type="button">New recipe</button>
+      <span class="lt-page-actions-sep" aria-hidden="true"></span>
+      <button class="lt-btn lt-btn-ghost lt-btn-sm" id="br-reset-btn" type="button">Reset</button>
+    </div>
+  </header>
+
+  <div id="br-notices" class="lt-stack lt-stack--sm lt-no-print"></div>
+
+  <!-- Closed: the finder is a full-width index. Open (.is-open): it becomes a rail beside the recipe. -->
+  <div class="br-layout lt-no-print" id="br-layout">
+    <section class="lt-card br-finder" aria-label="Find a recipe">
+      <div class="br-find">
+        <div class="br-search">
+          <label class="lt-sr-only" for="br-search">Find a recipe</label>
+          <svg class="lt-icon br-search-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
+          <input class="lt-input br-search-input" id="br-search" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search"
+                 placeholder="Name, use or ingredient" aria-describedby="br-count" />
+        </div>
+        <div class="br-cat">
+          <label class="lt-sr-only" for="br-cat">Category</label>
+          <select class="lt-select" id="br-cat"></select>
+        </div>
+        <div class="br-found">
+          <p class="lt-help" id="br-count" aria-live="polite"></p>
+          <button class="lt-btn lt-btn-ghost lt-btn-sm br-browse" id="br-browse" type="button">Browse all</button>
+        </div>
+      </div>
+      <div class="br-list" id="br-list"></div>
+    </section>
+
+    <div class="br-detail" id="br-detail">
+      <button class="lt-btn lt-btn-ghost lt-btn-sm br-back" id="br-back" type="button">← All recipes</button>
+
+      <div class="lt-stack" id="br-recipe" hidden>
+        <section class="lt-card" aria-labelledby="br-name">
+          <div class="br-head">
+            <h2 class="br-name" id="br-name" tabindex="-1"></h2>
+            <div class="br-head-actions">
+              <button class="lt-btn lt-btn-secondary" id="br-copy-btn" type="button">Copy</button>
+              <button class="lt-btn lt-btn-primary" id="br-print-btn" type="button">Print</button>
+            </div>
+          </div>
+          <p class="br-use" id="br-use"></p>
+          <dl class="br-facts">
+            <div><dt>Source</dt><dd id="br-source"></dd></div>
+            <div id="br-tags-fact"><dt>Tags</dt><dd class="br-tags" id="br-tags"></dd></div>
+          </dl>
+
+          <div class="br-batch" role="group" aria-label="Batch">
+            <div class="lt-field br-volume" id="br-volume-field">
+              <label class="lt-label" for="br-volume">Volume</label>
+              <div class="br-volume-row">
+                <input class="lt-input lt-input-float" id="br-volume" type="text" inputmode="decimal" autocomplete="off" aria-describedby="br-volume-msg" />
+                <div class="lt-segmented" id="br-volume-unit" aria-label="Volume unit">
+                  <button class="lt-segmented-btn" type="button" data-value="mL">mL</button>
+                  <button class="lt-segmented-btn" type="button" data-value="L">L</button>
+                </div>
+              </div>
+              <p class="lt-field-msg" id="br-volume-msg" aria-live="polite"></p>
+            </div>
+            <div class="lt-field" id="br-strength-field">
+              <span class="lt-label" id="br-strength-label">Strength</span>
+              <div class="lt-segmented" id="br-strength" aria-labelledby="br-strength-label"></div>
+            </div>
+            <div class="lt-field br-variant" id="br-variant-field">
+              <label class="lt-label" for="br-variant">Version</label>
+              <select class="lt-select" id="br-variant"></select>
+            </div>
+            <div class="br-ph" id="br-ph-field">
+              <span class="lt-label">pH</span>
+              <span class="br-ph-value" id="br-ph"></span>
+            </div>
+          </div>
+
+          <div class="br-hazards" id="br-hazards"></div>
+
+          <div class="br-ing-head">
+            <h3 class="lt-card-title" id="br-final-title">Ingredients</h3>
+            <span class="lt-help" id="br-final-sub"></span>
+            <button class="lt-btn lt-btn-secondary lt-btn-sm" id="br-usual-btn" type="button">Fill in the usual ones</button>
+          </div>
+          <div class="lt-table-wrap">
+            <table class="lt-table br-table" aria-labelledby="br-final-title" role="table">
+              <thead role="rowgroup"><tr role="row">
+                <th scope="col" role="columnheader">Ingredient</th>
+                <th scope="col" role="columnheader" class="num">Final</th>
+                <th scope="col" role="columnheader" class="br-pick-col">What you have</th>
+                <th scope="col" role="columnheader" class="num">Amount</th>
+              </tr></thead>
+              <tbody id="br-rows" role="rowgroup"></tbody>
+            </table>
+          </div>
+          <div class="br-manage">
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="br-edit-btn" type="button">Edit</button>
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="br-duplicate-btn" type="button">Duplicate and edit</button>
+            <button class="lt-btn lt-btn-ghost lt-btn-sm" id="br-delete-btn" type="button">Delete</button>
+          </div>
+        </section>
+
+        <section class="lt-card" id="br-final" aria-labelledby="br-steps-title">
+          <div class="br-method">
+            <div>
+              <h3 class="lt-card-title" id="br-steps-title">Steps</h3>
+              <div id="br-status" aria-live="polite"></div>
+              <div id="br-method" hidden><ol class="br-steps" id="br-steps"></ol></div>
+            </div>
+            <div class="br-aside" id="br-aside">
+              <div id="br-notes-box">
+                <h4 class="br-aside-title">Notes</h4>
+                <ul class="br-notes" id="br-notes"></ul>
+              </div>
+              <div id="br-store-box">
+                <h4 class="br-aside-title">Storage</h4>
+                <p id="br-store"></p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="lt-card" id="br-editor" aria-labelledby="br-editor-title" hidden>
+        <h2 class="br-name" id="br-editor-title">New recipe</h2>
+        <div class="br-e-section lt-grid-2">
+          <div class="lt-field"><label class="lt-label" for="br-e-name">Name</label>
+            <input class="lt-input" id="br-e-name" type="text" maxlength="80" autocomplete="off" /></div>
+          <div class="lt-field"><label class="lt-label" for="br-e-tags">Tags, separated by commas <span class="lt-opt">optional</span></label>
+            <input class="lt-input" id="br-e-tags" type="text" autocomplete="off" placeholder="western blot, wash" /></div>
+        </div>
+        <div class="br-e-section">
+          <h3 class="lt-card-title">Ingredients at 1×</h3>
+          <p class="lt-help">Enter final concentrations. Known chemicals bring their hydrates and stocks. For others, add the molecular weight (MW) if the amount is in M or mM.</p>
+          <div class="br-e-row br-e-head" aria-hidden="true"><span>Name</span><span>Amount</span><span>Unit</span><span>MW, g/mol</span></div>
+          <div class="br-e-rows" id="br-e-rows"></div>
+          <button class="lt-btn lt-btn-secondary lt-btn-sm" id="br-e-add" type="button">Add ingredient</button>
+          <datalist id="br-chem-list"></datalist>
+          <div class="lt-grid-2 br-e-fill">
+            <div class="lt-field"><label class="lt-label" for="br-e-solvent">Bring to volume with</label>
+              <input class="lt-input" id="br-e-solvent" type="text" maxlength="60" autocomplete="off" /></div>
+            <div class="lt-field"><label class="lt-label" for="br-e-volume">Usual volume</label>
+              <div class="lt-input-group"><input class="lt-input" id="br-e-volume" type="text" inputmode="decimal" autocomplete="off" /><span class="lt-input-addon">mL</span></div></div>
+          </div>
+        </div>
+        <div class="br-e-section">
+          <label class="lt-card-title" for="br-e-steps">Steps</label>
+          <p class="lt-help" id="br-e-steps-help">One per line. Leave empty for standard steps.</p>
+          <textarea class="lt-textarea lt-textarea--prose" id="br-e-steps" rows="5" aria-describedby="br-e-steps-help"></textarea>
+        </div>
+        <div class="br-e-section">
+          <h3 class="lt-card-title">Storage and source <span class="lt-opt">optional</span></h3>
+          <div class="lt-stack br-e-fill">
+            <div class="lt-field"><label class="lt-label" for="br-e-store">Storage</label>
+              <input class="lt-input" id="br-e-store" type="text" maxlength="200" autocomplete="off" placeholder="4 °C" /></div>
+            <div class="lt-grid-2">
+              <div class="lt-field"><label class="lt-label" for="br-e-src">Source</label>
+                <input class="lt-input" id="br-e-src" type="text" maxlength="200" autocomplete="off" placeholder="Lab protocol, paper" /></div>
+              <div class="lt-field"><label class="lt-label" for="br-e-url">Source link</label>
+                <input class="lt-input" id="br-e-url" type="url" autocomplete="off" placeholder="https://" /></div>
+            </div>
+          </div>
+        </div>
+        <div class="br-e-errors" id="br-e-errors" aria-live="polite"></div>
+        <div class="lt-actions">
+          <button class="lt-btn lt-btn-primary" id="br-e-save" type="button">Save recipe</button>
+          <button class="lt-btn lt-btn-ghost" id="br-e-cancel" type="button">Cancel</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <section class="lt-print-only br-sheet" id="br-sheet" aria-label="Bench sheet"></section>
+</main>
+
+<footer class="lt-footer">LabTools · runs entirely in your browser</footer>
+
+<script src="./tool.js"></script>
+</body>
+</html>

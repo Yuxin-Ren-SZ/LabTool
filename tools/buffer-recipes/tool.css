@@ -1,0 +1,174 @@
+/* Buffer Recipes only (prefix: br-) */
+
+/* ── Layout ─────────────────────────────────────────────────────────────────
+   Closed: the finder is a full-width index of every recipe.
+   .is-open: from 960px a rail beside the recipe; below that, one pane at a time. */
+.br-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.br-layout:not(.is-open) .br-detail { display: none; }
+.br-back { margin-bottom: var(--sp-2); }
+
+/* ── Finder ───────────────────────────────────────────────────────────────── */
+.br-find { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); margin-bottom: var(--sp-4); }
+.br-search { position: relative; }
+.br-search-icon { position: absolute; left: var(--sp-3); top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+.br-search-input { padding-left: var(--sp-10); }
+.br-found { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--control-h-sm); }
+.br-browse { display: none; }
+
+.br-list { columns: 280px 3; column-gap: var(--sp-8); }
+.br-list.is-results { columns: auto; }
+.br-group { break-inside: avoid; padding-bottom: var(--sp-5); }
+.br-group-title { padding: var(--sp-1) var(--sp-2); border-bottom: 1px solid var(--border); background: var(--surface); font-size: var(--fs-sm); font-weight: 700; color: var(--text-secondary); }
+.br-item {
+  display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 var(--sp-3); width: 100%; min-height: var(--control-h-sm);
+  padding: var(--sp-1) var(--sp-2); text-align: left; font: inherit; color: var(--text);
+  background: transparent; border: 0; border-radius: var(--radius-sm); cursor: pointer;
+}
+.br-item:hover { background: var(--surface-hover); }
+.br-item:focus-visible, .br-tag:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.br-item[aria-current="true"] { background: var(--blue-bg); color: var(--blue-dark); }
+.br-item-name { font-size: var(--fs-md); font-weight: 500; }
+.br-item[aria-current="true"] .br-item-name { font-weight: 700; }
+.br-item-tags { font-size: var(--fs-sm); color: var(--text-muted); }
+
+/* ── Recipe: name, facts, batch ───────────────────────────────────────────── */
+.br-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+.br-head-actions { display: flex; flex-shrink: 0; gap: var(--sp-2); }
+.br-name { min-width: 0; font-size: var(--fs-2xl); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.br-name:focus { outline: none; }
+.br-use { max-width: 60ch; color: var(--text-secondary); }
+.br-facts { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-6); margin-top: var(--sp-3); font-size: var(--fs-sm); }
+.br-facts > div { display: flex; gap: var(--sp-2); min-width: 0; }
+.br-facts dt { color: var(--text-muted); }
+.br-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.br-tags { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); }
+.br-tag { padding: 0; border: 0; background: none; font: inherit; color: var(--text-secondary); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 2px; cursor: pointer; }
+.br-tag:hover { color: var(--text); text-decoration-color: currentColor; }
+
+.br-batch { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-4) var(--sp-6); margin-top: var(--sp-5); padding: var(--sp-4); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.br-volume-row { display: flex; gap: var(--sp-2); }
+.br-volume-row .lt-input { width: 96px; font-weight: 600; }
+.br-variant { flex: 1 1 200px; max-width: 320px; }
+.br-ph { margin-left: auto; }
+.br-ph-value { display: flex; align-items: center; min-height: var(--control-h); font-size: var(--fs-2xl); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.br-ph-value.is-text { font-size: var(--fs-md); }
+.br-hazards { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); }
+.br-hazards:empty { display: none; }
+
+/* ── Ingredients: the bottle and its amount on one row ────────────────────── */
+/* The button leaves when every bottle is chosen; the fixed height keeps the table still. */
+.br-ing-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-height: var(--control-h-sm); margin: var(--sp-5) 0 var(--sp-2); }
+.br-ing-head .lt-btn { margin-left: auto; }
+/* Two classes, to win over .lt-table's header-cell style for row headers. */
+.br-table .br-ing { background: transparent; border-bottom-color: var(--border-subtle); font-size: var(--fs-md); font-weight: 600; color: var(--text); white-space: normal; overflow-wrap: break-word; }
+.br-table tbody tr:last-child .br-ing { border-bottom: 0; }
+.br-table .br-pick-col { width: 44%; }
+.br-table .br-target { color: var(--text-secondary); }
+.br-table .br-amount { font-size: var(--fs-xl); font-weight: 700; }
+.br-table .is-nested .br-ing { padding-left: var(--sp-6); }
+/* Tint whole rows: .lt-table's hover colours the td cells only and would split the row. */
+.br-table tbody tr:hover > td, .br-table tbody tr.is-bad > td { background: transparent; }
+.br-table .is-pending { background: var(--yellow-bg); }
+.br-table .is-bad { background: var(--red-bg); }
+.br-table .is-pending .br-amount { color: var(--text-muted); }
+.br-table .is-pending .br-select { border-color: var(--yellow); }
+.br-table .is-bad .br-amount { color: var(--red-dark); }
+.br-only { display: block; padding: 0 var(--sp-4); }
+.br-stock-row { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
+.br-stock-row > * { flex: 1 1 0; min-width: 0; }
+.br-note { margin-top: var(--sp-1); font-size: var(--fs-sm); line-height: 1.4; color: var(--text-secondary); }
+.br-note.is-warn { color: var(--yellow-dark); }
+.br-note.is-bad { color: var(--red-dark); }
+
+/* Under the table they change, and clear of the "Saved" toast at the bottom of the window. */
+.br-manage { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: var(--sp-3) 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-3)); }
+
+/* ── Steps, notes, storage ────────────────────────────────────────────────── */
+.br-method { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); }
+.br-steps { margin-top: var(--sp-3); padding-left: var(--sp-6); list-style: decimal; font-size: var(--fs-md); }
+.br-steps li { padding-left: var(--sp-1); margin-bottom: var(--sp-2); line-height: 1.55; }
+.br-steps li::marker { font-weight: 700; color: var(--text-secondary); }
+#br-status { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); }
+#br-status:empty { display: none; }
+.br-aside { display: grid; align-content: start; gap: var(--sp-4); font-size: var(--fs-base); color: var(--text-secondary); }
+.br-aside-title { margin-bottom: var(--sp-1); font-size: var(--fs-base); font-weight: 700; color: var(--text); }
+.br-notes { display: grid; gap: var(--sp-2); list-style: none; }
+
+/* ── Editor ───────────────────────────────────────────────────────────────── */
+.br-e-section { margin-top: var(--sp-5); }
+.br-e-section + .br-e-section { padding-top: var(--sp-5); border-top: 1px solid var(--border-subtle); }
+.br-e-section > .lt-help { max-width: 70ch; margin: var(--sp-1) 0 var(--sp-3); }
+.br-e-fill { margin-top: var(--sp-4); }
+.br-e-rows { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.br-e-row { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) var(--control-h); gap: var(--sp-2); align-items: center; }
+.br-e-head { margin-bottom: var(--sp-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); }
+.br-e-rows .lt-input::placeholder { color: transparent; }
+.br-e-known { padding-left: var(--sp-3); font-size: var(--fs-sm); color: var(--text-muted); }
+.br-e-errors { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); }
+.br-e-errors:empty { display: none; }
+
+@media (min-width: 600px) {
+  .br-layout:not(.is-open) .br-find { grid-template-columns: minmax(0, 420px) 220px minmax(0, 1fr); }
+  .br-layout:not(.is-open) .br-found { justify-content: flex-end; }
+}
+@media (min-width: 960px) {
+  .is-open.br-layout { grid-template-columns: 280px minmax(0, 1fr); }
+  .is-open .br-finder { position: sticky; top: calc(var(--appbar-h) + var(--sp-4)); display: flex; flex-direction: column; max-height: calc(100vh - var(--appbar-h) - var(--sp-8)); padding: var(--sp-4) var(--sp-4) 0; }
+  .is-open .br-find { margin-bottom: var(--sp-2); }
+  .is-open .br-browse { display: inline-flex; }
+  .is-open .br-list { columns: auto; min-height: 0; margin: 0 calc(-1 * var(--sp-2)); padding-bottom: var(--sp-4); overflow-y: auto; }
+  .is-open .br-group-title { position: sticky; top: 0; z-index: 1; }
+  .br-back { display: none; }
+  .br-method { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-8); }
+}
+@media (max-width: 959.98px) {
+  .is-open .br-finder { display: none; }
+}
+@media (max-width: 599.98px) {
+  .br-is-open .br-desc { display: none; }
+  .br-list { columns: auto; }
+  .br-item { min-height: var(--control-h); }
+  .br-batch { gap: var(--sp-3) var(--sp-4); padding: var(--sp-3); }
+  .br-volume-row .lt-input { width: 72px; }
+  .br-variant { flex-basis: 100%; max-width: none; }
+  .br-ph { display: flex; align-items: center; gap: var(--sp-2); width: 100%; margin: 0; }
+  .br-ph .lt-label { margin: 0; }
+  .br-ph-value { min-height: 0; font-size: var(--fs-xl); }
+  .br-ing-head .lt-help { order: 1; flex-basis: 100%; }
+
+  /* Name, final and amount on one line; the bottle below at full width. */
+  .br-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .br-table, .br-table tbody { display: block; }
+  .br-table tr { display: grid; grid-template-columns: minmax(0, auto) minmax(max-content, 1fr) auto; gap: 0 var(--sp-2); align-items: baseline; padding: var(--sp-2) var(--sp-3) var(--sp-3); border-bottom: 1px solid var(--border-subtle); }
+  .br-table tr:last-child { border-bottom: 0; }
+  .br-table tr > * { padding: 0; border: 0; }
+  .br-table .br-ing { grid-area: 1 / 1; }
+  .br-table .br-target { grid-area: 1 / 2; text-align: left; font-size: var(--fs-sm); }
+  .br-table .br-amount { grid-area: 1 / 3; }
+  /* width 0 + min-width 100%: long notes wrap instead of widening the columns above */
+  .br-table .br-pick { grid-area: 2 / 1 / 3 / -1; width: 0; min-width: 100%; margin-top: var(--sp-1); }
+  .br-table .br-solvent .br-pick { display: none; }
+  .br-table .is-nested .br-ing { padding-left: 0; }
+  .br-table .is-nested { padding-left: var(--sp-6); }
+  .br-only { padding: 0; }
+
+  .br-e-head { display: none; }
+  .br-e-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--control-h); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border-subtle); }
+  .br-e-row > :first-child { grid-column: 1 / 3; }
+  .br-e-row > .lt-btn { grid-area: 1 / 3; }
+  .br-e-row > .br-e-mw { grid-column: 1 / 3; }
+  .br-e-known { display: none; }
+  .br-e-rows .lt-input::placeholder { color: var(--text-placeholder); }
+}
+
+/* ── Bench sheet (print) ──────────────────────────────────────────────────── */
+.br-sheet h2 { margin: 0 0 var(--sp-1); }
+.br-sheet table { width: 100%; margin: var(--sp-3) 0; border-collapse: collapse; }
+.br-sheet th, .br-sheet td { padding: var(--sp-2); text-align: left; border: 1px solid var(--border-strong); }
+.br-sheet th:last-child, .br-sheet td:last-child { width: 64px; text-align: center; }
+.br-sheet .br-sheet-amount { font-size: var(--fs-lg); font-weight: 700; white-space: nowrap; }
+.br-sheet .br-sheet-name { font-weight: 700; }
+.br-sheet ol { list-style: decimal; }
+.br-sheet ul { list-style: disc; }
+.br-sheet ol, .br-sheet ul { margin: var(--sp-2) 0; padding-left: var(--sp-6); }
+.br-sheet .br-line { margin-top: var(--sp-6); }
