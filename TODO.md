@@ -1,6 +1,6 @@
 # LabTools Improvement Roadmap
 
-A snapshot of finished and open work, last updated 2026-12-14. The canonical
+A snapshot of finished and open work, last updated 2026-12-27. The canonical
 follow-up list is [docs/design/DESIGN-DELIVERY.md](docs/design/DESIGN-DELIVERY.md)
 §10. Bugs and requests live in GitHub issues.
 
@@ -37,6 +37,10 @@ follow-up list is [docs/design/DESIGN-DELIVERY.md](docs/design/DESIGN-DELIVERY.m
 
 - [ ] **D-19 independent reviews** — code and UI reviews are still outstanding for T9 (drug-dosage), T10 (stain-timer), T12 and T13 (dilution-planner), T15 (centrifuge-calc), T16 (buffer-recipes)
 - [ ] **drug-dosage manual checks** — folder export in Chrome/Edge (headless tests cover only the download fallback) and the PowerShell sort script on Windows (T9)
+
+### New tools
+
+- [ ] **Roadmap ideas (D-32)** — seven hub roadmap entries with briefs, open questions and a proposed order in [docs/design/TOOL-IDEAS.md](docs/design/TOOL-IDEAS.md). Nothing is approved to build; each needs an owner decision. First three in the proposed order: Bench Maths, Reaction Mix Calculator + `labtools-mix.js`, Doubling Time & Split Scheduler
 
 ### Product & scientific (DESIGN-DELIVERY §10)
 

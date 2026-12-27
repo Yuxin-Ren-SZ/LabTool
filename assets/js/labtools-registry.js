@@ -15,7 +15,7 @@
  *   LABTOOLS_REGISTRY    [{ id, name, shortName?, icon, category, path, summary,
  *                           keywords, status, statusNote?, produces, consumes }]
  *   LABTOOLS_WORKFLOWS   [{ id, name, steps: [toolId…], note }]
- *   LABTOOLS_ROADMAP     [{ name, icon, summary }]
+ *   LABTOOLS_ROADMAP     [{ name, icon, summary }]  — briefs in docs/design/TOOL-IDEAS.md
  *   labtoolsGetTool(id)              → entry | null
  *   labtoolsToolHref(id, fromRoot)   → relative URL to the tool's index.html
  *   labtoolsRootPrefix()             → relative path from this page to the repo root
@@ -289,16 +289,20 @@ var LABTOOLS_WORKFLOWS = [
 
 /** @type {Array<{name: string, icon: string, summary: string}>} */
 var LABTOOLS_ROADMAP = [
-  { name: 'Doubling-Time & Split Scheduler', icon: '⏳',
+  { name: 'Bench Maths', icon: '🔢',
+    summary: 'One-line bench conversions in tabs: molarity, % w/v, A260 → ng/µL and ng/µL ↔ nM.' },
+  { name: 'Reaction Mix Calculator', icon: '🌡️',
+    summary: 'Any reagent recipe scaled to n reactions with overage and dead volume, for PCR, qPCR, RT and digests.' },
+  { name: 'Doubling Time & Split Scheduler', icon: '⏳',
     summary: 'Population doubling time from two counts, and the next split day from current confluence.' },
-  { name: 'Cryo / Passage Inventory', icon: '🧊',
-    summary: 'Browser-local vial registry with cell line, passage, freeze date and storage location.' },
-  { name: 'PCR Master-Mix Calculator', icon: '🌡️',
-    summary: 'Per-reaction recipe scaled to n samples plus dead volume, for PCR and qPCR setups.' },
-  { name: 'Body-Weight Tracker', icon: '📉',
-    summary: 'Per-animal weight log with a growth-curve sparkline for longitudinal monitoring.' },
-  { name: 'Breeding / Weaning Timeline', icon: '🐭',
-    summary: 'Predicted birth, weaning and genotyping dates from the mating date.' },
+  { name: 'Standard Curve & Dose–Response', icon: '📉',
+    summary: 'Fit ELISA and other standard curves, or 4PL dose–response with IC50, EC50 and Hill slope.' },
+  { name: 'Experiment Timeline', icon: '📅',
+    summary: 'Multi-day protocols as real dates with weekend warnings and calendar export; breeding dates included.' },
+  { name: 'Body Weight & Endpoints', icon: '🐁',
+    summary: 'Per-animal weight log with growth curve and percent change against your own endpoint thresholds.' },
+  { name: 'Lab Inventory', icon: '🧊',
+    summary: 'Browser-local register of vials, plasmids, primers and antibodies with location, lot and expiry.' },
 ];
 
 /**
