@@ -4,6 +4,10 @@
  * `mutate()` (undo snapshot → change → renderAll → autosave), every load
  * (Workbench, CSV, autosave, undo) through `replaceState()` → renderAll, so the
  * plate-type select, corner chips and lists are always in sync with the state.
+ *
+ * The inspector shows Paint only (D-31): fields that arrive by CSV import,
+ * Workbench or autosave can be painted, but not created or edited here. The
+ * replicate/series and field-editing functions stay in planner-core.js.
  */
 (function () {
   'use strict';
@@ -150,8 +154,6 @@
     renderPlate();
     renderPaint();
     renderLegend();
-    renderFill();
-    renderFields();
     renderHistory();
     renderSelectionState();
     if (overview) renderOverview();
@@ -385,7 +387,6 @@
     els.clear.disabled = n === 0 || overview;
     els.copy.disabled = n === 0 || overview;
     els.paste.disabled = !clipboard || overview;
-    renderFillButtons();
   }
 
   function onGestureEnd(values, info) {
@@ -706,200 +707,6 @@
     }).join('');
   }
 
-  // ── Inspector: Fill tools ────────────────────────────────────────────────
-  let seriesFieldId = 'sample';
-
-  function resolveSeriesField() {
-    if (C.getField(state, seriesFieldId)) return seriesFieldId;
-    if (C.getField(state, 'sample')) return (seriesFieldId = 'sample');
-    return (seriesFieldId = state.activeFieldId || (state.fields[0] ? state.fields[0].id : ''));
-  }
-
-  function readSeriesOpts() {
-    const modeVal = seg.seriesMode ? seg.seriesMode.get() : 'numbered';
-    const start = labtoolsParseNumber(els.seriesStart.value);
-    if (!Number.isFinite(start)) return { ok: false, error: 'Start must be a number.' };
-    const opts = {
-      fieldId: els.seriesField.value || resolveSeriesField(),
-      mode: modeVal,
-      prefix: els.seriesPrefix.value,
-      suffix: els.seriesSuffix.value,
-      start,
-      direction: seg.seriesDir ? seg.seriesDir.get() : 'across',
-      repeat: Math.max(1, Number(els.seriesRepeat.value) || 1),
-    };
-    if (modeVal === 'dilution') {
-      const factor = labtoolsParseNumber(els.seriesFactor.value);
-      if (!Number.isFinite(factor) || factor <= 0) return { ok: false, error: 'Fold must be greater than 0.' };
-      opts.factor = factor;
-    } else {
-      const step = labtoolsParseNumber(els.seriesStep.value);
-      if (!Number.isFinite(step)) return { ok: false, error: 'Step must be a number.' };
-      opts.step = step;
-    }
-    return { ok: true, opts };
-  }
-
-  function renderFill() {
-    const fid = resolveSeriesField();
-    syncSelect(els.seriesField, state.fields.map((f) => ({ value: f.id, label: f.name })), fid);
-    const factor = Number(seg.repFactor ? seg.repFactor.get() : 3) || 3;
-    const dir = seg.repDir ? seg.repDir.get() : 'across';
-    const copies = factor - 1;
-    els.repHelp.textContent = 'Each selected well is copied into the next ' + plural(copies, 'well') + ' ' + dir + '.';
-    const isDil = (seg.seriesMode ? seg.seriesMode.get() : 'numbered') === 'dilution';
-    els.seriesStepField.hidden = isDil;
-    els.seriesFactorField.hidden = !isDil;
-    renderFillButtons();
-  }
-
-  function renderFillButtons() {
-    const n = selectedIds().length;
-    els.repBtn.disabled = n === 0 || overview;
-    const parsed = readSeriesOpts();
-    if (!parsed.ok) {
-      els.seriesMsg.textContent = parsed.error;
-      els.seriesPreview.textContent = '';
-      els.seriesBtn.disabled = true;
-      els.seriesBtn.textContent = 'Fill series';
-      return;
-    }
-    els.seriesMsg.textContent = '';
-    const count = n > 0 ? Math.min(n, 5) : 4;
-    const vals = C.seriesValues(parsed.opts, count);
-    const more = n > 5 || n === 0;
-    els.seriesPreview.textContent = 'Preview: ' + vals.join(', ') + (more ? ', …' : '');
-    els.seriesBtn.disabled = n === 0 || overview || !parsed.opts.fieldId;
-    els.seriesBtn.textContent = n ? 'Fill ' + plural(n, 'well') : 'Fill series';
-  }
-
-  function runReplicate() {
-    const ids = selectedIds();
-    if (!ids.length || overview) return;
-    const factor = Number(seg.repFactor.get()) || 3;
-    const direction = seg.repDir.get() || 'across';
-    let res = null;
-    mutate('Replicate ×' + factor + ' ' + direction, (s) => {
-      res = C.replicate(s, AP().id, ids, { factor, direction });
-      return res.targets.length > 0;
-    });
-    if (res && res.targets.length) {
-      selection.set(res.targets);
-      pulseWells(res.targets);
-      status('Replicated into ' + plural(res.targets.length, 'well') +
-        (res.skipped ? ' (' + res.skipped + ' off-plate skipped)' : '') + '.', 'success');
-    }
-  }
-
-  function runSeriesFill() {
-    const ids = selectedIds();
-    if (!ids.length || overview) return;
-    const parsed = readSeriesOpts();
-    if (!parsed.ok) return;
-    let res = null;
-    mutate('Fill series', (s) => {
-      res = C.seriesFill(s, AP().id, ids, parsed.opts);
-      return res.wells.length > 0;
-    });
-    if (res && res.wells.length) {
-      pulseWells(res.wells);
-      const first = res.values[0];
-      const last = res.values[res.values.length - 1];
-      status('Filled ' + plural(res.wells.length, 'well') + ' (' + first + (res.values.length > 1 ? ' … ' + last : '') + ').', 'success');
-    }
-  }
-
-  // ── Inspector: Fields editor ─────────────────────────────────────────────
-  function renderFields() {
-    const catCount = C.categoryFields(state).length;
-    reconcile(els.fieldList, state.fields, (f) => f.id, (f) => {
-      const row = document.createElement('div');
-      row.className = 'mp-field';
-      row.innerHTML =
-        '<button type="button" class="lt-badge mp-field-kind"></button>' +
-        '<input type="text" class="lt-input lt-input-sm mp-field-name" maxlength="32" autocomplete="off" />' +
-        '<span class="lt-count"></span>' +
-        '<button type="button" class="lt-btn lt-btn-ghost lt-btn-sm lt-btn-icon mp-field-del" title="Delete field">×</button>';
-      const kindBtn = row.querySelector('.mp-field-kind');
-      const nameInput = row.querySelector('.mp-field-name');
-      const delBtn = row.querySelector('.mp-field-del');
-      const activateField = () => {
-        if (state.activeFieldId !== row.dataset.key) {
-          setUi((s) => { s.activeFieldId = row.dataset.key; });
-        }
-      };
-      row.addEventListener('click', (e) => {
-        if (e.target.closest('.mp-field-del')) return;
-        activateField();
-      });
-      nameInput.addEventListener('focus', activateField);
-      liveEdit(
-        nameInput,
-        () => { const cur = C.getField(state, row.dataset.key); return cur ? cur.name : ''; },
-        (v) => C.renameField(state, row.dataset.key, v),
-        () => 'Rename field'
-      );
-      delBtn.addEventListener('click', () => deleteFieldAction(row.dataset.key));
-      return row;
-    }, (row, f) => {
-      row.classList.toggle('is-active', f.id === state.activeFieldId);
-      const kindBtn = row.querySelector('.mp-field-kind');
-      const isCat = f.kind === 'category';
-      kindBtn.textContent = isCat ? 'Cat' : 'Text';
-      kindBtn.className = 'lt-badge mp-field-kind ' + (isCat ? 'lt-badge-blue' : 'lt-badge-default');
-      kindBtn.title = (isCat ? 'Category' : 'Text') + ' field · click to paint with it';
-      const nameInput = row.querySelector('.mp-field-name');
-      setValue(nameInput, f.name);
-      nameInput.setAttribute('aria-label', 'Rename field ' + f.name);
-      const used = C.fieldUsage(state, f.id);
-      const countEl = row.querySelector('.lt-count');
-      countEl.textContent = String(used);
-      countEl.title = plural(used, 'assigned well');
-      const protectedLast = isCat && catCount <= 1;
-      const delBtn = row.querySelector('.mp-field-del');
-      delBtn.disabled = protectedLast;
-      delBtn.setAttribute('aria-label', 'Delete field ' + f.name);
-      delBtn.title = protectedLast ? 'At least one category field is required' : 'Delete field ' + f.name;
-    });
-  }
-
-  function addFieldFromInput() {
-    const name = els.newFieldName.value.trim();
-    if (!name) {
-      els.newFieldName.focus();
-      status('Enter a name for the new field.', 'warn');
-      return;
-    }
-    const kind = els.newFieldKind.value === 'category' ? 'category' : 'text';
-    let added = null;
-    mutate('Add field ' + name, (s) => {
-      added = C.addField(s, name, kind);
-      return !!added;
-    });
-    if (added) {
-      els.newFieldName.value = '';
-      status('Added ' + kind + ' field “' + added.name + '”.', 'success');
-    }
-  }
-
-  async function deleteFieldAction(fieldId) {
-    const field = C.getField(state, fieldId);
-    if (!field) return;
-    if (field.kind === 'category' && C.categoryFields(state).length <= 1) return;
-    const used = C.fieldUsage(state, fieldId);
-    const ok = await labtoolsConfirmDialog({
-      title: 'Delete field “' + field.name + '”?',
-      message: used
-        ? 'This removes “' + field.name + '” from ' + plural(used, 'well') + '. You can undo this.'
-        : 'Remove this unused field from the layout?',
-      confirmText: 'Delete field',
-      danger: true,
-    });
-    if (!ok) return;
-    mutate('Delete field ' + field.name, (s) => C.deleteField(s, fieldId) >= 0);
-    undoToast('Deleted field “' + field.name + '”.');
-  }
-
   // ── Inline plate tab rename + plate actions ──────────────────────────────
   function startTabRename(tab) {
     const plateId = tab.dataset.plate;
@@ -987,7 +794,7 @@
   async function onReset() {
     const ok = await labtoolsConfirmDialog({
       title: 'Start over?',
-      message: 'This resets all plates, fields and well assignments to a blank 96-well plate. You can undo this.',
+      message: 'This clears every plate and well and starts again with a blank 96-well plate. You can undo this.',
       confirmText: 'Start over',
       danger: true,
     });
@@ -1325,6 +1132,28 @@
     }
   }
 
+  // ── Help (D-29) ──────────────────────────────────────────────────────────
+  /**
+   * One clip (help/paint.mp4, recorded by scripts/record-demos.mjs); each step
+   * is a time segment of it that plays once and holds its last frame. Keep
+   * the step times in step with the script's DEMOS timeline (it checks).
+   */
+  const HELP_TOPICS = [
+    {
+      id: 'paint', title: 'Paint', video: 'help/paint.mp4', poster: 'help/paint.jpg',
+      steps: [
+        { start: 0, caption: 'Click a well, then Shift-click another to select every well between them.' },
+        { start: 3, caption: 'Pick the value to write (here Group = Treatment).' },
+        { start: 6, caption: 'Assign writes it to the selection. Or switch to Paint and brush across wells.' },
+        { start: 10, caption: 'Back in Select, drag over a block, Copy it, click another well and Paste (or Ctrl+C, Ctrl+V).' },
+      ],
+    },
+  ];
+
+  function openHelp() {
+    labtoolsHelpDialog({ title: 'How to use the Layout Planner', topics: HELP_TOPICS });
+  }
+
   // ── Global keyboard shortcuts ────────────────────────────────────────────
   function isEditableTarget(el) {
     if (!el || el.nodeType !== 1) return false;
@@ -1404,24 +1233,6 @@
     els.labelBy = $('label-by');
     els.legendHint = $('legend-hint');
     els.legendList = $('legend-list');
-    els.repHelp = $('rep-help');
-    els.repBtn = $('replicate-btn');
-    els.seriesField = $('series-field');
-    els.seriesPrefix = $('series-prefix');
-    els.seriesStart = $('series-start');
-    els.seriesStepField = $('series-step-field');
-    els.seriesStep = $('series-step');
-    els.seriesFactorField = $('series-factor-field');
-    els.seriesFactor = $('series-factor');
-    els.seriesSuffix = $('series-suffix');
-    els.seriesRepeat = $('series-repeat');
-    els.seriesPreview = $('series-preview');
-    els.seriesMsg = $('series-msg');
-    els.seriesBtn = $('series-btn');
-    els.fieldList = $('field-list');
-    els.newFieldName = $('new-field-name');
-    els.newFieldKind = $('new-field-kind');
-    els.addFieldBtn = $('add-field-btn');
     els.printSheet = $('print-sheet');
   }
 
@@ -1465,13 +1276,8 @@
       touchDrag: 'longpress',
     });
 
-    // Segmented controls & inspector tabs
-    labtoolsTabs('#inspector-tabs', { initial: 'paint' });
+    // Select / Paint / Erase
     seg.mode = labtoolsSegmented('#mode-seg', { value: 'select', onChange: (v) => setMode(v) });
-    seg.repFactor = labtoolsSegmented('#rep-factor', { value: '3', onChange: () => renderFill() });
-    seg.repDir = labtoolsSegmented('#rep-dir', { value: 'across', onChange: () => renderFill() });
-    seg.seriesMode = labtoolsSegmented('#series-mode', { value: 'numbered', onChange: () => renderFill() });
-    seg.seriesDir = labtoolsSegmented('#series-dir', { value: 'across', onChange: () => renderFillButtons() });
 
     // Dropzone for CSV import
     dropzone = labtoolsDropzone(els.dropzone, {
@@ -1618,19 +1424,6 @@
     els.colorBy.addEventListener('change', () => setUi((s) => { s.colorFieldId = els.colorBy.value; }));
     els.labelBy.addEventListener('change', () => setUi((s) => { s.labelFieldId = els.labelBy.value; }));
 
-    // Fill tools
-    els.repBtn.addEventListener('click', runReplicate);
-    els.seriesField.addEventListener('change', () => { seriesFieldId = els.seriesField.value; renderFillButtons(); });
-    for (const input of [els.seriesPrefix, els.seriesStart, els.seriesStep, els.seriesFactor, els.seriesSuffix, els.seriesRepeat]) {
-      input.addEventListener('input', renderFillButtons);
-      input.addEventListener('change', renderFillButtons);
-    }
-    els.seriesBtn.addEventListener('click', runSeriesFill);
-
-    // Fields editor
-    els.addFieldBtn.addEventListener('click', addFieldFromInput);
-    els.newFieldName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addFieldFromInput(); } });
-
     // ResizeObserver on stage container (never window.innerWidth) + drawer event
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(scheduleFit).observe(els.stage);
@@ -1649,6 +1442,9 @@
 
     // Document-level keyboard shortcuts
     document.addEventListener('keydown', onDocumentKeydown);
+
+    // Help: "?" in the app bar opens the step-by-step Paint demo
+    labtoolsHelpButton({ toolId: TOOL, onOpen: openHelp });
 
     // Workbench integration
     labtoolsWireWorkbench({

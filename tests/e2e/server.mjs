@@ -19,6 +19,7 @@ const MIME = {
   '.txt':  'text/plain; charset=utf-8',
   '.csv':  'text/csv; charset=utf-8',
   '.svg':  'image/svg+xml',
+  '.mp4':  'video/mp4',
 };
 
 /** Start the server on an ephemeral port. Resolves to { baseURL, close() }. */

@@ -1,9 +1,8 @@
 # Microplate Layout Planner
 
 Interactive planner for laying out **one or more** multi-well plates, tagging each well
-with colored groups plus any number of custom fields (Sample ID, Gene/Target, Dose,
-Timepoint, …). Part of the [LabTools](../../) collection. Layouts autosave in this
-browser, share directly through the LabTools Workbench (`plate-layout`), and export to
+with a colored group, a sample ID and a gene. Part of the [LabTools](../../) collection.
+Layouts autosave in this browser, share directly through the LabTools Workbench (`plate-layout`), and export to
 CSV files that round-trip back into the planner and load straight into **qPCR Analysis**.
 
 ## Plate Formats & Orientation
@@ -21,33 +20,41 @@ Workbench drawer never causes overflow) and provides **Zoom / Fit** controls (50
 for inspecting 384- and 1536-well layouts. Cut-corner orientation markers appear as
 explicit chips (`A1 corner`, `H12 corner`, etc.) stored per plate.
 
-## Selection, Paint & Fill Tools
+## Selecting & Painting Wells
+
+The inspector on the right is one **Paint wells** card (its header shows how many wells
+are selected). Click **?** in the app bar for a short step-by-step demo: each step plays
+once and stops on its last frame; **Next** carries on, **↻ Replay this step** plays it again.
 
 - **Keyboard, mouse & touch selection:** Single tab stop on the plate grid (`aria-activedescendant`),
   arrow keys, `Shift`+arrows, `Ctrl/Cmd+A`, row/column header clicks, drag selection,
   and touch long-press-to-drag (regular swipes scroll).
 - **Select / Paint / Erase modes:** Select wells then **Assign**, or switch to **Paint**
   or **Erase** to brush directly across wells.
-- **Replicate fill:** Expand selected wells ×2, ×3, or ×4 across or down.
-- **Series fill:** Fill numbered sequences (e.g. `S1, S2, …`) or serial dilutions
-  (e.g. `100 µM, 50 µM, 25 µM, …`) across or down with optional per-value replicates.
+- **Field and value:** Pick the field to write (Group, Sample ID, Gene), then a Group
+  value (add a new one with **New value**, rename it inline, change its color, or delete
+  it) or type a text value.
 - **Copy / Paste & Delete:** `Ctrl/Cmd+C`, `Ctrl/Cmd+V`, and `Delete` preserve multi-well
   shapes and all field values; off-plate wells are skipped.
 - **Undo / Redo:** ~50-step session history (`Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y`).
 
-## Multiple Plates & Fields
+## Plates, Fields & Legend
 
 - **Plate tabs:** Add, duplicate, inline-rename (double-click or `F2`), or delete plates
   (with confirmation). **All plates** toggles a multi-plate overview grid.
-- **Fields & values:** Default fields are `Group` (category), `Sample ID` (text), and
-  `Gene` (text). Rename fields or category values inline, add custom Category or Text
-  fields, pick colors (with WCAG contrast text), and switch **Color by** / **Label by**.
-  At least one category field is always protected.
+- **Fields:** Every layout has `Group` (category, colored), `Sample ID` (text) and
+  `Gene` (text). Fields cannot be added, renamed or deleted here. Extra fields that
+  arrive in an imported CSV, a Workbench item or an older autosaved session are kept,
+  appear in the **Field** list, and can be painted and exported like the others.
+- **Legend:** **Color by** / **Label by** pick which field colors and labels the wells
+  (category colors use WCAG contrast text).
 
 ## Autosave, Workbench, Export & Print
 
 - **Autosave:** Working layouts persist to `localStorage`
   (`labtools:microplate-layout-planner:session:v1`) with a restore notice and **Start fresh** action.
+  Opening the **?** help once is remembered under `labtools:microplate-layout-planner:help-seen:v1`
+  (it only hides the "new" dot). The hub's **Clear all data** removes both keys.
 - **Workbench:** **Save to Workbench** / **Load from Workbench** store and reload
   `plate-layout` items for cross-tool workflows (e.g. qPCR Analysis, BCA Assay).
 - **Export ▾ menu:**
@@ -59,3 +66,10 @@ explicit chips (`A1 corner`, `H12 corner`, etc.) stored per plate.
   - **PNG image:** 1920 × 1080 slide-ready export of all plates with a full-name legend.
   - **Print bench sheet:** One plate per page with SVG map, full category names, and a
     complete row-major well table.
+
+## Help clip
+
+`help/paint.mp4` (and its `paint.jpg` poster) is recorded from the real page by
+`npm run demos:record` (`scripts/record-demos.mjs`; needs ffmpeg with libx264). Its step
+start times must match `HELP_TOPICS` in `tool.js`; the script stops if they differ.
+Re-record after any change to the Paint card or the plate canvas.

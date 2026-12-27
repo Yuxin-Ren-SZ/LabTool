@@ -312,6 +312,8 @@ can carry `.is-done` (check mark replaces the number) and `aria-disabled`.
 - `.lt-badge` + `-default | -green | -blue | -yellow | -red`.
 - `.lt-empty` — empty state (icon, title, one line, optional action).
 - `.lt-restore` — restore-session notice (rendered by `labtoolsRestoreNotice`).
+- `.lt-help-btn`, `.lt-help-dialog` — app-bar "?" and step-by-step help clips
+  (rendered by `labtoolsHelpButton` / `labtoolsHelpDialog`, D-29).
 - `.lt-toast` — rendered by `labtoolsToast`; never style per tool.
 - `.lt-dialog` — `<dialog>` styling for `labtoolsPromptDialog` / `labtoolsConfirmDialog`.
 
@@ -463,6 +465,13 @@ labtoolsConfirmDialog({ title, message, confirmText = 'Confirm', danger = false,
   // sensitive) before the (red) confirm button enables — for irreversible actions.
 labtoolsRestoreNotice(container, { savedAt, onStartFresh, message }) → { dismiss() }
   // Inserts a .lt-restore notice as the container's first child.
+labtoolsHelpButton({ toolId, onOpen, label }) → { button, seen(), markSeen() } | null
+  // "?" after Workbench in the app bar; a dot until first opened
+  // (labtools:<toolId>:help-seen:v1). Never opens by itself.
+labtoolsHelpDialog({ title, startTopic, topics: [{ id, title, video, poster, steps: [{ caption, start, end }] }] }) → Promise<void>
+  // Each step is a segment of one muted clip; it plays once and holds its
+  // last frame (D-29). Replay button; no autoplay with reduced motion;
+  // topic chips only when there are 2+ topics. Clips: scripts/record-demos.mjs.
 labtoolsInitPage()                                   // auto-runs on DOMContentLoaded:
   // records recent tool (body[data-tool]), builds app-bar tool menu from the registry,
   // sets aria-current, wires the skip link.
