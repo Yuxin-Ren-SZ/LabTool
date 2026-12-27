@@ -175,6 +175,7 @@ files; copy and adapt them.
 | `thermal-to-laser` | Strip → next cell | perforated thermal label strip, arrow into the sheet's next free cell |
 | `drug-dosage` | Syringe | graduated syringe with the dose in accent |
 | `dilution-planner` | Tube series | three test tubes, stock (accent) → diluted (tint) → clear, with transfer arcs |
+| `buffer-recipes` | Bottle and weigh boat | reagent bottle (accent fill) beside a weigh boat with powder (tint) |
 | `centrifuge-calc` | Spinning rotor | six-place rotor from above with two rotation arrows |
 
 ## 8. Workflow for a new icon

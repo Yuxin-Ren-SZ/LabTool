@@ -98,7 +98,7 @@ test('categories: unique ids, each used, expected membership', () => {
   assert.equal(j(members('protein')), j(['bca-assay']));
   assert.equal(j(members('plates-labels')), j(sorted(['microplate-layout-planner', 'label-generator', 'thermal-to-laser'])));
   assert.equal(j(members('animal')), j(['drug-dosage']));
-  assert.equal(j(members('solutions')), j(['dilution-planner']));
+  assert.equal(j(members('solutions')), j(['buffer-recipes', 'dilution-planner']));
   assert.equal(j(members('equipment')), j(['centrifuge-calc']));
 });
 
@@ -129,7 +129,8 @@ test('workflows reference real tools; roadmap entries complete', () => {
   assert.equal(byId['rna-cdna-qpcr'], 'rt-calc>qpcr-analysis');
   assert.equal(byId['qpcr-plan-analyse'], 'qpcr-plate-planner>qpcr-analysis');
   assert.equal(byId['plate-analyse'], 'microplate-layout-planner>qpcr-analysis');
-  assert.equal(ROADMAP.length, 6);
+  assert.equal(ROADMAP.length, 5);
+  assert.ok(!ROADMAP.some((r) => /buffer/i.test(r.name)), 'Buffer Recipes shipped (D-30)');
   assert.ok(!ROADMAP.some((r) => /dilution/i.test(r.name)), 'Dilution Planner shipped (D-25)');
   for (const r of ROADMAP) assert.ok(r.name && r.icon && r.summary, r.name);
 });
