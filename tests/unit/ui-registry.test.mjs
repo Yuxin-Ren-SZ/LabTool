@@ -126,8 +126,11 @@ test('workflows reference real tools; roadmap entries complete', () => {
   assert.equal(byId['rna-cdna-qpcr'], 'rt-calc>qpcr-analysis');
   assert.equal(byId['qpcr-plan-analyse'], 'qpcr-plate-planner>qpcr-analysis');
   assert.equal(byId['plate-analyse'], 'microplate-layout-planner>qpcr-analysis');
-  assert.equal(ROADMAP.length, 6);
+  // D-29: eight entries; centrifuge, breeding and cryo-only folded into others.
+  assert.equal(ROADMAP.length, 8);
   assert.ok(!ROADMAP.some((r) => /dilution/i.test(r.name)), 'Dilution Planner shipped (D-25)');
+  assert.ok(ROADMAP.some((r) => /Bench Maths/.test(r.name)), 'D-29: centrifuge folded into Bench Maths');
+  assert.ok(!ROADMAP.some((r) => /breeding|weaning|cryo/i.test(r.name)), 'D-29: folded into timeline/inventory');
   for (const r of ROADMAP) assert.ok(r.name && r.icon && r.summary, r.name);
 });
 

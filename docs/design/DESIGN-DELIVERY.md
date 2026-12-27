@@ -790,6 +790,43 @@ and **Consequences**.
   preview shows the answer without committing to it. One shared core stops
   the dilution maths drifting apart between tools.
 
+### D-29 Roadmap reshaped; tool ideas get their own record
+
+- **Context.** The hub roadmap had carried the same six ideas since D-09, with
+  no record of what each one was meant to be or why anything was left off. An
+  unwritten `feat/centrifuge-calc` branch, draft PR #20 (a fourth qPCR tool)
+  and issue #27 all pointed at ideas with nowhere to live. A brainstorm on
+  2026-12-27 reviewed the six, the gaps per category, and the new candidates.
+- **Decision.**
+  - **[TOOL-IDEAS.md](TOOL-IDEAS.md) is the record** for anything not yet
+    designed: per-idea briefs, the sequence, what was folded in, and what was
+    declined with its reason. `LABTOOLS_ROADMAP` keeps only the one-line
+    summaries the hub renders; a shipped idea moves out of the roadmap and
+    into a `D-xx` plus a §6 brief, as the Dilution Planner did (D-25).
+  - **Eight roadmap entries**, up from six, after three were folded in on the
+    anti-micro-tool rule (TOOL-IDEAS §2 R1): the centrifuge calculator into
+    **Bench Maths**, breeding/weaning into **Experiment Timeline**, and
+    cryo-only inventory into a widened **Lab Inventory**. The PCR master-mix
+    entry is generalised to a **Reaction Mix Calculator**, and the body-weight
+    tracker becomes **Body Weight & Endpoints**. **Standard Curve &
+    Dose–Response** is new, and closes the analysis gap left by BCA Assay
+    being the only curve fitter.
+  - **Each new tool should pay for a shared core** (TOOL-IDEAS §2 R2), the
+    D-26 pattern: `labtools-mix.js` out of `rt-core.js`, `labtools-fit.js` out
+    of `bca-core.js`, a date/`.ics` helper for the two schedule tools.
+  - **Two categories are deferred, not added.** `analysis` and `planning` wait
+    for their first tool, because `tests/unit/ui-registry.test.mjs` requires
+    every category to have tools.
+  - **Not decided here:** nothing in TOOL-IDEAS §3 is approved to build. Each
+    still needs its own owner decision, and §3.5 (a 4PL iterative solver),
+    §3.7 (animal welfare framing, per D-22) and §3.8 (browser-local storage as
+    an inventory) each carry an open question called out in that file.
+- **Why.** Ideas were being argued from memory in issues and branches. One
+  file with the reasons, including the declined ones, stops the same
+  micro-tools being re-proposed and keeps the hub honest about what is coming.
+- **Scope.** Docs plus `LABTOOLS_ROADMAP` and its unit test. No tool, shared
+  module or contract changed.
+
 ## 6. Per-tool design briefs
 
 Each brief has four parts: the problems it addresses (from the audits), the
@@ -1685,6 +1722,7 @@ the final test status.
 4. **Dark mode.** All shipped CSS now routes colors exclusively through `var(--token)` variables (D-01), making a dark theme straightforward to add as a token override layer.
 5. **Shared plate renderer.** With Microplate Layout Planner, BCA Assay, and qPCR Analysis all using `labtools-plate.js` for formats and selection (D-10), a unified `LabPlate` renderer is now feasible as a future refactor if desired.
 6. **Workbench drag-and-drop from drawer.** Still optional/deferred; click/keyboard Load via `labtoolsWireWorkbench` covers all cross-tool flows.
+7. **New tools.** The roadmap's eight entries, the candidates still only being considered, and the declined ideas all live in [TOOL-IDEAS.md](TOOL-IDEAS.md) with their briefs, open questions and proposed order (D-29). Nothing there is approved to build.
 
 ### Promotion candidates (collected from T1–T7 reports)
 - **Accessible dropdown action menu (`.lt-menu` / `labtoolsMenu`)** — built locally as `.mp-menu` in Microplate Layout Planner (Export ▾ with roving arrow/Escape navigation and viewport clamping).
