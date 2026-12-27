@@ -336,6 +336,26 @@ code, kbd, samp { font-family: var(--font-mono); }
   flex-shrink: 0;
 }
 
+/* Shared app-bar controls keep a fixed order whatever order the scripts
+   inject them in: Tools ▾ · Workbench · ? (D-29). */
+.lt-appbar-actions > .lt-appbar-menu { order: 1; }
+.lt-appbar-actions > .wb-toggle--appbar { order: 2; }
+.lt-appbar-actions > .lt-help-btn { order: 3; }
+
+/* Help "?" button (labtoolsHelpButton, D-29); a dot until first opened */
+.lt-help-btn { position: relative; }
+.lt-help-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--blue);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.lt-help-dot[hidden] { display: none; }
+
 /* Tools menu (built by labtoolsInitPage) */
 .lt-appbar-menu { position: relative; }
 .lt-appbar-menu > summary { list-style: none; }
@@ -1644,6 +1664,52 @@ code, kbd, samp { font-family: var(--font-mono); }
 @media (max-width: 599.98px) {
   .lt-dialog-form { padding: var(--sp-5); }
   .lt-dialog-actions > .lt-btn { flex: 1 1 0; }
+}
+
+/* Help dialog (labtoolsHelpDialog, D-29): topic chips (hidden for a
+   single topic), one clip per topic, a caption per step, Back / Next. */
+.lt-dialog.lt-help-dialog { width: min(760px, calc(100vw - var(--sp-8))); }
+.lt-help-form { position: relative; gap: var(--sp-3); padding: var(--sp-5); }
+.lt-help-form .lt-dialog-title { padding-right: var(--sp-8); }
+.lt-help-close { position: absolute; top: var(--sp-3); right: var(--sp-3); font-size: var(--fs-lg); }
+.lt-help-topics { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.lt-help-topics[hidden] { display: none; }
+.lt-help-chip {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lt-help-chip:hover { background: var(--surface-hover); color: var(--text); }
+.lt-help-chip:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.lt-help-chip[aria-pressed="true"] { border-color: var(--blue-dark); background: var(--blue-bg); color: var(--blue-dark); }
+.lt-help-stage {
+  position: relative;
+  aspect-ratio: var(--lt-help-aspect, 16 / 10);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+}
+.lt-help-video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.lt-help-play { position: absolute; left: 50%; bottom: var(--sp-3); transform: translateX(-50%); box-shadow: var(--shadow-sm); }
+.lt-help-play[hidden] { display: none; }
+.lt-help-caption { min-height: 3.4em; }
+.lt-help-count { font-size: var(--fs-xs); font-weight: 600; color: var(--text-muted); }
+.lt-help-text { margin-top: 2px; font-size: var(--fs-base); line-height: 1.5; color: var(--text); }
+.lt-help-nav { align-items: center; margin-top: 0; }
+.lt-help-dots { display: flex; gap: 6px; margin-right: auto; }
+.lt-help-dots span { width: 7px; height: 7px; border-radius: var(--radius-pill); background: var(--border-strong); }
+.lt-help-dots span.is-on { background: var(--blue-dark); }
+@media (max-width: 599.98px) {
+  .lt-help-form { padding: var(--sp-4); }
+  .lt-help-dots { display: none; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

@@ -818,6 +818,47 @@ and **Consequences**.
     serves every other category, so it belongs to none of them.
 - **Consequences.** No Workbench types. Two new storage keys (§6.12).
 
+### D-27 (not shipped) Clearer planner Fill and Fields tabs; one "Reset" label
+Recorded on branch `feat/planner-fill-fields-reset` (commit `a62bed4`), which
+also carries number fields, a built-in field picker, "My fields" and a
+four-topic help trial. That branch is preserved but **not** merged: D-30
+replaced it for `main` and `release`. Read D-27 there before reviving it.
+
+### D-29 Short step-by-step help clips that play once
+- **Context.** A help trial on the preserved branch played each help step as
+  a looping segment of a short screen recording. The owner (2026-12-27):
+  looping back to the start of a step "breaks the flow when the user clicks
+  Next", and four topics were too much.
+- **Decision.** Shared `labtoolsHelpButton` / `labtoolsHelpDialog` in
+  `labtools-ui.js`: a "?" in the app bar (after Workbench; a dot until first
+  opened, remembered under `labtools:<tool>:help-seen:v1`) opens a dialog of
+  steps, each a time segment of one muted clip with a one-line caption.
+  - A step **plays once and holds its last frame**; it never jumps back to
+    its start. Next carries on from there; "↻ Replay this step" replays.
+    The end is checked per video frame so the next step never flashes.
+  - Reduced motion: no autoplay; the poster shows with "▶ Play this step".
+  - One topic → no topic chips. Clips are recorded from the real page by
+    `scripts/record-demos.mjs` (dev only, needs ffmpeg) and their step times
+    are checked against the tool's.
+- **Scope.** Only the Microplate Layout Planner, with one topic (Paint).
+
+### D-30 Microplate Layout Planner ships Paint only (amends D-10, §6.9)
+- **Decision (owner, 2026-12-27).** The planner was too complex for users.
+  On `main` and `release` the Fill tab (replicate, numbered/dilution series)
+  and the Fields tab (add, rename, retype, delete fields) are **removed from
+  the UI completely**; the planner shows only Paint, as before v2: select /
+  paint / erase wells, pick a field and value (adding a value to a category
+  field still works), Assign, Clear, Copy/Paste, plus plates, undo/redo,
+  import/export, print and Workbench.
+- **Contracts kept (D-17).** `plate-layout` payload and apply→serialize
+  identity, default field ids, CSV columns and round-trip, test hooks, storage
+  keys and file names are unchanged. Fields that arrive by CSV import,
+  Workbench or an older autosave still appear in the field list and can be
+  painted; they just can't be created or edited here.
+- **Kept for later.** `planner-core.js` keeps its replicate/series functions
+  and unit tests so the preserved branch (`feat/planner-fill-fields-reset`)
+  can be revived; the UI for them is gone.
+
 ## 6. Per-tool design briefs
 
 Each brief has four parts: the problems it addresses (from the audits), the
@@ -1180,6 +1221,13 @@ Help prose moves into `lt-details`.
 
 ### 6.9 Microplate Layout Planner (`tools/microplate-layout-planner`)
 **Owns:** `tools/microplate-layout-planner/**` and new tests.
+
+> **Amended 2026-12-27 (D-30, D-29).** The shipped planner is **Paint only**:
+> the Fill (replicate, series) and Fields (add/rename/retype/delete) UI
+> described below was removed. The right rail is one "Paint wells" card
+> (Select/Paint/Erase, field, values, Assign, Clear, Copy/Paste) plus the
+> legend. A "?" in the app bar opens a four-step Paint help clip that plays
+> each step once. The full design below lives on `feat/planner-fill-fields-reset`.
 
 **Problems:**
 - nothing persists, and there is no undo
