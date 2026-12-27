@@ -1142,10 +1142,10 @@
     {
       id: 'paint', title: 'Paint', video: 'help/paint.mp4', poster: 'help/paint.jpg',
       steps: [
-        { start: 0, caption: 'Click or drag across wells to select them. Shift-click selects a rectangle.' },
-        { start: 3, caption: 'Pick a field, then the value to write (here Group = Treatment).' },
+        { start: 0, caption: 'Click a well, then Shift-click another to select every well between them.' },
+        { start: 3, caption: 'Pick the value to write (here Group = Treatment).' },
         { start: 6, caption: 'Assign writes it to the selection. Or switch to Paint and brush across wells.' },
-        { start: 10, caption: 'Copy a block of wells and Paste it at another well (Ctrl+C, Ctrl+V).' },
+        { start: 10, caption: 'Back in Select, drag over a block, Copy it, click another well and Paste (or Ctrl+C, Ctrl+V).' },
       ],
     },
   ];

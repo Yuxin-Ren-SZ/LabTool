@@ -790,6 +790,12 @@ and **Consequences**.
   preview shows the answer without committing to it. One shared core stops
   the dilution maths drifting apart between tools.
 
+### D-27 (not shipped) Clearer planner Fill and Fields tabs; one "Reset" label
+Recorded on branch `feat/planner-fill-fields-reset` (commit `a62bed4`), which
+also carries number fields, a built-in field picker, "My fields" and a
+four-topic help trial. That branch is preserved but **not** merged: D-30
+replaced it for `main` and `release`. Read D-27 there before reviving it.
+
 ### D-28 Centrifuge Calculator ships (new `equipment` category)
 - **Context.** The owner asked for a tool that converts centrifuge settings
   between RCF, RPM and other units. RCF depends on the rotor radius, which
@@ -817,12 +823,6 @@ and **Consequences**.
   - New category `equipment` (Lab equipment), accent `--viz-7`: the tool
     serves every other category, so it belongs to none of them.
 - **Consequences.** No Workbench types. Two new storage keys (§6.12).
-
-### D-27 (not shipped) Clearer planner Fill and Fields tabs; one "Reset" label
-Recorded on branch `feat/planner-fill-fields-reset` (commit `a62bed4`), which
-also carries number fields, a built-in field picker, "My fields" and a
-four-topic help trial. That branch is preserved but **not** merged: D-30
-replaced it for `main` and `release`. Read D-27 there before reviving it.
 
 ### D-29 Short step-by-step help clips that play once
 - **Context.** A help trial on the preserved branch played each help step as
@@ -1773,6 +1773,35 @@ the final test status.
   `tests/e2e/centrifuge-calc.test.mjs`.
 - **Not yet done.** The independent code and UI reviews of D-19.
 
+### T16 — Microplate Layout Planner ships Paint only; help clips play once (D-29, D-30)
+- **Implementer.**
+  - Fill (replicate, series) and Fields (add/rename/retype/delete) UI
+    removed; the rail is one "Paint wells" card plus the legend.
+    `planner-core.js`, the `plate-layout` payload, CSV, test hooks and
+    storage keys are unchanged; imported or autosaved extra fields still
+    paint and round-trip.
+  - Shared `labtoolsHelpButton` / `labtoolsHelpDialog` ported from the
+    preserved branch; steps play once and hold their last frame (checked per
+    video frame), with Replay. One Paint topic, 4 steps, 15.5 s clip
+    (173 KB) re-recorded on the Paint-only UI by `scripts/record-demos.mjs`.
+  - The full version (D-27 and the help trial) is preserved on
+    `feat/planner-fill-fields-reset`.
+- **Code review.** No blockers; 3 should-fix, 2 nits: decision numbers
+  clashed with the Centrifuge Calculator's D-28 (renumbered to D-29/D-30
+  and rebased); missing review-log entry (this one); double-clicking "?"
+  closed help at once (backdrop now needs mousedown and click on it);
+  closing help mid-download leaked a blob URL and left the clip playing
+  (cleaned up on close); unused test helper and a fixed sleep (now polls
+  frames). All fixed, with e2e checks for the two bugs.
+- **UI review.** No blockers; confirmed every step holds its last frame and
+  Next continues without a jump. 1 should-fix, 4 nits: the Replay overlay
+  covered the step's result (moved into the caption row); two captions
+  promised more than the clip shows (rewritten to match); "Paint · Step n"
+  read like Paint mode (one topic → "Step n of 4"); reduced motion showed
+  the previous step's end (now shows this step's end frame). All fixed.
+  Deferred: a tighter phone crop of the clip (§10).
+- **Final.** 368 unit and 164 e2e tests pass; help tests pass 3 runs in a row.
+
 ## 10. Deferred and follow-ups
 
 ### Product & scientific follow-ups
@@ -1786,6 +1815,8 @@ the final test status.
 5. **Shared plate renderer.** With Microplate Layout Planner, BCA Assay, and qPCR Analysis all using `labtools-plate.js` for formats and selection (D-10), a unified `LabPlate` renderer is now feasible as a future refactor if desired.
 6. **Workbench drag-and-drop from drawer.** Still optional/deferred; click/keyboard Load via `labtoolsWireWorkbench` covers all cross-tool flows.
 7. **Centrifuge Calculator extras (D-28).** Minimum radius (force at the top of the tube, k-factor) and matching a run time between rotors by k-factor.
+8. **Help clips on phones (D-29).** The Paint clip is recorded at a 1000 px desktop layout, so on a 390 px phone its rail text is about 3–4 px. Record a tighter crop (plate + Paint card) or zoom per step.
+9. **Planner Fill and Fields (D-27, D-30).** Replicate, series fill, the Fields editor, number fields and the field picker are preserved on `feat/planner-fill-fields-reset`; revive only as a simpler design.
 
 ### Promotion candidates (collected from T1–T7 reports)
 - **Accessible dropdown action menu (`.lt-menu` / `labtoolsMenu`)** — built locally as `.mp-menu` in Microplate Layout Planner (Export ▾ with roving arrow/Escape navigation and viewport clamping).

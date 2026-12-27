@@ -1317,10 +1317,13 @@
    * Step-by-step help in a modal dialog. Each topic is one short muted clip;
    * its steps are time segments of that clip with a one-line caption. A step
    * plays once and holds on its last frame (no loop), so Next carries on from
-   * where the demo stopped; "Replay this step" plays it again. Topic chips
-   * switch topics; with a single topic the chip row is hidden. With prefers-reduced-motion the clip doesn't autoplay: the
-   * poster shows with a Play button. A clip that fails to load leaves the
-   * poster and captions. Escape, the × button, a backdrop click or Done close it.
+   * where the demo stopped; "Replay this step" (in the caption row, so it
+   * never covers the demo) plays it again. Topic chips switch topics; with a
+   * single topic the chip row and the topic name in the counter are dropped.
+   * With prefers-reduced-motion nothing autoplays: each step shows its end
+   * frame (its result) with "Play this step". A clip that fails to load leaves
+   * the poster and captions. Escape, the × button, a single click on the
+   * backdrop or Done close it.
    *
    * @param {{
    *   title?: string,
@@ -1367,25 +1370,30 @@
     video.setAttribute('playsinline', '');
     video.preload = 'auto';
     video.setAttribute('aria-hidden', 'true');
+    stage.appendChild(video);
+    form.appendChild(stage);
+
+    // Caption row: "Step n of m" + Play/Replay (outside the clip, so the
+    // button never hides the result the demo ends on), then the caption.
+    var cap = document.createElement('div');
+    cap.className = 'lt-help-caption';
+    var capHead = document.createElement('div');
+    capHead.className = 'lt-help-caption-head';
+    var count = document.createElement('p');
+    count.className = 'lt-help-count';
     var play = document.createElement('button');
     play.type = 'button';
-    play.className = 'lt-btn lt-btn-secondary lt-help-play';
+    play.className = 'lt-btn lt-btn-secondary lt-btn-sm lt-help-play';
     var PLAY_LABEL = '▶ Play this step';
     var REPLAY_LABEL = '↻ Replay this step';
     play.textContent = PLAY_LABEL;
     play.hidden = true;
-    stage.appendChild(video);
-    stage.appendChild(play);
-    form.appendChild(stage);
-
-    var cap = document.createElement('div');
-    cap.className = 'lt-help-caption';
-    var count = document.createElement('p');
-    count.className = 'lt-help-count';
+    capHead.appendChild(count);
+    capHead.appendChild(play);
     var text = document.createElement('p');
     text.className = 'lt-help-text';
     text.setAttribute('aria-live', 'polite');
-    cap.appendChild(count);
+    cap.appendChild(capHead);
     cap.appendChild(text);
     form.appendChild(cap);
 
@@ -1411,6 +1419,10 @@
     var loadedSrc = '';
     var videoFailed = false;
     var wantPlay = false;
+    var closed = false;   // set by the 'close' event, which fires a task after dlg.close()
+    /** Closed or closing: dlg.open turns false at once, the 'close' event comes later. */
+    function gone() { return closed || !dlg.open; }
+    var frameReq = null;  // pending { video: id } or { raf: id } of the end-of-step watch
     var blobUrls = {};   // clip URL → object URL, for servers without range requests
 
     topics.forEach(function (t, i) {
@@ -1441,8 +1453,18 @@
       return n > 0 && isFinite(video.duration) && video.seekable.end(n - 1) >= video.duration - 0.25;
     }
 
+    /** Where a step's result shows: just before its end (or the clip's end). */
+    function endFrame() {
+      var g = seg();
+      if (isFinite(g.end)) return Math.max(g.start, g.end - 0.05);
+      return isFinite(video.duration) ? Math.max(g.start, video.duration - 0.05) : g.start;
+    }
+
     function goToStep() {
-      try { video.currentTime = seg().start; } catch (_) { /* not seekable yet */ }
+      if (gone()) return;
+      // Playing starts at the step's start; a held step (reduced motion)
+      // shows its end frame, the result, not the previous step's end.
+      try { video.currentTime = wantPlay ? seg().start : endFrame(); } catch (_) { /* not seekable yet */ }
       if (wantPlay) {
         var p = video.play();
         if (p && typeof p.catch === 'function') p.catch(function () { play.hidden = false; });
@@ -1464,13 +1486,14 @@
         var url = loadedSrc;
         fetch(url).then(function (r) { return r.ok ? r.blob() : Promise.reject(new Error('HTTP ' + r.status)); })
           .then(function (b) {
-            if (loadedSrc !== url) return;
+            // Closed (or switched clip) while fetching: make no blob URL.
+            if (gone() || loadedSrc !== url) return;
             blobUrls[url] = blobUrls[url] || URL.createObjectURL(b);
             video.dataset.blob = '1';
             video.src = blobUrls[url];
             video.load();
           })
-          .catch(function () { video.dataset.blob = '1'; goToStep(); });
+          .catch(function () { if (gone()) return; video.dataset.blob = '1'; goToStep(); });
         return;
       }
       goToStep();
@@ -1488,11 +1511,20 @@
       return true;
     }
     function watch() {
-      if (video.paused || holdAtEnd()) return;
-      if (typeof video.requestVideoFrameCallback === 'function') video.requestVideoFrameCallback(watch);
-      else window.requestAnimationFrame(watch);
+      frameReq = null;
+      if (gone() || video.paused || holdAtEnd()) return;
+      if (typeof video.requestVideoFrameCallback === 'function') frameReq = { video: video.requestVideoFrameCallback(watch) };
+      else frameReq = { raf: window.requestAnimationFrame(watch) };
     }
-    video.addEventListener('playing', function () { play.hidden = true; watch(); });
+    function cancelWatch() {
+      if (!frameReq) return;
+      try {
+        if (frameReq.video != null && typeof video.cancelVideoFrameCallback === 'function') video.cancelVideoFrameCallback(frameReq.video);
+        if (frameReq.raf != null) window.cancelAnimationFrame(frameReq.raf);
+      } catch (_) { /* ignore */ }
+      frameReq = null;
+    }
+    video.addEventListener('playing', function () { play.hidden = true; cancelWatch(); watch(); });
     video.addEventListener('timeupdate', holdAtEnd);
     video.addEventListener('ended', function () {
       play.textContent = REPLAY_LABEL;
@@ -1519,7 +1551,7 @@
         if (t.video) { video.src = blobUrls[t.video] || t.video; video.load(); } else video.removeAttribute('src');
       }
       var s = t.steps[stepIdx];
-      count.textContent = t.title + ' · Step ' + (stepIdx + 1) + ' of ' + t.steps.length;
+      count.textContent = (topics.length > 1 ? t.title + ' · ' : '') + 'Step ' + (stepIdx + 1) + ' of ' + t.steps.length;
       text.textContent = s.caption || '';
       dots.innerHTML = '';
       t.steps.forEach(function (_, i) {
@@ -1551,11 +1583,24 @@
       if (e.key === 'ArrowRight') { e.preventDefault(); if (!next.disabled && next.textContent !== 'Done') next.click(); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); back.click(); }
     });
-    // Help is harmless to dismiss: a click on the backdrop closes it.
-    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    // Help is harmless to dismiss: a single click on the backdrop closes it.
+    // Both halves of the click must land on the backdrop, and a repeat click
+    // (detail > 1) is ignored: the second click of a double-click on "?"
+    // lands on the backdrop of the dialog the first click opened.
+    var downOnBackdrop = false;
+    dlg.addEventListener('mousedown', function (e) { downOnBackdrop = e.target === dlg && e.detail <= 1; });
+    dlg.addEventListener('click', function (e) {
+      var ok = e.target === dlg && downOnBackdrop && e.detail <= 1;
+      downOnBackdrop = false;
+      if (ok) dlg.close();
+    });
     dlg.addEventListener('close', function () {
-      try { video.pause(); } catch (_) { /* ignore */ }
+      closed = true;
+      cancelWatch();
+      // Stop the (soon detached) video for good and drop its blob.
+      try { video.pause(); video.removeAttribute('src'); video.load(); } catch (_) { /* ignore */ }
       Object.keys(blobUrls).forEach(function (k) { try { URL.revokeObjectURL(blobUrls[k]); } catch (_) { /* ignore */ } });
+      blobUrls = {};
     });
 
     render(true);

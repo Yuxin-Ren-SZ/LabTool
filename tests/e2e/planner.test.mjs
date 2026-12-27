@@ -15,7 +15,12 @@ const TOOL = 'microplate-layout-planner';
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 const STORAGE_KEY = 'labtools:microplate-layout-planner:session:v1';
 const HELP_KEY = 'labtools:microplate-layout-planner:help-seen:v1';
-const st = () => window.__labtoolsTestHooks['microplate-layout-planner'].state();
+
+/** Resolve after `n` animation frames in the page (frame-based polling, not a timed sleep). */
+const FRAMES = (n) => new Promise((resolve) => {
+  let left = n;
+  (function tick() { if (--left <= 0) resolve(); else requestAnimationFrame(tick); })();
+});
 
 before(boot);
 after(teardown);
@@ -215,7 +220,7 @@ test('planner: Paint only — no Fill or Fields UI; paint mode, new values and i
     await page.evaluate(() => document.getElementById('add-cat-btn').click());
     await waitFor(page, () => [...document.querySelectorAll('#value-list .mp-value-name')].some((i) => i.value === 'Vehicle'));
     await page.evaluate(() => document.querySelector('#mode-seg [data-value="paint"]').click());
-    await waitFor(page, (st) => window.__labtoolsTestHooks['microplate-layout-planner'].state().mode === 'paint');
+    await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().mode === 'paint');
     await page.click('#plate-grid [data-well="D1"]');
     await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().assignedCount === 1);
     let out = await callHook(page, TOOL, 'serialize');
@@ -479,6 +484,15 @@ test('planner: help "?" sits after Workbench, shows a dot until opened, plays ea
     assert.equal(bar.dot, true, 'first-time dot');
     assert.equal(await page.evaluate(() => !!document.querySelector('dialog.lt-help-dialog')), false, 'never opens by itself');
 
+    // A double-click on "?" opens help and keeps it open: the second click
+    // lands on the new dialog's backdrop and must not close it.
+    await page.click('[data-lt-help]', { count: 2 });
+    await waitFor(page, () => !!document.querySelector('dialog.lt-help-dialog[open]'));
+    await page.evaluate(`(${FRAMES})(3)`);
+    assert.equal(await page.evaluate(() => !!document.querySelector('dialog.lt-help-dialog[open]')), true, 'double-click keeps help open');
+    // A single click on the backdrop closes it; then open it again.
+    await page.mouse.click(4, 300);
+    await waitFor(page, () => !document.querySelector('dialog.lt-help-dialog'));
     await page.evaluate(() => document.querySelector('[data-lt-help]').click());
     await waitFor(page, () => !!document.querySelector('dialog.lt-help-dialog[open]'));
     const first = await page.evaluate(() => ({
@@ -495,7 +509,7 @@ test('planner: help "?" sits after Workbench, shows a dot until opened, plays ea
     assert.equal(first.chipsHidden, true, 'one topic: no topic chips');
     assert.equal(first.chipsShown, false);
     assert.deepEqual(first.chips, ['Paint']);
-    assert.equal(first.count, 'Paint · Step 1 of 4');
+    assert.equal(first.count, 'Step 1 of 4', 'one topic: no topic name in the counter');
     assert.doesNotMatch(first.text, /\bFill\b|\bFields\b/);
     assert.equal(first.src, 'help/paint.mp4');
     assert.equal(first.loop, false);
@@ -535,14 +549,20 @@ test('planner: help "?" sits after Workbench, shows a dot until opened, plays ea
     }));
     assert.ok(held.t >= 9.6 && held.t < 10.05, 'step 3 stops at its end, got ' + held.t);
     assert.equal(held.label, '↻ Replay this step');
-    await new Promise((r) => setTimeout(r, 600));
-    const still = await page.$eval('.lt-help-video', (v) => ({ paused: v.paused, t: v.currentTime }));
+    // Held: over 30 animation frames (~0.5 s) the video stays paused on the same frame.
+    const still = await page.evaluate(`(async () => {
+      await (${FRAMES})(30);
+      const v = document.querySelector('.lt-help-video');
+      return { paused: v.paused, t: v.currentTime };
+    })()`);
     assert.ok(still.paused && Math.abs(still.t - held.t) < 0.01, 'stays on the last frame, got ' + JSON.stringify(still));
 
     // Replay plays the step again from its start.
     await page.evaluate(() => document.querySelector('.lt-help-play').click());
     await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return !v.paused && v.currentTime < 9; }, undefined, 2500);
     assert.equal(await page.$eval('.lt-help-play', (b) => b.hidden), true);
+    // Play / Replay sits in the caption row, outside the clip.
+    assert.equal(await page.$eval('.lt-help-play', (b) => !!b.closest('.lt-help-caption') && !b.closest('.lt-help-stage')), true);
 
     // Last step: the primary button is Done.
     await page.evaluate(() => document.querySelector('.lt-help-nav .lt-btn-primary').click());
@@ -556,6 +576,87 @@ test('planner: help "?" sits after Workbench, shows a dot until opened, plays ea
     await page.reload({ waitUntil: 'load' });
     await waitFor(page, () => !!document.querySelector('[data-lt-help]'));
     assert.equal(await page.evaluate(() => document.querySelector('[data-lt-help] .lt-help-dot').hidden), true, 'seen is remembered');
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('planner: help with reduced motion shows each step\'s end frame; closing mid-load leaves no blob', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await resetPlanner(page);
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    try {
+      await page.evaluate(() => document.querySelector('[data-lt-help]').click());
+      await waitFor(page, () => !!document.querySelector('dialog.lt-help-dialog[open]'));
+      // Step 1 (0–3 s) shows its result, not the first frame.
+      await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return v.readyState >= 2 && v.currentTime > 2.5 && !v.seeking; }, undefined, 4000);
+      const s1 = await page.evaluate(() => {
+        const v = document.querySelector('.lt-help-video');
+        const b = document.querySelector('.lt-help-play');
+        return { t: v.currentTime, paused: v.paused, label: b.textContent, hidden: b.hidden };
+      });
+      assert.ok(s1.paused && s1.t >= 2.9 && s1.t < 3.01, 'step 1 end frame, got ' + JSON.stringify(s1));
+      assert.equal(s1.hidden, false);
+      assert.equal(s1.label, '▶ Play this step');
+      // Next: step 2 (3–6 s) shows its end too.
+      await page.evaluate(() => document.querySelector('.lt-help-nav .lt-btn-primary').click());
+      await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return v.currentTime >= 5.9 && v.currentTime < 6.01 && !v.seeking; }, undefined, 4000);
+      assert.equal(await page.$eval('.lt-help-video', (v) => v.paused), true);
+      // Last step (10 s → end) shows the clip's last frame.
+      await page.evaluate(() => { const n = document.querySelector('.lt-help-nav .lt-btn-primary'); n.click(); n.click(); });
+      await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return v.currentTime > v.duration - 0.2 && !v.seeking; }, undefined, 4000);
+      // Play plays the step from its start.
+      await page.evaluate(() => document.querySelector('.lt-help-play').click());
+      await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return !v.paused && v.currentTime >= 10 && v.currentTime < 12; }, undefined, 4000);
+      await page.keyboard.press('Escape');
+      await waitFor(page, () => !document.querySelector('dialog.lt-help-dialog'));
+    } finally {
+      await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+    }
+
+    // Close while the blob fallback fetch is in flight: no blob URL is made,
+    // and the detached video has no source and is paused.
+    const leak = await page.evaluate(async () => {
+      let created = 0;
+      const realCreate = URL.createObjectURL;
+      const realFetch = window.fetch;
+      const realBlob = Response.prototype.blob;
+      const fetches = [];
+      const blobs = [];
+      URL.createObjectURL = function (b) { created += 1; return realCreate.call(URL, b); };
+      // Close the dialog the moment the fallback fetch starts, so it is in flight.
+      window.fetch = function (...args) {
+        const p = realFetch.apply(this, args);
+        fetches.push(p);
+        const open = document.querySelector('dialog.lt-help-dialog[open]');
+        if (open) open.close();
+        return p;
+      };
+      Response.prototype.blob = function () { const p = realBlob.call(this); blobs.push(p); return p; };
+      try {
+        document.querySelector('[data-lt-help]').click();
+        const dlg = document.querySelector('dialog.lt-help-dialog');
+        const video = dlg.querySelector('.lt-help-video');
+        await new Promise((resolve) => {
+          (function poll() { if (fetches.length) resolve(); else requestAnimationFrame(poll); })();
+        });
+        // Let the dialog's own fetch → blob → then chain finish.
+        await Promise.allSettled(fetches);
+        await new Promise((resolve) => {
+          (function poll() { if (blobs.length) resolve(); else setTimeout(poll, 10); })();
+        });
+        await Promise.allSettled(blobs);
+        // The 'close' event (which removes the dialog) fires a task later.
+        await new Promise((resolve) => {
+          (function poll() { if (!dlg.parentNode) resolve(); else setTimeout(poll, 10); })();
+        });
+        return { created, src: video.getAttribute('src'), paused: video.paused, open: !!document.querySelector('dialog.lt-help-dialog') };
+      } finally {
+        URL.createObjectURL = realCreate;
+        window.fetch = realFetch;
+        Response.prototype.blob = realBlob;
+      }
+    });
+    assert.deepEqual(leak, { created: 0, src: null, paused: true, open: false });
     assert.deepEqual(errors, []);
   });
 });
