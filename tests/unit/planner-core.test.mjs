@@ -15,7 +15,7 @@ import { loadBrowserJs } from './helpers.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ctx = loadBrowserJs('assets/js/labtools-common.js');
-for (const f of ['assets/js/labtools-plate.js', 'assets/js/labtools-chart.js', 'tools/microplate-layout-planner/planner-core.js']) {
+for (const f of ['assets/js/labtools-plate.js', 'assets/js/labtools-chart.js', 'assets/js/labtools-dilution.js', 'tools/microplate-layout-planner/planner-core.js']) {
   vm.runInContext(readFileSync(join(ROOT, f), 'utf8'), ctx, { filename: f });
 }
 const C = ctx.window.mpCore;
@@ -350,4 +350,187 @@ test('shared contrast helper handles 3-digit hex (old planner bug)', () => {
   // The planner now uses labtoolsContrastText; #ff0 is light → black text, #00f dark → white.
   assert.equal(ctx.labtoolsContrastText('#ff0'), '#000000');
   assert.equal(ctx.labtoolsContrastText('#00f'), '#ffffff');
+});
+
+// ── D-28: number + unit fields, presets ───────────────────────────────────
+
+function withConc(unit = 'uM') {
+  const s = C.defaultState();
+  const f = C.addField(s, 'Concentration', 'number', { key: 'conc', unit });
+  return { s, f };
+}
+
+test('number field: added with unit id, key/id from the preset key, auto scale', () => {
+  const { s, f } = withConc('µM');
+  eq([f.id, f.key, f.kind, f.unit, f.scale], ['conc', 'conc', 'number', 'uM', 'auto']);
+  assert.equal(C.unitLabel(f.unit), 'µM');
+  // A second "conc" gets a fresh key and an f-id.
+  const g = C.addField(s, 'Concentration', 'number', { key: 'conc', unit: 'nM' });
+  assert.equal(g.key, 'conc_2');
+  assert.match(g.id, /^f\d+$/);
+  // serialize carries unit + scale only on number fields
+  const out = C.serialize(s);
+  eq(out.fields.find((x) => x.id === 'conc'), { id: 'conc', key: 'conc', name: 'Concentration', kind: 'number', unit: 'uM', scale: 'auto' });
+  eq(out.fields.find((x) => x.id === 'group'), { id: 'group', key: 'group', name: 'Group', kind: 'category' });
+  // identity round trip with a number field
+  C.assign(s, 'p1', ['A1'], 'conc', 0.5);
+  const payload = C.serialize(s);
+  eq(C.serialize(C.fromPayload(payload)), payload);
+});
+
+test('parseNumberInput: numbers, thousands, exponents, the field unit and conversions', () => {
+  const ok = (t, u) => { const r = C.parseNumberInput(t, u); assert.ok(r.ok, t + ': ' + r.error); return r; };
+  const bad = (t, u) => { const r = C.parseNumberInput(t, u); assert.equal(r.ok, false, t); return r.error; };
+  assert.equal(ok('0.5', 'uM').value, 0.5);
+  assert.equal(ok('1e-3', 'uM').value, 0.001);
+  assert.equal(ok('1,000', 'uM').value, 1000);
+  assert.equal(ok('-2', 'uM').value, -2);
+  assert.equal(ok('.25', '').value, 0.25);
+  assert.equal(ok('100 µM', 'uM').converted, '');
+  assert.equal(ok('100uM', 'uM').value, 100);
+  const conv = ok('50 nM', 'uM');
+  assert.equal(conv.value, 0.05);
+  assert.equal(conv.converted, '50 nM = 0.05 µM');
+  assert.equal(ok('2 mM', 'uM').value, 2000);
+  assert.equal(ok('24 h', 'h').value, 24);
+  assert.equal(ok('24 H', 'h').value, 24);
+  assert.equal(ok('3 MOI', 'MOI').value, 3);
+  assert.match(bad('5 mg/mL', 'uM'), /molecular weight/);
+  assert.match(bad('24 h', 'uM'), /This field is in µM/);
+  assert.match(bad('2 nM', 'h'), /This field is in h/);
+  assert.match(bad('5 µM', ''), /no unit/);
+  assert.match(bad('abc', 'uM'), /not a number/);
+  assert.match(bad('1,5', 'uM'), /dot for decimals/);
+  assert.match(bad('', 'uM'), /Enter a number/);
+});
+
+test('number field: display, short label, unit relabel keeps values', () => {
+  const { s } = withConc();
+  C.assign(s, 'p1', ['A1'], 'conc', 12.3456);
+  s.labelFieldId = 'conc';
+  assert.equal(C.labelForWell(s, s.plates[0], 'A1'), '12.35 µM');
+  assert.equal(C.shortLabelForWell(s, s.plates[0], 'A1'), '12.35');
+  assert.equal(C.setFieldUnit(s, 'conc', 'nM'), true);
+  assert.equal(s.plates[0].assignments.A1.conc, 12.3456, 'relabel only, no conversion');
+  assert.equal(C.labelForWell(s, s.plates[0], 'A1'), '12.35 nM');
+  assert.equal(C.setFieldUnit(s, 'conc', 'nM'), false);
+  assert.equal(C.setFieldUnit(s, 'group', 'nM'), false);
+});
+
+test('heatmap: one scale across plates, auto log ≥ 100×, override, ≤ 0 on log', () => {
+  const { s } = withConc();
+  C.addPlate(s);
+  C.assign(s, 'p1', ['A1'], 'conc', 1);
+  C.assign(s, 'p1', ['A2'], 'conc', 10);
+  C.assign(s, 'p2', ['A1'], 'conc', 100);
+  s.colorFieldId = 'conc';
+  C.normalizeState(s);
+  assert.equal(s.colorFieldId, 'conc', 'a number field can color the plate');
+  let sc = C.numberScale(s, 'conc');
+  eq([sc.mode, sc.log, sc.lo, sc.hi, sc.count], ['auto', true, 1, 100, 3]);
+  assert.equal(C.scalePosition(sc, 10), 0.5, 'geometric middle on log');
+  // Same value, same color on either plate
+  assert.equal(C.colorForWell(s, s.plates[1], 'A1'), C.heatColor(1));
+  assert.equal(C.colorForWell(s, s.plates[0], 'A1'), C.heatColor(0));
+  assert.equal(C.setFieldScale(s, 'conc', 'linear'), true);
+  sc = C.numberScale(s, 'conc');
+  assert.equal(sc.log, false);
+  assert.ok(Math.abs(C.scalePosition(sc, 10) - 9 / 99) < 1e-12);
+  // ≤ 0 on a log scale → flagged, not colored
+  C.setFieldScale(s, 'conc', 'log');
+  C.assign(s, 'p1', ['A3'], 'conc', 0);
+  assert.deepEqual(plain(C.heatOrColor(s, s.plates[0], 'A3')), { color: '', nonPositive: true });
+  const lg = C.numberLegend(s, 'conc', s.plates[0]);
+  eq([lg.count, lg.total, lg.nonPositive], [3, 4, 1]);
+  eq(lg.ticks.map((t) => t.label), ['1 µM', '10 µM', '100 µM']);
+  // auto: small span stays linear; all ≤ 0 never log
+  const t = withConc();
+  C.assign(t.s, 'p1', ['A1'], 'conc', 5);
+  C.assign(t.s, 'p1', ['A2'], 'conc', 50);
+  assert.equal(C.numberScale(t.s, 'conc').log, false);
+  C.setFieldScale(t.s, 'conc', 'log');
+  C.assign(t.s, 'p1', ['A1', 'A2'], 'conc', 0);
+  assert.equal(C.numberScale(t.s, 'conc').log, false, 'nothing positive → linear');
+  assert.equal(C.heatColor(0), C.HEAT_STOPS[0]);
+  assert.equal(C.heatColor(1), C.HEAT_STOPS[C.HEAT_STOPS.length - 1]);
+});
+
+test('series fill into a number field writes numbers; paste keeps only numbers', () => {
+  const { s } = withConc();
+  const res = C.seriesFill(s, 'p1', ['A1', 'A2', 'A3', 'A4'], { fieldId: 'conc', mode: 'dilution', start: 100, factor: 3, prefix: 'X', suffix: ' µM' });
+  eq(res.values, [100, 33.33, 11.11, 3.704]);
+  assert.equal(s.plates[0].assignments.A2.conc, 33.33);
+  const clip = C.copyWells(s, 'p1', ['A1', 'A2']);
+  clip.cells[1].rec.conc = 'oops';
+  C.pasteWells(s, 'p1', clip, 'B1');
+  assert.equal(s.plates[0].assignments.B1.conc, 100);
+  assert.equal(s.plates[0].assignments.B2, undefined);
+  // Text fields still get prefixed strings
+  eq(C.seriesValues({ mode: 'numbered', prefix: 'S', start: 1, step: 1 }, 2), ['S1', 'S2']);
+});
+
+test('CSV: number column + _unit column round-trip; row units converted; bad cells rejected', () => {
+  const { s } = withConc();
+  C.assign(s, 'p1', ['A1'], 'conc', 0.05);
+  C.assign(s, 'p1', ['A2'], 'conc', 1000);
+  const rows = C.csvRows(s);
+  eq(rows[0], ['plate_type', 'row', 'column', 'well', 'group', 'sample', 'gene', 'conc', 'group_color', 'conc_unit']);
+  eq(rows[1].slice(7), ['0.05', '', 'µM']);
+  eq(rows[3].slice(7), ['', '', '']);
+  const back = C.importCsv(toCsv(s), s);
+  assert.ok(back.ok);
+  const f = back.state.fields.find((x) => x.key === 'conc');
+  eq([f.kind, f.unit, f.scale], ['number', 'uM', 'auto']);
+  assert.equal(back.state.plates[0].assignments.A1.conc, 0.05);
+  assert.equal(back.state.plates[0].assignments.A2.conc, 1000);
+  assert.equal(back.rejected, 0);
+  // A hand-edited CSV: one row in nM, one junk value, one mg/mL
+  const csv = 'well,group,conc,conc_unit\nA1,Ctrl,100,µM\nA2,Ctrl,500,nM\nA3,Ctrl,lots,µM\nA4,Ctrl,5,mg/mL\n';
+  const r = C.importCsv(csv, null);
+  assert.ok(r.ok);
+  const a = r.state.plates[0].assignments;
+  eq([a.A1.conc, a.A2.conc, a.A3.conc, a.A4.conc], [100, 0.5, undefined, undefined]);
+  assert.equal(r.rejected, 2);
+  // `x_unit` without an `x` column stays an ordinary text field
+  const r2 = C.importCsv('well,group,dose_unit\nA1,Ctrl,mg\n', null);
+  eq(r2.state.fields.map((x) => [x.key, x.kind]), [['group', 'category'], ['dose_unit', 'text']]);
+  // field keys ending in _unit are nudged so they never look derived
+  assert.equal(C.uniqueFieldKey([], 'Dose unit'), 'dose_unit_f');
+});
+
+test('wellTable: number column header carries the unit, cells the bare number', () => {
+  const { s } = withConc();
+  C.assign(s, 'p1', ['A1'], 'conc', 2.5);
+  const t = C.wellTable(s, s.plates[0]);
+  eq(t.columns, ['Group', 'Sample ID', 'Gene', 'Concentration (µM)']);
+  eq(t.rows[0].cells, ['', '', '', '2.5']);
+});
+
+test('presets: built-ins, match, add with starter values, My fields upsert', () => {
+  const s = C.defaultState();
+  eq(C.BUILTIN_FIELDS.map((b) => [b.name, b.kind]), [
+    ['Well type', 'category'], ['Treatment', 'category'], ['Concentration', 'number'], ['Time point', 'category'], ['Cell line', 'text'],
+  ]);
+  const wt = C.addFieldFromPreset(s, C.BUILTIN_FIELDS[0]);
+  eq([wt.id, wt.key], ['type', 'type']);
+  eq(C.cats(s, 'type').map((c) => c.name), ['Sample', 'Standard', 'Blank', 'Negative ctrl', 'Positive ctrl', 'Empty']);
+  assert.equal(s.activeFieldId, 'type');
+  assert.equal(s.activeCatByField.type, C.cats(s, 'type')[0].id, 'first value selected');
+  assert.ok(C.presetMatch(s, C.BUILTIN_FIELDS[0]), 'already added');
+  assert.equal(C.addFieldFromPreset(s, C.BUILTIN_FIELDS[0]), null);
+  const conc = C.addFieldFromPreset(s, C.BUILTIN_FIELDS[2]);
+  eq([conc.key, conc.unit], ['conc', 'uM']);
+  // My fields
+  const moi = C.addField(s, 'Virus MOI', 'category');
+  C.addCategory(s, moi.id, '0.5', '#112233');
+  const preset = C.presetFromField(s, moi.id);
+  eq(preset, { name: 'Virus MOI', kind: 'category', values: [{ name: '0.5', color: '#112233' }] });
+  let list = C.upsertPreset([], preset);
+  list = C.upsertPreset(list, { name: 'virus moi', kind: 'number', unit: 'x' });
+  eq(list, [{ name: 'virus moi', kind: 'number', unit: 'x' }]);
+  eq(C.upsertPreset([{ bogus: 1 }, null], { name: '  ' }), []);
+  assert.equal(C.isBuiltinName('cell LINE'), true);
+  const s2 = C.defaultState();
+  const added = C.addFieldFromPreset(s2, preset);
+  eq(C.cats(s2, added.id).map((c) => [c.name, c.color]), [['0.5', '#112233']]);
 });

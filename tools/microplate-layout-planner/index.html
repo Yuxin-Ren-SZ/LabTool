@@ -14,6 +14,7 @@
   <script src="../../assets/js/labtools-workbench.js"></script>
   <script src="../../assets/js/labtools-plate.js"></script>
   <script src="../../assets/js/labtools-chart.js"></script>
+  <script src="../../assets/js/labtools-dilution.js"></script>
   <script src="./planner-core.js"></script>
 </head>
 <body data-tool="microplate-layout-planner">
@@ -131,7 +132,6 @@
                 <button class="lt-segmented-btn" type="button" data-value="paint">Paint</button>
                 <button class="lt-segmented-btn" type="button" data-value="erase">Erase</button>
               </div>
-              <p class="lt-help mp-mode-help" id="mode-help">Click, drag or use the arrow keys to select wells, then assign a value.</p>
 
               <div class="lt-field">
                 <label class="lt-label" for="active-field">Field</label>
@@ -148,6 +148,14 @@
                   <label class="lt-label" for="text-value" id="text-value-label">Value</label>
                   <input class="lt-input" id="text-value" type="text" maxlength="60" list="text-value-options" autocomplete="off" />
                   <datalist id="text-value-options"></datalist>
+                </div>
+                <div class="lt-field" id="number-value-row" hidden>
+                  <label class="lt-label" for="number-value" id="number-value-label">Value</label>
+                  <div class="mp-number-input">
+                    <input class="lt-input" id="number-value" type="text" inputmode="decimal" maxlength="40" autocomplete="off" aria-describedby="number-value-msg" />
+                    <span class="mp-number-unit" id="number-value-unit" aria-hidden="true"></span>
+                  </div>
+                  <p class="lt-field-msg" id="number-value-msg" aria-live="polite"></p>
                 </div>
               </div>
 
@@ -166,7 +174,6 @@
 
               <section class="mp-fill-block" aria-labelledby="rep-title">
                 <h3 class="lt-section-title" id="rep-title">Replicate selected wells</h3>
-                <p class="lt-help">Turns every selected well into copies of itself, side by side. Put your samples in first, then replicate.</p>
                 <div class="mp-fill-grid">
                   <span class="lt-label" id="rep-factor-label">Copies of each well</span>
                   <div class="lt-segmented lt-segmented--block" id="rep-factor" aria-labelledby="rep-factor-label">
@@ -180,14 +187,12 @@
                     <button class="lt-segmented-btn" type="button" data-value="down">Below ↓</button>
                   </div>
                 </div>
-                <p class="lt-help mp-fill-example" id="rep-help"></p>
                 <p class="lt-field-msg mp-fill-warn" id="rep-warn" hidden></p>
                 <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-block" id="replicate-btn" type="button" disabled>Replicate</button>
               </section>
 
               <section class="mp-fill-block" aria-labelledby="series-title">
                 <h3 class="lt-section-title" id="series-title">Number a series</h3>
-                <p class="lt-help">Writes one value per selected well, counting up (S1, S2, S3…) or diluting (100, 50, 25…).</p>
                 <div class="lt-field">
                   <label class="lt-label" for="series-field">Write into field</label>
                   <select class="lt-select lt-input-sm" id="series-field"></select>
@@ -200,7 +205,7 @@
                   </div>
                 </div>
                 <div class="mp-series-grid">
-                  <div class="lt-field">
+                  <div class="lt-field" id="series-prefix-field">
                     <label class="lt-label" for="series-prefix">Text before</label>
                     <input class="lt-input lt-input-sm" id="series-prefix" type="text" maxlength="20" value="S" autocomplete="off" />
                   </div>
@@ -216,9 +221,13 @@
                     <label class="lt-label" for="series-factor">Divide by (fold)</label>
                     <input class="lt-input lt-input-sm lt-input-float" id="series-factor" type="text" inputmode="decimal" value="2" autocomplete="off" />
                   </div>
-                  <div class="lt-field">
+                  <div class="lt-field" id="series-suffix-field">
                     <label class="lt-label" for="series-suffix">Text after <span class="lt-opt">e.g. µM</span></label>
                     <input class="lt-input lt-input-sm" id="series-suffix" type="text" maxlength="20" autocomplete="off" />
+                  </div>
+                  <div class="lt-field mp-series-unit" id="series-unit-field" hidden>
+                    <span class="lt-label">Unit</span>
+                    <span class="mp-series-unit-value" id="series-unit"></span>
                   </div>
                   <div class="lt-field">
                     <label class="lt-label" for="series-repeat">Wells per value</label>
@@ -241,33 +250,8 @@
             </div>
 
             <div class="mp-tab-panel" id="panel-fields" role="tabpanel" aria-labelledby="tab-fields" hidden>
-              <p class="lt-help">A field is one thing you record for every well, such as its group or sample ID. Each field becomes a column in the CSV.</p>
-              <dl class="mp-kind-key">
-                <dt><span class="lt-badge lt-badge-blue">Category</span></dt>
-                <dd>A short list of named, colored values (Control, Treatment). Colors the plate and the legend.</dd>
-                <dt><span class="lt-badge lt-badge-default">Text</span></dt>
-                <dd>Free text typed per well (sample IDs, genes, doses).</dd>
-              </dl>
               <div class="mp-fields" id="field-list"></div>
-              <p class="lt-help mp-fields-tip">Click a name to rename it. <strong>Paint</strong> opens the Paint tab with that field; the highlighted field is the one Paint is using.</p>
-
-              <div class="mp-add-field" role="group" aria-labelledby="add-field-title">
-                <h3 class="lt-section-title" id="add-field-title">Add a field</h3>
-                <div class="lt-field">
-                  <label class="lt-label" for="new-field-name">Name</label>
-                  <input class="lt-input lt-input-sm" id="new-field-name" type="text" maxlength="32" placeholder="e.g. Dose, Cell line, Time point" autocomplete="off" />
-                </div>
-                <div class="mp-add-field-row">
-                  <div class="lt-field">
-                    <label class="lt-label" for="new-field-kind">Type</label>
-                    <select class="lt-select lt-input-sm" id="new-field-kind">
-                      <option value="text">Text: free text per well</option>
-                      <option value="category">Category: named colored values</option>
-                    </select>
-                  </div>
-                  <button class="lt-btn lt-btn-secondary lt-btn-sm" id="add-field-btn" type="button">Add field</button>
-                </div>
-              </div>
+              <button class="lt-btn lt-btn-secondary lt-btn-sm lt-btn-block" id="add-field-btn" type="button">+ Add field</button>
             </div>
           </section>
 
@@ -286,7 +270,16 @@
                 <select class="lt-select lt-input-sm" id="label-by"></select>
               </div>
             </div>
+            <div class="lt-field mp-scale-field" id="color-scale-field" hidden>
+              <span class="lt-label" id="color-scale-label">Scale</span>
+              <div class="lt-segmented lt-segmented--block" id="color-scale" aria-labelledby="color-scale-label">
+                <button class="lt-segmented-btn active" type="button" data-value="auto">Auto</button>
+                <button class="lt-segmented-btn" type="button" data-value="linear">Linear</button>
+                <button class="lt-segmented-btn" type="button" data-value="log">Log</button>
+              </div>
+            </div>
             <ul class="mp-legend" id="legend-list" aria-live="polite"></ul>
+            <div class="mp-heat" id="legend-heat" aria-live="polite" hidden></div>
           </section>
 
           <details class="lt-details mp-shortcuts">
@@ -305,6 +298,50 @@
     </div>
 
     <section class="lt-print-only mp-print" id="print-sheet" aria-label="Bench sheet"></section>
+
+    <dialog class="lt-dialog mp-picker" id="field-picker" aria-labelledby="field-picker-title">
+      <form class="lt-dialog-form mp-picker-form" id="field-picker-form" method="dialog" novalidate>
+        <h2 class="lt-dialog-title" id="field-picker-title">Add a field</h2>
+        <section class="mp-picker-section" aria-labelledby="picker-builtin-title">
+          <h3 class="mp-picker-heading" id="picker-builtin-title">Built-in</h3>
+          <div class="mp-picker-list" id="picker-builtin"></div>
+        </section>
+        <section class="mp-picker-section" id="picker-mine-section" aria-labelledby="picker-mine-title" hidden>
+          <h3 class="mp-picker-heading" id="picker-mine-title">My fields</h3>
+          <div class="mp-picker-list" id="picker-mine"></div>
+        </section>
+        <section class="mp-picker-section" aria-labelledby="picker-custom-title">
+          <h3 class="mp-picker-heading" id="picker-custom-title">Custom</h3>
+          <div class="mp-picker-custom">
+            <div class="lt-field mp-picker-namefield">
+              <label class="lt-label" for="new-field-name">Name</label>
+              <input class="lt-input lt-input-sm" id="new-field-name" type="text" maxlength="32" placeholder="e.g. Virus MOI" autocomplete="off" />
+            </div>
+            <div class="lt-field">
+              <label class="lt-label" for="new-field-kind">Type</label>
+              <select class="lt-select lt-input-sm" id="new-field-kind">
+                <option value="text">Text</option>
+                <option value="category">Category</option>
+                <option value="number">Number + unit</option>
+              </select>
+            </div>
+            <div class="lt-field" id="new-field-unit-field" hidden>
+              <label class="lt-label" for="new-field-unit">Unit</label>
+              <select class="lt-select lt-input-sm" id="new-field-unit"></select>
+            </div>
+            <div class="lt-field" id="new-field-unit-other-field" hidden>
+              <label class="lt-label" for="new-field-unit-other">Other unit</label>
+              <input class="lt-input lt-input-sm" id="new-field-unit-other" type="text" maxlength="20" placeholder="e.g. MOI" autocomplete="off" />
+            </div>
+          </div>
+          <p class="lt-field-msg" id="new-field-msg" aria-live="polite"></p>
+        </section>
+        <div class="lt-dialog-actions">
+          <button class="lt-btn lt-btn-secondary" id="field-picker-cancel" type="button">Cancel</button>
+          <button class="lt-btn lt-btn-primary" id="field-picker-add" type="submit">Add custom field</button>
+        </div>
+      </form>
+    </dialog>
   </main>
 
   <footer class="lt-footer lt-no-print">LabTools · runs entirely in your browser · layouts autosave in this browser</footer>

@@ -11,6 +11,9 @@
   const C = window.mpCore;
   const TOOL = 'microplate-layout-planner';
   const STORAGE_KEY = 'labtools:microplate-layout-planner:session:v1';
+  /** "My fields" presets saved in this browser (D-28). */
+  const PRESETS_KEY = 'labtools:microplate-layout-planner:field-presets:v1';
+  const NEW_FIELD = '__new__';
   const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6];
   const POINTER_SOURCES = ['click', 'toggle', 'rect', 'drag', 'header'];
 
@@ -265,16 +268,20 @@
     if (!built || built.type !== plate.plateType) buildPlate(plate);
     built.plateId = plate.id;
     els.grid.setAttribute('aria-label', plate.name + ', ' + C.plateLabel(plate.plateType));
+    const scale = heatScale();
     for (const [id, el] of wellEls) {
       const rec = plate.assignments[id];
-      const rawColor = C.colorForWell(state, plate, id);
-      const color = C.isHexColor(rawColor) ? rawColor : '';
+      const heat = C.heatOrColor(state, plate, id, scale);
+      const color = heat && C.isHexColor(heat.color) ? heat.color : '';
+      const nonPos = !!(heat && heat.nonPositive);
       const label = C.labelForWell(state, plate, id);
-      const sig = (rec ? 1 : 0) + '|' + color + '|' + label;
+      const short = C.shortLabelForWell(state, plate, id);
+      const sig = (rec ? 1 : 0) + '|' + color + '|' + (nonPos ? 1 : 0) + '|' + label + '|' + short;
       if (wellSig.get(el) === sig) continue;
       wellSig.set(el, sig);
       el.classList.toggle('has-data', !!rec);
       el.classList.toggle('is-colored', !!color);
+      el.classList.toggle('is-nonpos', nonPos);
       el.classList.toggle('has-label', !!label);
       if (color) {
         el.style.setProperty('--mp-fill', color);
@@ -284,7 +291,7 @@
         el.style.removeProperty('--mp-ink');
       }
       el.children[1].textContent = label;
-      el.children[2].textContent = C.groupInitials(label);
+      el.children[2].textContent = short;
     }
     renderOutline();
     if (binder) binder.refresh();
@@ -300,6 +307,12 @@
       if (v) parts.push(f.name + ' ' + v);
     }
     return parts.join(', ');
+  }
+
+  /** The heatmap scale when "Color by" is a number field (one per render), else null. */
+  function heatScale() {
+    const f = C.getField(state, state.colorFieldId);
+    return f && f.kind === 'number' ? C.numberScale(state, f.id) : null;
   }
 
   // ── Size / zoom (from the stage container, never the window) ─────────────
@@ -404,10 +417,10 @@
       status(n === false ? 'Nothing to erase there.' : 'Cleared ' + field.name + ' in ' + plural(ids.length, 'well') + '.');
     } else {
       const value = activeValue(field);
-      if (!value) { status(field.kind === 'category' ? 'Add or pick a ' + field.name + ' value first.' : 'Type a ' + field.name + ' value first.', 'warn'); }
+      if (value === '') { status(missingValueMsg(field), 'warn'); }
       else {
         mutate('Paint ' + field.name, (s) => C.assign(s, plate.id, ids, field.id, value) > 0);
-        status('Painted ' + field.name + ' = “' + C.displayValue(state, field.id, value) + '” on ' + plural(ids.length, 'well') + '.', 'success');
+        status('Painted ' + field.name + ' = “' + C.displayValue(state, field.id, value) + '”' + valueNote(field) + ' on ' + plural(ids.length, 'well') + '.', 'success');
       }
     }
     // Each stroke starts fresh so the next click always registers.
@@ -420,22 +433,11 @@
     paintWells(ids.length ? ids : [id]);
   }
 
-  function updateModeHelp() {
-    const field = C.getField(state, state.activeFieldId);
-    const fname = field ? field.name : 'value';
-    els.modeHelp.textContent = mode === 'paint'
-      ? 'Click or drag across wells to paint the ' + fname + ' value below. Hold then drag on touch.'
-      : mode === 'erase'
-        ? 'Click or drag across wells to clear their ' + fname + '.'
-        : 'Click, drag or use the arrow keys to select wells, then assign a value.';
-  }
-
   function setMode(next) {
     mode = next === 'paint' || next === 'erase' ? next : 'select';
     if (binder) binder.setOptions({ dragMode: mode === 'select' ? 'rect' : 'paint' });
     if (mode !== 'select' && selection) selection.clear();
     els.grid.dataset.mode = mode;
-    updateModeHelp();
     if (seg.mode && seg.mode.get() !== mode) seg.mode.set(mode, { silent: true });
   }
 
@@ -464,10 +466,52 @@
     if (select.value !== target) select.value = target;
   }
 
+  /** The value Assign / Paint would write: a category id, text, or a parsed number ('' if none). */
   function activeValue(field) {
     if (!field) return '';
     if (field.kind === 'category') return state.activeCatByField[field.id] || '';
+    if (field.kind === 'number') {
+      const res = readNumberValue(field);
+      return res && res.ok ? res.value : '';
+    }
     return els.textValue.value.trim();
+  }
+
+  /** Parse the Paint tab's number box for a number field; shows the message under it. */
+  function readNumberValue(field, quiet) {
+    const raw = els.numberValue.value.trim();
+    if (!raw) { if (!quiet) setNumberMsg('', ''); return null; }
+    const res = C.parseNumberInput(raw, field.unit);
+    if (!quiet) setNumberMsg(res.ok ? res.converted : res.error, res.ok ? 'info' : 'danger');
+    return res;
+  }
+
+  function setNumberMsg(text, tone) {
+    els.numberValueMsg.textContent = text ? (tone === 'info' ? 'Converted: ' + text : text) : '';
+    els.numberValueMsg.classList.toggle('is-error', tone === 'danger' && !!text);
+    els.numberValueRow.classList.toggle('is-invalid', tone === 'danger' && !!text);
+  }
+
+  /** Status text for a value just written, with a conversion note for numbers. */
+  function valueNote(field) {
+    if (!field || field.kind !== 'number') return '';
+    const res = readNumberValue(field, true);
+    return res && res.ok && res.converted ? ' (' + res.converted + ')' : '';
+  }
+
+  function missingValueMsg(field) {
+    if (field.kind === 'category') return 'Add or pick a ' + field.name + ' value first.';
+    if (field.kind === 'number') {
+      const res = readNumberValue(field);
+      return res && !res.ok ? res.error : 'Type a ' + field.name + ' number first.';
+    }
+    return 'Type a ' + field.name + ' value first.';
+  }
+
+  function focusValueInput(field) {
+    if (field.kind === 'category') els.newCatName.focus();
+    else if (field.kind === 'number') els.numberValue.focus();
+    else els.textValue.focus();
   }
 
   function pulseWells(ids) {
@@ -487,13 +531,30 @@
   }
 
   function renderPaint() {
-    syncSelect(els.activeField, state.fields.map((f) => ({ value: f.id, label: f.name })), state.activeFieldId);
-    updateModeHelp();
+    syncSelect(els.activeField, state.fields.map((f) => ({ value: f.id, label: f.name }))
+      .concat([{ value: NEW_FIELD, label: '+ New field…' }]), state.activeFieldId);
     const field = C.getField(state, state.activeFieldId);
+    els.numberValueRow.hidden = !field || field.kind !== 'number';
     if (!field) {
       els.valueList.hidden = true;
       els.addValueRow.hidden = true;
       els.textValueRow.hidden = true;
+      return;
+    }
+    if (field.kind === 'number') {
+      els.valueList.hidden = true;
+      els.addValueRow.hidden = true;
+      els.textValueRow.hidden = true;
+      const unit = C.unitLabel(field.unit);
+      els.numberValueLabel.textContent = field.name + (unit ? ' (' + unit + ')' : '');
+      els.numberValueUnit.textContent = unit;
+      els.numberValueUnit.hidden = !unit;
+      // Molar units (M, mM, µM, nM, pM) accept another prefix, which is converted.
+      els.numberValue.placeholder = /^[mµnp]?M$/.test(unit) && unit !== 'nM' ? 'e.g. 10 or 50 nM' : 'e.g. 10';
+      if (els.numberValue.dataset.field !== field.id) {
+        els.numberValue.dataset.field = field.id;
+        readNumberValue(field);
+      }
       return;
     }
     if (field.kind === 'category') {
@@ -636,15 +697,14 @@
     const field = C.getField(state, state.activeFieldId);
     if (!field) return;
     const value = activeValue(field);
-    if (!value) {
-      status(field.kind === 'category' ? 'Add or pick a ' + field.name + ' value first.' : 'Type a ' + field.name + ' value first.', 'warn');
-      if (field.kind === 'category') els.newCatName.focus();
-      else els.textValue.focus();
+    if (value === '') {
+      status(missingValueMsg(field), 'warn');
+      focusValueInput(field);
       return;
     }
     const changed = mutate('Assign ' + field.name, (s) => C.assign(s, AP().id, ids, field.id, value) > 0);
     if (changed === false) status('Selected wells already have that value.');
-    else status('Assigned ' + field.name + ' = “' + C.displayValue(state, field.id, value) + '” to ' + plural(ids.length, 'well') + '.', 'success');
+    else status('Assigned ' + field.name + ' = “' + C.displayValue(state, field.id, value) + '”' + valueNote(field) + ' to ' + plural(ids.length, 'well') + '.', 'success');
   }
 
   function clearSelection() {
@@ -683,10 +743,22 @@
 
   // ── Inspector: Legend ────────────────────────────────────────────────────
   function renderLegend() {
-    syncSelect(els.colorBy, C.categoryFields(state).map((f) => ({ value: f.id, label: f.name })), state.colorFieldId);
+    syncSelect(els.colorBy, C.colorableFields(state).map((f) => ({ value: f.id, label: f.name })), state.colorFieldId);
     syncSelect(els.labelBy, state.fields.map((f) => ({ value: f.id, label: f.name })), state.labelFieldId);
-    const rows = state.colorFieldId ? C.legend(state, state.colorFieldId, AP()) : [];
+    const colorField = C.getField(state, state.colorFieldId);
+    const isHeat = !!colorField && colorField.kind === 'number';
+    els.scaleField.hidden = !isHeat;
+    els.legendList.hidden = isHeat;
+    els.legendHeat.hidden = !isHeat;
     const multi = state.plates.length > 1;
+    if (isHeat) {
+      const lg = C.numberLegend(state, colorField.id, AP());
+      if (seg.scale && seg.scale.get() !== lg.scale.mode) seg.scale.set(lg.scale.mode, { silent: true });
+      els.legendHint.hidden = !(multi && lg.total > 0);
+      els.legendHeat.innerHTML = heatLegendHtml(lg, multi);
+      return;
+    }
+    const rows = state.colorFieldId ? C.legend(state, state.colorFieldId, AP()) : [];
     els.legendHint.hidden = !(multi && rows.length > 0);
     if (!rows.length) {
       els.legendList.innerHTML = '<li class="mp-legend-empty">No category values yet.</li>';
@@ -705,6 +777,25 @@
         '<span class="mp-legend-count" title="' + esc(countTitle) + '">' + esc(countText) + '</span>' +
       '</li>';
     }).join('');
+  }
+
+  /** Gradient bar, unit-labelled ticks, scale note and the "≤ 0" swatch for a number field. */
+  function heatLegendHtml(lg, multi) {
+    if (!lg.total) return '<p class="mp-legend-empty">No numbers yet. Assign some to see the heatmap.</p>';
+    const grad = 'linear-gradient(to right, ' + lg.stops.join(', ') + ')';
+    const ticks = lg.ticks.map((t) => '<span class="mp-heat-tick" style="left:' + (t.t * 100).toFixed(1) + '%">' + esc(t.label) + '</span>').join('');
+    const how = lg.scale.log ? 'Log scale' : 'Linear scale';
+    const why = lg.scale.mode === 'auto'
+      ? (lg.scale.log ? ' (auto: values span ≥ ' + C.AUTO_LOG_RATIO + '×)' : ' (auto)')
+      : lg.scale.mode === 'log' && !lg.scale.log ? ' (no positive values to place on a log scale)' : '';
+    const counts = multi ? plural(lg.count, 'well') + ' on this plate, ' + lg.total + ' in all' : plural(lg.count, 'well');
+    const nonPos = lg.scale.nonPositive
+      ? '<p class="mp-heat-nonpos"><span class="lt-swatch mp-swatch-nonpos"></span>≤ 0: ' +
+        esc(multi ? lg.nonPositive + ' / ' + lg.scale.nonPositive : String(lg.nonPositive)) + ' (not placed on a log scale)</p>'
+      : '';
+    return '<div class="mp-heat-bar" style="background:' + esc(grad) + '"></div>' +
+      '<div class="mp-heat-ticks">' + ticks + '</div>' +
+      '<p class="mp-heat-meta">' + esc(how + why + ' · ' + counts) + '</p>' + nonPos;
   }
 
   // ── Inspector: Fill tools ────────────────────────────────────────────────
@@ -757,10 +848,20 @@
 
   function renderFill() {
     const fid = resolveSeriesField();
-    syncSelect(els.seriesField, state.fields.map((f) => ({ value: f.id, label: f.name + (f.kind === 'category' ? ' (category)' : '') })), fid);
+    syncSelect(els.seriesField, state.fields.map((f) => ({
+      value: f.id,
+      label: f.name + (f.kind === 'category' ? ' (category)' : f.kind === 'number' ? ' (number)' : ''),
+    })), fid);
     const isDil = (seg.seriesMode ? seg.seriesMode.get() : 'numbered') === 'dilution';
     els.seriesStepField.hidden = isDil;
     els.seriesFactorField.hidden = !isDil;
+    // A number field writes plain numbers in its own unit: no text before/after.
+    const field = C.getField(state, els.seriesField.value || fid);
+    const isNum = !!field && field.kind === 'number';
+    els.seriesPrefixField.hidden = isNum;
+    els.seriesSuffixField.hidden = isNum;
+    els.seriesUnitField.hidden = !isNum;
+    els.seriesUnit.textContent = isNum ? (C.unitLabel(field.unit) || 'none') : '';
     renderFillButtons();
   }
 
@@ -775,30 +876,21 @@
         : 'Select wells on the plate first. Fill tools work on the selection.';
     els.fillStatus.classList.toggle('is-ready', n > 0);
 
-    // Replicate: a worked example from the real selection, plus overwrite/edge warnings
+    // Replicate: the button states the result from the real selection ("Replicate A1–A3 → A1–A9");
+    // the amber line warns about overwrites and copies that fall off the plate.
     const factor = Number(seg.repFactor ? seg.repFactor.get() : 3) || 3;
     const dir = seg.repDir ? seg.repDir.get() : 'across';
-    const copies = factor - 1;
-    const where = dir === 'down' ? 'below' : 'to the right';
-    const copyText = plural(copies, 'copy', 'copies') + ' ' + where;
     const plan = n ? C.replicatePlan(state, AP().id, ids, { factor, direction: dir }) : null;
-    if (!plan) {
-      const eg = ['S1', 'S2', 'S3'];
-      const out = [];
-      for (const v of eg) for (let k = 0; k < factor; k++) out.push(v);
-      els.repHelp.textContent = 'Each well gets ' + copyText + '. Example: S1 S2 S3 ' +
-        (dir === 'down' ? 'in a column' : 'in a row') + ' → ' + out.join(' ') + '.';
-    } else {
-      els.repHelp.textContent = rangeText(ids) + ' → ' + rangeText(plan.targets) +
-        ': each well gets ' + copyText + '. The other selected wells shift ' + (dir === 'down' ? 'down' : 'right') + ' to make room.';
-    }
     const warns = [];
     if (plan && plan.overwrites) warns.push('Replaces data in ' + plural(plan.overwrites, 'well') + ' outside the selection.');
     if (plan && plan.skipped) warns.push(plural(plan.skipped, 'copy', 'copies') + ' would fall off the plate and are skipped.');
     els.repWarn.textContent = warns.join(' ');
     els.repWarn.hidden = !warns.length;
     els.repBtn.disabled = !plan || !plan.targets.length;
-    els.repBtn.textContent = plan ? 'Replicate ' + plural(n, 'well') + ' into ' + plural(plan.targets.length, 'well') : 'Replicate';
+    els.repBtn.textContent = plan && plan.targets.length ? 'Replicate ' + rangeText(ids) + ' → ' + rangeText(plan.targets) : 'Replicate';
+    els.repBtn.title = plan && plan.targets.length
+      ? plural(n, 'well') + ' into ' + plural(plan.targets.length, 'well') + ' (' + plural(factor - 1, 'copy', 'copies') + ' ' + (dir === 'down' ? 'below' : 'to the right') + ' of each)'
+      : 'Select wells on the plate first';
 
     // Series: a well-by-well preview
     const parsed = readSeriesOpts();
@@ -812,11 +904,14 @@
     els.seriesMsg.textContent = '';
     const field = C.getField(state, parsed.opts.fieldId);
     const catNote = field && field.kind === 'category' ? ' New names are added as ' + field.name + ' values.' : '';
+    const isNum = !!field && field.kind === 'number';
+    const show = (vals) => (isNum ? vals.map((v) => C.formatQuantity(v, field.unit)) : vals);
+    const seriesOpts = Object.assign({}, parsed.opts, { numeric: isNum });
     if (!n) {
-      els.seriesPreview.textContent = 'Gives ' + C.seriesValues(parsed.opts, 4).join(', ') + ', …' + catNote;
+      els.seriesPreview.textContent = 'Gives ' + show(C.seriesValues(seriesOpts, 4)).join(', ') + ', …' + catNote;
     } else {
       const wells = C.orderWells(ids, parsed.opts.direction);
-      const vals = C.seriesValues(parsed.opts, wells.length);
+      const vals = show(C.seriesValues(seriesOpts, wells.length));
       const pair = (i) => wells[i] + ' = ' + vals[i];
       const shown = wells.length <= 4
         ? wells.map((w, i) => pair(i))
@@ -859,8 +954,10 @@
     });
     if (res && res.wells.length) {
       pulseWells(res.wells);
-      const first = res.values[0];
-      const last = res.values[res.values.length - 1];
+      const field = C.getField(state, parsed.opts.fieldId);
+      const fmtV = (v) => (typeof v === 'number' && field ? C.formatQuantity(v, field.unit) : v);
+      const first = fmtV(res.values[0]);
+      const last = fmtV(res.values[res.values.length - 1]);
       status('Filled ' + plural(res.wells.length, 'well') + ' (' + first + (res.values.length > 1 ? ' … ' + last : '') + ').', 'success');
     }
   }
@@ -887,9 +984,13 @@
     els.activeField.focus();
   }
 
+  const KIND_LABEL = { category: 'Category', text: 'Text', number: 'Number' };
+  const KIND_BADGE = { category: 'lt-badge-blue', text: 'lt-badge-default', number: 'lt-badge-green' };
+
   function renderFields() {
     const catCount = C.categoryFields(state).length;
     const distinct = textValueCounts();
+    const mine = loadPresets();
     reconcile(els.fieldList, state.fields, (f) => f.id, (f) => {
       const row = document.createElement('div');
       row.className = 'mp-field';
@@ -903,6 +1004,10 @@
           '<span class="lt-badge mp-field-kind"></span>' +
           '<span class="mp-field-values"></span>' +
           '<button type="button" class="lt-btn lt-btn-ghost lt-btn-sm mp-field-paint">Paint</button>' +
+        '</div>' +
+        '<div class="mp-field-extra">' +
+          '<button type="button" class="lt-btn lt-btn-ghost lt-btn-sm mp-field-unit"></button>' +
+          '<button type="button" class="lt-btn lt-btn-ghost lt-btn-sm mp-field-save"></button>' +
         '</div>';
       const nameInput = row.querySelector('.mp-field-name');
       liveEdit(
@@ -913,15 +1018,18 @@
       );
       row.querySelector('.mp-field-del').addEventListener('click', () => deleteFieldAction(row.dataset.key));
       row.querySelector('.mp-field-paint').addEventListener('click', () => paintWithField(row.dataset.key));
+      row.querySelector('.mp-field-unit').addEventListener('click', () => changeUnitAction(row.dataset.key));
+      row.querySelector('.mp-field-save').addEventListener('click', () => saveToMyFields(row.dataset.key));
       return row;
     }, (row, f) => {
       const active = f.id === state.activeFieldId;
       row.classList.toggle('is-active', active);
       row.title = active ? 'This is the field the Paint tab is using' : '';
       const isCat = f.kind === 'category';
+      const isNum = f.kind === 'number';
       const kind = row.querySelector('.mp-field-kind');
-      kind.textContent = isCat ? 'Category' : 'Text';
-      kind.className = 'lt-badge mp-field-kind ' + (isCat ? 'lt-badge-blue' : 'lt-badge-default');
+      kind.textContent = KIND_LABEL[f.kind] || 'Text';
+      kind.className = 'lt-badge mp-field-kind ' + (KIND_BADGE[f.kind] || 'lt-badge-default');
       const nameInput = row.querySelector('.mp-field-name');
       setValue(nameInput, f.name);
       nameInput.setAttribute('aria-label', 'Rename field ' + f.name);
@@ -934,6 +1042,11 @@
       if (isCat) {
         const names = C.cats(state, f.id).map((c) => c.name);
         values = names.length ? plural(names.length, 'value') + ': ' + names.join(', ') : 'No values yet. Add them on the Paint tab.';
+      } else if (isNum) {
+        const sc = C.numberScale(state, f.id);
+        values = sc.count
+          ? (sc.lo === sc.hi && !sc.nonPositive ? C.formatQuantity(sc.lo, f.unit) : rangeOfNumbers(f))
+          : 'Not used yet';
       } else {
         const d = distinct.has(f.id) ? distinct.get(f.id).size : 0;
         values = d ? plural(d, 'different value') : 'Not used yet';
@@ -944,6 +1057,24 @@
       const paintBtn = row.querySelector('.mp-field-paint');
       paintBtn.setAttribute('aria-label', 'Paint with ' + f.name);
       paintBtn.title = 'Open the Paint tab with ' + f.name + ' selected';
+      const unitBtn = row.querySelector('.mp-field-unit');
+      unitBtn.hidden = !isNum;
+      if (isNum) {
+        unitBtn.textContent = 'Unit: ' + (C.unitLabel(f.unit) || 'none');
+        unitBtn.setAttribute('aria-label', 'Change the unit of ' + f.name);
+        unitBtn.title = 'Relabel the unit (values are not converted)';
+      }
+      const saveBtn = row.querySelector('.mp-field-save');
+      // Built-in library fields and the three default fields are always available: nothing to save.
+      const savable = !C.isBuiltinName(f.name) && ['group', 'sample', 'gene'].indexOf(f.id) === -1;
+      saveBtn.hidden = !savable;
+      if (savable) {
+        const saved = mine.some((p) => p.name.toLowerCase() === f.name.trim().toLowerCase());
+        saveBtn.textContent = saved ? '☆ Update in My fields' : '☆ Save to My fields';
+        saveBtn.setAttribute('aria-label', (saved ? 'Update ' : 'Save ') + f.name + ' in My fields');
+        saveBtn.title = 'Offer this field (name, type' + (isCat ? ', values and colors' : isNum ? ', unit' : '') + ') when adding fields to any layout in this browser';
+      }
+      row.querySelector('.mp-field-extra').hidden = unitBtn.hidden && saveBtn.hidden;
       const protectedLast = isCat && catCount <= 1;
       const delBtn = row.querySelector('.mp-field-del');
       delBtn.disabled = protectedLast;
@@ -952,23 +1083,165 @@
     });
   }
 
-  function addFieldFromInput() {
-    const name = els.newFieldName.value.trim();
-    if (!name) {
-      els.newFieldName.focus();
-      status('Enter a name for the new field.', 'warn');
-      return;
+  /** "0.1–100 µM" for a number field (min–max over all plates). */
+  function rangeOfNumbers(f) {
+    const vals = C.numberValues(state, f.id);
+    if (!vals.length) return 'Not used yet';
+    const lo = Math.min(...vals);
+    const hi = Math.max(...vals);
+    const unit = C.unitLabel(f.unit);
+    return C.formatNumber(lo) + '–' + C.formatNumber(hi) + (unit ? ' ' + unit : '');
+  }
+
+  /** Relabel a number field's unit (values stay as they are, D-28). */
+  async function changeUnitAction(fieldId) {
+    const f = C.getField(state, fieldId);
+    if (!f || f.kind !== 'number') return;
+    const vals = C.numberValues(state, f.id);
+    const example = vals.length ? vals[0] : 100;
+    const cur = C.unitLabel(f.unit);
+    const next = await labtoolsPromptDialog({
+      title: 'Unit of “' + f.name + '”',
+      label: 'Unit',
+      value: cur,
+      placeholder: 'e.g. µM, nM, h, MOI',
+      message: 'Only the label changes. Values stay as they are: ' + C.formatQuantity(example, f.unit) + ' becomes ' + C.formatNumber(example) + ' in the new unit.',
+      confirmText: 'Change unit',
+    });
+    if (next === null) return;
+    const changed = mutate('Change unit of ' + f.name, (s) => C.setFieldUnit(s, fieldId, next));
+    if (changed !== false) undoToast(f.name + ' is now in ' + (C.unitLabel(C.getField(state, fieldId).unit) || 'no unit') + '. Values were not converted.');
+  }
+
+  // ── My fields (saved presets, D-28) ──────────────────────────────────────
+  function loadPresets() {
+    const raw = labtoolsStore.get(PRESETS_KEY, []);
+    return (Array.isArray(raw) ? raw : []).map(C.cleanPreset).filter(Boolean);
+  }
+  function storePresets(list) { labtoolsStore.set(PRESETS_KEY, list); }
+
+  function saveToMyFields(fieldId) {
+    const preset = C.presetFromField(state, fieldId);
+    if (!preset) return;
+    const existed = loadPresets().some((p) => p.name.toLowerCase() === preset.name.toLowerCase());
+    storePresets(C.upsertPreset(loadPresets(), preset));
+    renderFields();
+    status((existed ? 'Updated' : 'Saved') + ' “' + preset.name + '” in My fields. It is offered when you add a field to any layout.', 'success');
+  }
+
+  // ── Field picker ("+ New field…" / "+ Add field", D-28) ──────────────────
+  let pickerOpener = null;
+
+  function presetSummary(p) {
+    if (p.kind === 'number') return 'Number · ' + (C.unitLabel(p.unit) || 'no unit');
+    if (p.kind === 'category') return 'Category' + (p.values && p.values.length ? ' · ' + p.values.map((v) => (typeof v === 'string' ? v : v.name)).join(', ') : '');
+    return 'Text';
+  }
+
+  function pickerRow(p, opts) {
+    const added = !!C.presetMatch(state, p);
+    const row = document.createElement('div');
+    row.className = 'mp-picker-row';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mp-picker-item';
+    btn.disabled = added;
+    btn.innerHTML = '<span class="mp-picker-name"></span><span class="mp-picker-sub"></span>';
+    btn.querySelector('.mp-picker-name').textContent = p.name;
+    btn.querySelector('.mp-picker-sub').textContent = presetSummary(p);
+    if (added) {
+      const tag = document.createElement('span');
+      tag.className = 'lt-badge lt-badge-default mp-picker-added';
+      tag.textContent = 'Added';
+      btn.appendChild(tag);
+      btn.setAttribute('aria-label', p.name + ', already on this layout');
+    } else {
+      btn.setAttribute('aria-label', 'Add ' + p.name + ' (' + presetSummary(p) + ')');
     }
-    const kind = els.newFieldKind.value === 'category' ? 'category' : 'text';
+    btn.addEventListener('click', () => addPreset(p));
+    row.appendChild(btn);
+    if (opts && opts.removable) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'lt-btn lt-btn-ghost lt-btn-sm lt-btn-icon mp-picker-del';
+      del.textContent = '×';
+      del.setAttribute('aria-label', 'Remove ' + p.name + ' from My fields');
+      del.title = 'Remove from My fields';
+      del.addEventListener('click', () => {
+        storePresets(loadPresets().filter((x) => x.name.toLowerCase() !== p.name.toLowerCase()));
+        renderPicker();
+        renderFields();
+        status('Removed “' + p.name + '” from My fields.');
+      });
+      row.appendChild(del);
+    }
+    return row;
+  }
+
+  function renderPicker() {
+    els.pickerBuiltin.innerHTML = '';
+    for (const b of C.BUILTIN_FIELDS) els.pickerBuiltin.appendChild(pickerRow(b));
+    const mine = loadPresets();
+    els.pickerMineSection.hidden = !mine.length;
+    els.pickerMine.innerHTML = '';
+    for (const p of mine) els.pickerMine.appendChild(pickerRow(p, { removable: true }));
+  }
+
+  function syncPickerUnit() {
+    const isNum = els.newFieldKind.value === 'number';
+    els.newFieldUnitField.hidden = !isNum;
+    els.newFieldUnitOtherField.hidden = !isNum || els.newFieldUnit.value !== '__other__';
+  }
+
+  function openFieldPicker() {
+    pickerOpener = document.activeElement;
+    renderPicker();
+    els.newFieldName.value = '';
+    els.newFieldKind.value = 'text';
+    els.newFieldUnit.value = 'uM';
+    els.newFieldUnitOther.value = '';
+    els.newFieldMsg.textContent = '';
+    syncPickerUnit();
+    if (typeof els.picker.showModal === 'function') els.picker.showModal();
+    else els.picker.setAttribute('open', '');
+    const first = els.picker.querySelector('.mp-picker-item:not(:disabled)') || els.newFieldName;
+    first.focus();
+  }
+
+  function closeFieldPicker() {
+    if (typeof els.picker.close === 'function') els.picker.close();
+    else els.picker.removeAttribute('open');
+  }
+
+  function addPreset(p) {
     let added = null;
-    mutate('Add field ' + name, (s) => {
-      added = C.addField(s, name, kind);
+    mutate('Add field ' + p.name, (s) => {
+      added = C.addFieldFromPreset(s, p);
       return !!added;
     });
-    if (added) {
-      els.newFieldName.value = '';
-      status('Added ' + kind + ' field “' + added.name + '”.', 'success');
+    if (!added) { status('“' + p.name + '” is already on this layout.', 'warn'); return; }
+    closeFieldPicker();
+    status('Added ' + (KIND_LABEL[added.kind] || '').toLowerCase() + ' field “' + added.name + '”. The Paint tab now uses it.', 'success');
+  }
+
+  function addCustomField() {
+    const name = els.newFieldName.value.trim();
+    if (!name) {
+      els.newFieldMsg.textContent = 'Enter a name for the new field.';
+      els.newFieldName.focus();
+      return;
     }
+    if (state.fields.some((f) => f.name.trim().toLowerCase() === name.toLowerCase())) {
+      els.newFieldMsg.textContent = 'This layout already has a field called “' + name + '”.';
+      els.newFieldName.focus();
+      return;
+    }
+    const kind = els.newFieldKind.value;
+    let unit = '';
+    if (kind === 'number') {
+      unit = els.newFieldUnit.value === '__other__' ? els.newFieldUnitOther.value.trim() : els.newFieldUnit.value;
+    }
+    addPreset({ name, kind, unit });
   }
 
   async function deleteFieldAction(fieldId) {
@@ -1116,7 +1389,11 @@
     const d = ref.wellDiameterMm;
     const rad = d / 2;
     const rx = (d * 0.18).toFixed(2);
-    const clipPrefix = 'mp-clip-' + (++svgClipSeq) + '-';
+    const svgSeq = ++svgClipSeq;
+    const clipPrefix = 'mp-clip-' + svgSeq + '-';
+    const hatchId = 'mp-hatch-' + svgSeq;
+    let usesHatch = false;
+    const scale = heatScale();
     const clipRad = (rad * 0.92).toFixed(2);
     const clipHalf = rad * 0.92;
     const clipSize = (d * 0.92).toFixed(2);
@@ -1127,11 +1404,13 @@
         const cx = ref.a1ColOffsetMm + c * ref.pitchMm;
         const id = labtoolsWellId(r, c);
         const rec = plate.assignments[id];
-        const rawColor = C.colorForWell(state, plate, id);
-        const color = C.isHexColor(rawColor) ? rawColor : '';
+        const heat = C.heatOrColor(state, plate, id, scale);
+        const color = heat && C.isHexColor(heat.color) ? heat.color : '';
+        const nonPos = !!(heat && heat.nonPositive);
+        if (nonPos) usesHatch = true;
         const label = C.labelForWell(state, plate, id);
-        const cls = 'mp-svg-well' + (color ? ' is-colored' : rec ? ' is-data' : '');
-        const styleAttr = color ? ' style="fill:' + esc(color) + '"' : '';
+        const cls = 'mp-svg-well' + (color || nonPos ? ' is-colored' : rec ? ' is-data' : '');
+        const styleAttr = color ? ' style="fill:' + esc(color) + '"' : nonPos ? ' style="fill:url(#' + hatchId + ')"' : '';
         if (ref.shape === 'round') {
           out += '<circle class="' + cls + '" cx="' + cx.toFixed(2) + '" cy="' + cy.toFixed(2) + '" r="' + rad.toFixed(2) + '"' + styleAttr + ' />';
         } else {
@@ -1166,11 +1445,17 @@
           } else if (label) {
             out += '<text class="mp-svg-text" x="' + cx.toFixed(2) + '" y="' + cy.toFixed(2) +
               '" text-anchor="middle" dominant-baseline="central" font-size="2.2" fill="' + esc(ink) + '">' +
-              esc(C.groupInitials(label)) + '</text>';
+              esc(C.shortLabelForWell(state, plate, id)) + '</text>';
           }
           out += '</g>';
         }
       }
+    }
+    if (usesHatch) {
+      // "≤ 0 on a log scale": diagonal hatching, the same as the legend swatch.
+      defs += '<pattern id="' + hatchId + '" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+        '<rect width="1.2" height="1.2" fill="' + esc(cssVar('--surface', '#fff')) + '" />' +
+        '<rect width="0.45" height="1.2" fill="' + esc(cssVar('--text-muted', '#6f6e6a')) + '" /></pattern>';
     }
     return (defs ? '<defs>' + defs + '</defs>' : '') + out;
   }
@@ -1220,7 +1505,8 @@
     const colorField = C.getField(state, state.colorFieldId);
     els.printSheet.innerHTML = state.plates.map((plate, idx) => {
       const assigned = C.assignedCount(plate);
-      const legendRows = state.colorFieldId ? C.legend(state, state.colorFieldId, plate) : [];
+      const isHeat = !!colorField && colorField.kind === 'number';
+      const legendRows = state.colorFieldId && !isHeat ? C.legend(state, state.colorFieldId, plate) : [];
       const table = C.wellTable(state, plate);
       const meta = [
         C.plateLabel(plate.plateType),
@@ -1231,7 +1517,9 @@
 
       const ref = C.PLATE_REFERENCE_MM[plate.plateType];
       const usesInitials = ref.wellDiameterMm >= 5 && ref.wellDiameterMm < 10 && state.labelFieldId === state.colorFieldId;
-      const legendHtml = legendRows.length
+      const legendHtml = isHeat
+        ? '<div class="mp-heat mp-print-heat">' + heatLegendHtml(C.numberLegend(state, colorField.id, plate), totalPlates > 1) + '</div>'
+        : legendRows.length
         ? '<ul class="mp-print-legend">' + legendRows.map((r) => {
           const safeColor = C.isHexColor(r.color) ? r.color : '';
           const swatchStyle = safeColor ? ' style="background:' + esc(safeColor) + '"' : '';
@@ -1275,8 +1563,10 @@
     const H = 1080;
     const pad = 48;
     const headerH = 72;
-    const legendRows = state.colorFieldId ? C.legend(state, state.colorFieldId) : [];
-    const legendH = legendRows.length ? 92 : 24;
+    const pngColorField = C.getField(state, state.colorFieldId);
+    const heatLg = pngColorField && pngColorField.kind === 'number' ? C.numberLegend(state, pngColorField.id) : null;
+    const legendRows = state.colorFieldId && !heatLg ? C.legend(state, state.colorFieldId) : [];
+    const legendH = legendRows.length || (heatLg && heatLg.total) ? 92 : 24;
     const gridX = pad;
     const gridY = pad + headerH;
     const gridW = W - pad * 2;
@@ -1331,6 +1621,25 @@
         plateSvgBody(plate) + '</svg>';
     });
 
+    if (heatLg && heatLg.total) {
+      // Gradient bar with unit-labelled ticks; one scale for every plate.
+      const ly = H - pad - legendH + 14;
+      const barW = 640;
+      inner += '<defs><linearGradient id="mp-png-heat" x1="0" x2="1" y1="0" y2="0">' +
+        heatLg.stops.map((c, i) => '<stop offset="' + (i / (heatLg.stops.length - 1)).toFixed(3) + '" stop-color="' + esc(c) + '" />').join('') +
+        '</linearGradient></defs>';
+      inner += '<rect x="' + pad + '" y="' + ly + '" width="' + barW + '" height="18" rx="3" fill="url(#mp-png-heat)" stroke="' +
+        esc(cssVar('--swatch-ring', subInk)) + '" stroke-width="1" />';
+      for (const t of heatLg.ticks) {
+        const anchor = t.t === 0 ? 'start' : t.t === 1 ? 'end' : 'middle';
+        inner += '<text x="' + (pad + t.t * barW).toFixed(1) + '" y="' + (ly + 42) + '" text-anchor="' + anchor + '" font-family="' + esc(font) +
+          '" font-size="16" font-weight="600" fill="' + esc(ink) + '">' + esc(t.label) + '</text>';
+      }
+      const note = pngColorField.name + ' · ' + (heatLg.scale.log ? 'log scale' : 'linear scale') +
+        (heatLg.scale.nonPositive ? ' · hatched = ≤ 0 (' + heatLg.scale.nonPositive + ')' : '');
+      inner += '<text x="' + (pad + barW + 28) + '" y="' + (ly + 15) + '" font-family="' + esc(font) +
+        '" font-size="16" fill="' + esc(subInk) + '">' + esc(note) + '</text>';
+    }
     if (legendRows.length) {
       const ly = H - pad - legendH + 28;
       let lx = pad;
@@ -1404,7 +1713,9 @@
       els.importError.hidden = true;
       replaceState(res.state, 'Import CSV');
       setOverview(false);
-      undoToast('Imported ' + plural(res.plates, 'plate') + ' (' + plural(res.wells, 'well') + ', ' + plural(res.fields, 'field') + ').', 'success');
+      undoToast('Imported ' + plural(res.plates, 'plate') + ' (' + plural(res.wells, 'well') + ', ' + plural(res.fields, 'field') + ')' +
+        (res.rejected ? '. Skipped ' + plural(res.rejected, 'number') + ' that weren’t numbers or couldn’t be converted to the column’s unit' : '') + '.',
+        res.rejected ? 'warn' : 'success');
     } catch (err) {
       els.importInput.value = '';
       const msg = 'Could not read CSV file: ' + (err && err.message ? err.message : String(err));
@@ -1412,6 +1723,57 @@
       els.importError.hidden = false;
       status(msg, 'danger');
     }
+  }
+
+  // ── Help (D-28 trial) ────────────────────────────────────────────────────
+  /**
+   * One clip per topic (help/<topic>.mp4, recorded by scripts/record-demos.mjs);
+   * each step is a time segment of it. Keep the step times in step with
+   * the script's DEMOS timeline.
+   */
+  const HELP_TOPICS = [
+    {
+      id: 'paint', title: 'Paint', video: 'help/paint.mp4', poster: 'help/paint.jpg',
+      steps: [
+        { start: 0, caption: 'Click or drag across wells to select them. Shift-click selects a rectangle.' },
+        { start: 3, caption: 'Pick a field, then the value to write (here Group = Treatment).' },
+        { start: 6, caption: 'Assign writes it to the selection. Or switch to Paint and brush across wells.' },
+        { start: 10, caption: 'Copy a block of wells and Paste it at another well (Ctrl+C, Ctrl+V).' },
+      ],
+    },
+    {
+      id: 'replicate', title: 'Fill: Replicate', video: 'help/replicate.mp4', poster: 'help/replicate.jpg',
+      steps: [
+        { start: 0, caption: 'Put one sample in each well first, e.g. S1, S2, S3 in A1–A3.' },
+        { start: 3, caption: 'Select those wells and open the Fill tab.' },
+        { start: 5.5, caption: 'Choose how many copies of each well and where they go.' },
+        { start: 8, caption: 'Replicate: each sample becomes a row of copies, S1 S1 S1 S2 S2 S2 …' },
+      ],
+    },
+    {
+      id: 'series', title: 'Fill: Series', video: 'help/series.mp4', poster: 'help/series.jpg',
+      steps: [
+        { start: 0, caption: 'Select the wells for the series, e.g. a row.' },
+        { start: 2.5, caption: 'Pick the field to write and Dilute: start at 100, divide by 2.' },
+        { start: 7, caption: 'Check the preview: which value each well gets.' },
+        { start: 9.5, caption: 'Fill writes one value per well, in order.' },
+      ],
+    },
+    {
+      id: 'fields', title: 'Fields', video: 'help/fields.mp4', poster: 'help/fields.jpg',
+      steps: [
+        { start: 0, caption: 'A field is one thing you record for every well. Each field is a CSV column.' },
+        { start: 3, caption: 'Category: named colored values. Text: free text. Number: a value in one unit, shown as a heatmap.' },
+        { start: 6, caption: '+ Add field picks a built-in field (Well type, Treatment, Concentration…) or makes your own.' },
+        { start: 9.5, caption: 'Save to My fields keeps a field you made, with its values, for your next layout.' },
+      ],
+    },
+  ];
+
+  function openHelp() {
+    const tab = inspectorTabs && typeof inspectorTabs.current === 'function' ? inspectorTabs.current() : 'paint';
+    const start = tab === 'fill' ? 'replicate' : tab === 'fields' ? 'fields' : 'paint';
+    labtoolsHelpDialog({ title: 'How to use the Layout Planner', topics: HELP_TOPICS, startTopic: start });
   }
 
   // ── Global keyboard shortcuts ────────────────────────────────────────────
@@ -1474,7 +1836,6 @@
     els.exportMenu = $('export-menu');
     els.resetBtn = $('reset-btn');
     els.selCount = $('selected-count');
-    els.modeHelp = $('mode-help');
     els.activeField = $('active-field');
     els.valueList = $('value-list');
     els.addValueRow = $('add-value-row');
@@ -1484,6 +1845,11 @@
     els.textValueLabel = $('text-value-label');
     els.textValue = $('text-value');
     els.textValueOptions = $('text-value-options');
+    els.numberValueRow = $('number-value-row');
+    els.numberValueLabel = $('number-value-label');
+    els.numberValue = $('number-value');
+    els.numberValueUnit = $('number-value-unit');
+    els.numberValueMsg = $('number-value-msg');
     els.assign = $('assign-btn');
     els.clear = $('clear-btn');
     els.copy = $('copy-btn');
@@ -1493,12 +1859,17 @@
     els.labelBy = $('label-by');
     els.legendHint = $('legend-hint');
     els.legendList = $('legend-list');
+    els.legendHeat = $('legend-heat');
+    els.scaleField = $('color-scale-field');
     els.fillStatus = $('fill-status');
-    els.repHelp = $('rep-help');
     els.repWarn = $('rep-warn');
     els.repBtn = $('replicate-btn');
     els.seriesField = $('series-field');
     els.seriesPrefix = $('series-prefix');
+    els.seriesPrefixField = $('series-prefix-field');
+    els.seriesSuffixField = $('series-suffix-field');
+    els.seriesUnitField = $('series-unit-field');
+    els.seriesUnit = $('series-unit');
     els.seriesStart = $('series-start');
     els.seriesStepField = $('series-step-field');
     els.seriesStep = $('series-step');
@@ -1510,9 +1881,20 @@
     els.seriesMsg = $('series-msg');
     els.seriesBtn = $('series-btn');
     els.fieldList = $('field-list');
+    els.addFieldBtn = $('add-field-btn');
+    els.picker = $('field-picker');
+    els.pickerForm = $('field-picker-form');
+    els.pickerBuiltin = $('picker-builtin');
+    els.pickerMine = $('picker-mine');
+    els.pickerMineSection = $('picker-mine-section');
+    els.pickerCancel = $('field-picker-cancel');
     els.newFieldName = $('new-field-name');
     els.newFieldKind = $('new-field-kind');
-    els.addFieldBtn = $('add-field-btn');
+    els.newFieldUnit = $('new-field-unit');
+    els.newFieldUnitField = $('new-field-unit-field');
+    els.newFieldUnitOther = $('new-field-unit-other');
+    els.newFieldUnitOtherField = $('new-field-unit-other-field');
+    els.newFieldMsg = $('new-field-msg');
     els.printSheet = $('print-sheet');
   }
 
@@ -1563,6 +1945,13 @@
     seg.repDir = labtoolsSegmented('#rep-dir', { value: 'across', onChange: () => renderFill() });
     seg.seriesMode = labtoolsSegmented('#series-mode', { value: 'numbered', onChange: () => renderFill() });
     seg.seriesDir = labtoolsSegmented('#series-dir', { value: 'across', onChange: () => renderFillButtons() });
+    seg.scale = labtoolsSegmented('#color-scale', {
+      value: 'auto',
+      onChange: (v) => {
+        const fid = state.colorFieldId;
+        mutate('Heatmap scale ' + v, (s) => C.setFieldScale(s, fid, v));
+      },
+    });
 
     // Dropzone for CSV import
     dropzone = labtoolsDropzone(els.dropzone, {
@@ -1674,8 +2063,18 @@
 
     // Paint panel
     els.activeField.addEventListener('change', () => {
+      if (els.activeField.value === NEW_FIELD) {
+        els.activeField.value = state.activeFieldId || '';
+        openFieldPicker();
+        return;
+      }
       setUi((s) => { s.activeFieldId = els.activeField.value; });
     });
+    els.numberValue.addEventListener('input', () => {
+      const f = C.getField(state, state.activeFieldId);
+      if (f && f.kind === 'number') readNumberValue(f);
+    });
+    els.numberValue.addEventListener('keydown', (e) => { if (e.key === 'Enter' && selectedIds().length) { e.preventDefault(); assignToSelection(); } });
     els.valueList.addEventListener('keydown', (e) => {
       const row = e.target;
       if (!row || !row.classList || !row.classList.contains('mp-value')) return;
@@ -1718,9 +2117,22 @@
     }
     els.seriesBtn.addEventListener('click', runSeriesFill);
 
-    // Fields editor
-    els.addFieldBtn.addEventListener('click', addFieldFromInput);
-    els.newFieldName.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addFieldFromInput(); } });
+    // Fields editor + field picker
+    els.addFieldBtn.addEventListener('click', openFieldPicker);
+    els.newFieldUnit.innerHTML = C.numberUnits().map((u) => '<option value="' + esc(u) + '">' + esc(C.unitLabel(u)) + '</option>').join('') +
+      '<option value="__other__">Other…</option>';
+    els.newFieldKind.addEventListener('change', syncPickerUnit);
+    els.newFieldUnit.addEventListener('change', syncPickerUnit);
+    els.newFieldName.addEventListener('input', () => { els.newFieldMsg.textContent = ''; });
+    els.pickerForm.addEventListener('submit', (e) => { e.preventDefault(); addCustomField(); });
+    els.pickerCancel.addEventListener('click', closeFieldPicker);
+    els.picker.addEventListener('close', () => {
+      if (pickerOpener && pickerOpener.isConnected && typeof pickerOpener.focus === 'function') pickerOpener.focus();
+      pickerOpener = null;
+    });
+
+    // Help (D-28 trial): "?" in the app bar opens step-by-step demos for the open tab
+    labtoolsHelpButton({ toolId: TOOL, onOpen: openHelp });
 
     // ResizeObserver on stage container (never window.innerWidth) + drawer event
     if (typeof ResizeObserver === 'function') {
@@ -1783,6 +2195,9 @@
           assignedCount: C.assignedCount(plate),
           totalAssigned: C.totalAssigned(state),
           fieldCount: state.fields.length,
+          fields: state.fields.map((f) => ({ id: f.id, name: f.name, kind: f.kind, unit: f.unit || '' })),
+          activeFieldId: state.activeFieldId,
+          colorFieldId: state.colorFieldId,
           selected: selectedIds(),
           mode,
           zoom,

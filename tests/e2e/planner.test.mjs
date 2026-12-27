@@ -429,3 +429,195 @@ test('planner: legacy 8-plate fixture shows well colors and non-zero legend coun
     assert.deepEqual(errors, []);
   });
 });
+
+// ── D-28: number + unit fields, the field picker, My fields, help ─────────
+
+const PRESETS_KEY = 'labtools:microplate-layout-planner:field-presets:v1';
+const HELP_KEY = 'labtools:microplate-layout-planner:help-seen:v1';
+const plannerState = (page) => page.evaluate(() => window.__labtoolsTestHooks['microplate-layout-planner'].state());
+
+test('planner: "+ New field…" picker adds a built-in number field; typed units convert; heatmap colors wells', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await page.evaluate((k) => localStorage.removeItem(k), PRESETS_KEY);
+    await resetPlanner(page);
+
+    // The Paint tab's Field dropdown ends with "+ New field…", which opens the picker and keeps the field.
+    await page.select('#active-field', '__new__');
+    await waitFor(page, () => document.getElementById('field-picker').open);
+    assert.equal(await page.$eval('#active-field', (el) => el.value), 'group');
+    const builtins = await page.$$eval('#picker-builtin .mp-picker-name', (els) => els.map((e) => e.textContent));
+    assert.deepEqual(builtins, ['Well type', 'Treatment', 'Concentration', 'Time point', 'Cell line']);
+    await page.evaluate(() => [...document.querySelectorAll('#picker-builtin .mp-picker-item')]
+      .find((b) => /Concentration/.test(b.textContent)).click());
+    await waitFor(page, () => !document.getElementById('field-picker').open);
+    let st = await plannerState(page);
+    assert.deepEqual(st.fields.find((f) => f.id === 'conc'), { id: 'conc', name: 'Concentration', kind: 'number', unit: 'uM' });
+    assert.equal(st.activeFieldId, 'conc');
+    assert.equal(await page.$eval('#number-value-row', (el) => el.hidden), false);
+    assert.equal(await page.$eval('#number-value-unit', (el) => el.textContent), 'µM');
+
+    // 50 nM in a µM field is converted; a unit that can't be converted is refused.
+    await page.click('#plate-grid [data-well="A1"]');
+    await page.type('#number-value', '50 nM');
+    assert.match(await page.$eval('#number-value-msg', (el) => el.textContent), /50 nM = 0\.05 µM/);
+    await page.keyboard.press('Enter');
+    await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().assignedCount === 1);
+    let out = await callHook(page, TOOL, 'serialize');
+    assert.equal(out.plates[0].assignments.A1.conc, 0.05);
+    assert.deepEqual(out.fields.find((f) => f.id === 'conc'), { id: 'conc', key: 'conc', name: 'Concentration', kind: 'number', unit: 'uM', scale: 'auto' });
+
+    await page.click('#plate-grid [data-well="A2"]');
+    await page.$eval('#number-value', (el) => { el.value = ''; });
+    await page.type('#number-value', '24 h');
+    assert.match(await page.$eval('#number-value-msg', (el) => el.textContent), /This field is in µM/);
+    await page.evaluate(() => document.getElementById('assign-btn').click());
+    assert.equal((await plannerState(page)).assignedCount, 1, 'nothing assigned for an unconvertible unit');
+    await page.$eval('#number-value', (el) => { el.value = ''; });
+    await page.type('#number-value', '5');
+    await page.evaluate(() => document.getElementById('assign-btn').click());
+    await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().assignedCount === 2);
+
+    // Color by the number field: wells get heat colors, the legend shows a gradient with unit ticks.
+    await page.select('#color-by', 'conc');
+    await waitFor(page, () => !document.getElementById('legend-heat').hidden);
+    const heat = await page.evaluate(() => ({
+      a1: document.querySelector('#plate-grid [data-well="A1"]').classList.contains('is-colored'),
+      a2fill: document.querySelector('#plate-grid [data-well="A2"]').style.getPropertyValue('--mp-fill'),
+      ticks: [...document.querySelectorAll('#legend-heat .mp-heat-tick')].map((t) => t.textContent),
+      meta: document.querySelector('#legend-heat .mp-heat-meta').textContent,
+      scaleShown: !document.getElementById('color-scale-field').hidden,
+      legendListHidden: document.getElementById('legend-list').hidden,
+    }));
+    assert.equal(heat.a1, true);
+    assert.equal(heat.a2fill, '#08306b', 'the max value gets the darkest color');
+    assert.deepEqual(heat.ticks, ['0.05 µM', '0.5 µM', '5 µM']);
+    assert.match(heat.meta, /Log scale \(auto/);
+    assert.equal(heat.scaleShown, true);
+    assert.equal(heat.legendListHidden, true);
+
+    // Override the scale: stored on the field.
+    await page.evaluate(() => document.querySelector('#color-scale [data-value="linear"]').click());
+    await waitFor(page, () => /Linear scale/.test(document.querySelector('#legend-heat .mp-heat-meta').textContent));
+    out = await callHook(page, TOOL, 'serialize');
+    assert.equal(out.fields.find((f) => f.id === 'conc').scale, 'linear');
+
+    // The picker now marks Concentration as added.
+    await page.evaluate(() => document.getElementById('tab-fields').click());
+    await page.evaluate(() => document.getElementById('add-field-btn').click());
+    await waitFor(page, () => document.getElementById('field-picker').open);
+    const added = await page.evaluate(() => [...document.querySelectorAll('#picker-builtin .mp-picker-item')]
+      .filter((b) => b.disabled).map((b) => b.querySelector('.mp-picker-name').textContent));
+    assert.deepEqual(added, ['Concentration']);
+    await page.evaluate(() => document.getElementById('field-picker-cancel').click());
+    await waitFor(page, () => !document.getElementById('field-picker').open);
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('planner: custom number field with an Other unit, Save to My fields, reuse and remove', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await page.evaluate((k) => localStorage.removeItem(k), PRESETS_KEY);
+    await resetPlanner(page);
+    await page.evaluate(() => document.getElementById('tab-fields').click());
+    await page.evaluate(() => document.getElementById('add-field-btn').click());
+    await waitFor(page, () => document.getElementById('field-picker').open);
+    assert.equal(await page.$eval('#picker-mine-section', (el) => el.hidden), true, 'no My fields yet');
+    await page.type('#new-field-name', 'Virus MOI');
+    await page.select('#new-field-kind', 'number');
+    assert.equal(await page.$eval('#new-field-unit-field', (el) => el.hidden), false);
+    await page.select('#new-field-unit', '__other__');
+    await page.type('#new-field-unit-other', 'MOI');
+    await page.evaluate(() => document.getElementById('field-picker-add').click());
+    await waitFor(page, () => !document.getElementById('field-picker').open);
+    const st = await plannerState(page);
+    const moi = st.fields.find((f) => f.name === 'Virus MOI');
+    assert.deepEqual([moi.kind, moi.unit], ['number', 'MOI']);
+
+    // Save to My fields (only on fields you made; not on Group / Sample ID / Gene).
+    const saveButtons = await page.$$eval('#field-list .mp-field', (rows) => rows.map((r) => !r.querySelector('.mp-field-save').hidden));
+    assert.deepEqual(saveButtons, [false, false, false, true]);
+    await page.evaluate(() => [...document.querySelectorAll('#field-list .mp-field-save')].find((b) => !b.hidden).click());
+    const stored = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), PRESETS_KEY);
+    assert.deepEqual(stored, [{ name: 'Virus MOI', kind: 'number', unit: 'MOI' }]);
+
+    // A fresh layout offers it under My fields; × removes it.
+    await resetPlanner(page);
+    await page.evaluate(() => document.getElementById('tab-fields').click());
+    await page.evaluate(() => document.getElementById('add-field-btn').click());
+    await waitFor(page, () => document.getElementById('field-picker').open);
+    assert.equal(await page.$eval('#picker-mine-section', (el) => el.hidden), false);
+    await page.evaluate(() => document.querySelector('#picker-mine .mp-picker-item').click());
+    await waitFor(page, () => window.__labtoolsTestHooks['microplate-layout-planner'].state().fields.some((f) => f.name === 'Virus MOI'));
+    await page.evaluate(() => document.getElementById('add-field-btn').click());
+    await waitFor(page, () => document.getElementById('field-picker').open);
+    await page.evaluate(() => document.querySelector('#picker-mine .mp-picker-del').click());
+    await waitFor(page, () => document.getElementById('picker-mine-section').hidden);
+    assert.deepEqual(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)), PRESETS_KEY), []);
+    await page.evaluate(() => document.getElementById('field-picker-cancel').click());
+    assert.deepEqual(errors, []);
+  });
+});
+
+test('planner: help "?" sits after Workbench, shows a dot until opened, opens on the current tab and steps through clips', async () => {
+  await withTool(TOOL, async (page, errors) => {
+    await page.evaluate((k) => localStorage.removeItem(k), HELP_KEY);
+    await resetPlanner(page);
+    const bar = await page.evaluate(() => {
+      const x = (sel) => { const el = document.querySelector('.lt-appbar-actions ' + sel); return el ? el.getBoundingClientRect().left : null; };
+      return { tools: x('.lt-appbar-menu'), wb: x('.wb-toggle--appbar'), help: x('[data-lt-help]'), dot: !document.querySelector('[data-lt-help] .lt-help-dot').hidden };
+    });
+    assert.ok(bar.tools < bar.wb && bar.wb < bar.help, 'order is Tools · Workbench · ? (' + JSON.stringify(bar) + ')');
+    assert.equal(bar.dot, true, 'first-time dot');
+    assert.equal(await page.evaluate(() => !!document.querySelector('dialog.lt-help-dialog')), false, 'never opens by itself');
+
+    await page.evaluate(() => document.getElementById('tab-fill').click());
+    await page.evaluate(() => document.querySelector('[data-lt-help]').click());
+    await waitFor(page, () => !!document.querySelector('dialog.lt-help-dialog[open]'));
+    const first = await page.evaluate(() => ({
+      topic: document.querySelector('.lt-help-chip[aria-pressed="true"]').textContent,
+      count: document.querySelector('.lt-help-count').textContent,
+      src: document.querySelector('.lt-help-video').getAttribute('src'),
+      chips: [...document.querySelectorAll('.lt-help-chip')].map((c) => c.textContent),
+    }));
+    assert.equal(first.topic, 'Fill: Replicate');
+    assert.equal(first.count, 'Fill: Replicate · Step 1 of 4');
+    assert.equal(first.src, 'help/replicate.mp4');
+    assert.deepEqual(first.chips, ['Paint', 'Fill: Replicate', 'Fill: Series', 'Fields']);
+
+    // Every clip and poster the help points to exists.
+    const missing = await page.evaluate(async () => {
+      const urls = [];
+      for (const t of ['paint', 'replicate', 'series', 'fields']) urls.push('help/' + t + '.mp4', 'help/' + t + '.jpg');
+      const bad = [];
+      for (const u of urls) { const r = await fetch(u); if (!r.ok) bad.push(u); }
+      return bad;
+    });
+    assert.deepEqual(missing, []);
+
+    // Next jumps into the next step's segment of the same clip (3 → 8 s for steps 3 and 4 of
+    // Replicate) — even from this test server, which, like python -m http.server, has no range
+    // requests, so the dialog falls back to a blob to make the clip seekable.
+    await page.evaluate(() => document.querySelector('.lt-help-nav .lt-btn-primary').click());
+    await waitFor(page, () => /Step 2 of 4/.test(document.querySelector('.lt-help-count').textContent));
+    await page.evaluate(() => document.querySelector('.lt-help-nav .lt-btn-primary').click());
+    await waitFor(page, () => /Step 3 of 4/.test(document.querySelector('.lt-help-count').textContent));
+    // 2.5 s: well before plain playback from 0 could reach 5.4 s.
+    await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return v.readyState >= 2 && v.currentTime >= 5.4 && v.currentTime < 8.1; }, undefined, 2500);
+    await new Promise((r) => setTimeout(r, 400));
+    const t3 = await page.$eval('.lt-help-video', (v) => v.currentTime);
+    assert.ok(t3 >= 5.4 && t3 < 8.1, 'step 3 plays its own segment, got ' + t3);
+    // A topic chip switches clip.
+    await page.evaluate(() => [...document.querySelectorAll('.lt-help-chip')].find((c) => c.textContent === 'Fill: Series').click());
+    await waitFor(page, () => document.querySelector('.lt-help-video').getAttribute('src') === 'help/series.mp4');
+    assert.match(await page.$eval('.lt-help-count', (el) => el.textContent), /Fill: Series · Step 1 of 4/);
+
+    await page.keyboard.press('Escape');
+    await waitFor(page, () => !document.querySelector('dialog.lt-help-dialog'));
+    assert.equal(await page.evaluate(() => document.querySelector('[data-lt-help] .lt-help-dot').hidden), true);
+    assert.equal(await page.evaluate((k) => localStorage.getItem(k), HELP_KEY), 'true');
+    await page.reload({ waitUntil: 'load' });
+    await waitFor(page, () => !!document.querySelector('[data-lt-help]'));
+    assert.equal(await page.evaluate(() => document.querySelector('[data-lt-help] .lt-help-dot').hidden), true, 'seen is remembered');
+    assert.deepEqual(errors, []);
+  });
+});
