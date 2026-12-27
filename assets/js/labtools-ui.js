@@ -1315,8 +1315,9 @@
 
   /**
    * Step-by-step help in a modal dialog. Each topic is one short muted clip;
-   * its steps are time segments of that clip (Next jumps to the next segment,
-   * each step loops its own segment) with a one-line caption. Topic chips
+   * its steps are time segments of that clip with a one-line caption. A step
+   * plays once and holds on its last frame (no loop), so Next carries on from
+   * where the demo stopped; "Replay this step" plays it again. Topic chips
    * switch topics. With prefers-reduced-motion the clip doesn't autoplay: the
    * poster shows with a Play button. A clip that fails to load leaves the
    * poster and captions. Escape, the × button, a backdrop click or Done close it.
@@ -1368,7 +1369,9 @@
     var play = document.createElement('button');
     play.type = 'button';
     play.className = 'lt-btn lt-btn-secondary lt-help-play';
-    play.textContent = '▶ Play this step';
+    var PLAY_LABEL = '▶ Play this step';
+    var REPLAY_LABEL = '↻ Replay this step';
+    play.textContent = PLAY_LABEL;
     play.hidden = true;
     stage.appendChild(video);
     stage.appendChild(play);
@@ -1472,16 +1475,27 @@
       goToStep();
     });
 
-    video.addEventListener('timeupdate', function () {
+    // A step plays once, then holds its last frame. Checked every frame while
+    // playing ('timeupdate' alone fires ~4×/s and would show the next step).
+    function holdAtEnd() {
       var g = seg();
-      if (video.currentTime >= g.end - 0.05) {
-        if (reduced) { video.pause(); play.hidden = false; try { video.currentTime = g.start; } catch (_) { /* ignore */ } }
-        else { try { video.currentTime = g.start; } catch (_) { /* ignore */ } }
-      }
-    });
+      if (!isFinite(g.end) || video.paused || video.currentTime < g.end - 0.05) return false;
+      video.pause();
+      try { video.currentTime = Math.max(g.start, g.end - 0.05); } catch (_) { /* ignore */ }
+      play.textContent = REPLAY_LABEL;
+      play.hidden = videoFailed;
+      return true;
+    }
+    function watch() {
+      if (video.paused || holdAtEnd()) return;
+      if (typeof video.requestVideoFrameCallback === 'function') video.requestVideoFrameCallback(watch);
+      else window.requestAnimationFrame(watch);
+    }
+    video.addEventListener('playing', function () { play.hidden = true; watch(); });
+    video.addEventListener('timeupdate', holdAtEnd);
     video.addEventListener('ended', function () {
-      if (reduced) { play.hidden = false; return; }
-      seekToStep(true);
+      play.textContent = REPLAY_LABEL;
+      play.hidden = videoFailed;
     });
     video.addEventListener('error', function () { videoFailed = true; stage.classList.add('is-poster-only'); play.hidden = true; });
     play.addEventListener('click', function () { play.hidden = true; seekToStep(true); });
@@ -1499,6 +1513,8 @@
         if (t.poster) video.poster = t.poster; else video.removeAttribute('poster');
         delete video.dataset.blob;
         if (t.video && blobUrls[t.video]) video.dataset.blob = '1';
+        // data-clip names the clip even after src is swapped for a blob URL.
+        if (t.video) video.setAttribute('data-clip', t.video); else video.removeAttribute('data-clip');
         if (t.video) { video.src = blobUrls[t.video] || t.video; video.load(); } else video.removeAttribute('src');
       }
       var s = t.steps[stepIdx];
@@ -1514,6 +1530,7 @@
       var last = stepIdx === t.steps.length - 1;
       var nextTopic = topics[topicIdx + 1];
       next.textContent = !last ? 'Next' : nextTopic ? 'Next: ' + nextTopic.title : 'Done';
+      play.textContent = PLAY_LABEL;
       play.hidden = !reduced || videoFailed;
       if (!reduced) seekToStep(true);
       else { video.pause(); seekToStep(false); }

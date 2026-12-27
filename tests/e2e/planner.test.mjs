@@ -576,7 +576,7 @@ test('planner: help "?" sits after Workbench, shows a dot until opened, opens on
     const first = await page.evaluate(() => ({
       topic: document.querySelector('.lt-help-chip[aria-pressed="true"]').textContent,
       count: document.querySelector('.lt-help-count').textContent,
-      src: document.querySelector('.lt-help-video').getAttribute('src'),
+      src: document.querySelector('.lt-help-video').getAttribute('data-clip'),
       chips: [...document.querySelectorAll('.lt-help-chip')].map((c) => c.textContent),
     }));
     assert.equal(first.topic, 'Fill: Replicate');
@@ -606,9 +606,27 @@ test('planner: help "?" sits after Workbench, shows a dot until opened, opens on
     await new Promise((r) => setTimeout(r, 400));
     const t3 = await page.$eval('.lt-help-video', (v) => v.currentTime);
     assert.ok(t3 >= 5.4 && t3 < 8.1, 'step 3 plays its own segment, got ' + t3);
+    // A step plays once and holds its last frame: no jump back to its start.
+    await waitFor(page, () => {
+      const v = document.querySelector('.lt-help-video');
+      return v.paused && !document.querySelector('.lt-help-play').hidden;
+    }, undefined, 5000);
+    const held = await page.evaluate(() => ({
+      t: document.querySelector('.lt-help-video').currentTime,
+      label: document.querySelector('.lt-help-play').textContent,
+    }));
+    assert.ok(held.t >= 7.6 && held.t < 8.05, 'step 3 stops at its end, got ' + held.t);
+    assert.equal(held.label, '↻ Replay this step');
+    await new Promise((r) => setTimeout(r, 600));
+    const still = await page.$eval('.lt-help-video', (v) => ({ paused: v.paused, t: v.currentTime }));
+    assert.ok(still.paused && Math.abs(still.t - held.t) < 0.01, 'stays on the last frame, got ' + JSON.stringify(still));
+    // Replay plays the step again from its start.
+    await page.evaluate(() => document.querySelector('.lt-help-play').click());
+    await waitFor(page, () => { const v = document.querySelector('.lt-help-video'); return !v.paused && v.currentTime < 7; }, undefined, 2500);
+    assert.equal(await page.$eval('.lt-help-play', (b) => b.hidden), true);
     // A topic chip switches clip.
     await page.evaluate(() => [...document.querySelectorAll('.lt-help-chip')].find((c) => c.textContent === 'Fill: Series').click());
-    await waitFor(page, () => document.querySelector('.lt-help-video').getAttribute('src') === 'help/series.mp4');
+    await waitFor(page, () => document.querySelector('.lt-help-video').getAttribute('data-clip') === 'help/series.mp4');
     assert.match(await page.$eval('.lt-help-count', (el) => el.textContent), /Fill: Series · Step 1 of 4/);
 
     await page.keyboard.press('Escape');
